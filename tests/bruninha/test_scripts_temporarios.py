@@ -927,6 +927,42 @@ def test_pronto_sem_comando_faz_pelo_comando_certo(com_mapa, monkeypatch):
     assert com_mapa.posts == [("http://ha.test/api/services/light/turn_off", {"entity_id": ["light.luz"]})]
 
 
+@pytest.mark.parametrize("frase, pode", [
+    ("coloca a TV nas câmeras", True), ("liga também a TV nas câmeras", True), ("mostra as câmeras de segurança na TV", True),
+    ("TV: Entrada Câmeras NVR (HDMI 1) tv cameras", True), ("desliga as câmeras na TV", False), ("desliga a TV das câmeras", False),
+    ("liga as câmeras", False), ("coloca a TV nas câmeras e desliga o alarme", False), ("coloca a TV nas câmeras e abre o portão", False),
+    ("Câmeras: liberar NVR", False), ("coloca a TV na câmera e apaga a gravação", False),
+])
+def test_cameras_na_tv_so_troca_a_entrada(com_mapa, frase, pode):
+    assert (st.motivo(frase, com_mapa) is None) is pode
+
+
+def test_troca_de_entrada_nao_vira_falha_por_falta_de_retorno(com_mapa, monkeypatch):
+    x = {"alvo": ["script.tv_cameras"], "servico": "script.tv_cameras", "dados": {}, "nome": "TV: Entrada Câmeras NVR (HDMI 1)"}
+    monkeypatch.setattr(st, "_aciona_e_ouve", lambda *a: (True, ""))
+    monkeypatch.setattr(st, "_lugar_bom", lambda p, x, c: x)
+    monkeypatch.setattr(st, "_estados", lambda *a: {"media_player.tv": {"estado": "on"}})
+    monkeypatch.setattr(st, "_julga", lambda *a: False)
+    out = st._executa_e_confere("coloca a TV nas câmeras", [("mudar a TV para as câmeras", x)], com_mapa, -1.0)
+    assert "não consegui confirmar" in out and "Não consegui" not in out
+    x["nome"] = "Abrir aplicativo"
+    assert "Não consegui" in st._executa_e_confere("abre o app", [("abrir o app", x)], com_mapa, -1.0)
+
+
+def test_plano_vazio_tenta_mais_uma_vez(com_mapa, monkeypatch):
+    Relogio(monkeypatch, [])
+    planos = [{}, {"passos": [{"texto": "desligar a luz", "alvo": "light.luz", "servico": "turn_off"}]}]
+    monkeypatch.setattr(st, "_planeja", lambda *a, **k: planos.pop(0))
+    monkeypatch.setattr(st, "localizar", lambda *a: None)
+    assert st.garantir("desliga a luz", "Pronto, luz desligada.", st.time.time(), com_mapa) == "Pronto: desliguei a luz." and len(com_mapa.posts) == 1
+
+
+def test_aparelho_que_mudou_sozinho_nao_conta_como_feito(com_mapa, monkeypatch):
+    Relogio(monkeypatch, [{"entity_id": "light.luz", "last_updated": _ha(3600), "context": {"user_id": None, "parent_id": None}}])
+    monkeypatch.setattr(st, "_tarefa_ha", lambda *a: json.dumps({"passos": [{"texto": "desligar a luz", "alvo": "light.luz", "servico": "turn_off"}]}))
+    assert st.garantir("desliga a luz", "Pronto, luz desligada.", st.time.time(), com_mapa) == "Pronto: desliguei a luz."
+
+
 def test_pronto_sem_comando_e_sem_caminho_diz_a_verdade(com_mapa, monkeypatch):
     Relogio(monkeypatch, [{"entity_id": "light.luz", "state": "on", "last_updated": _ha(-90), "attributes": {}}])
     out = st.garantir("desliga a luz", "Pronto, luz desligada.", st.time.time(), com_mapa)
@@ -934,7 +970,7 @@ def test_pronto_sem_comando_e_sem_caminho_diz_a_verdade(com_mapa, monkeypatch):
 
 
 @pytest.mark.parametrize("pedido, fala, estados", [
-    ("desliga a luz", "Pronto, luz desligada.", [{"entity_id": "light.luz", "last_updated": _ha(3600)}]),  # rodou
+    ("desliga a luz", "Pronto, luz desligada.", [{"entity_id": "light.luz", "last_updated": _ha(3600), "context": {"user_id": "u"}}]),  # rodou
     ("abre o Stremio na TV", "Pronto, abrindo.", [{"entity_id": "script.stremio", "last_updated": _ha(-90), "attributes": {"last_triggered": _ha(3600)}}]),
     ("a luz está ligada?", "Sim, está ligada.", []), ("não desliga a luz", "Certo, não mexi.", []),
     ("desliga a luz", "Qual luz?", []), ("me conta uma piada", "Pronto, lá vai.", []), ("desliga a luz", "Não consegui agora", []),

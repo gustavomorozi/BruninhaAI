@@ -66,6 +66,12 @@ _SENSIVEL = re.compile(
     r"geladeiras?|freezer|roteador\w*|modem|internet|wi ?-?fi|servidor\w*|disjuntor\w*|nvr|senhas?|tokens?|codigos?|pix|compr\w+|"
     r"pag(?:a|ar|amento)|arquivos?|formata\w*|todos? os aparelhos|a casa toda|a casa inteira)\b|https?://|@"
 )
+# Mostrar as câmeras na TV só troca a entrada dela. Vale só se a frase inteira for feita destas palavras.
+_CAMERA_NA_TV = re.compile(
+    r"(?=.*\b(?:tv|televisao)\b)(?:\W*\b(?:lig(?:a|ar|ue)|coloc(?:a|ar)|coloque|bot(?:a|ar|e)|poe|mud(?:a|ar|e)|deix(?:a|ar|e)|troc(?:a|ar)|troque|"
+    r"pass(?:a|ar|e)|mostr(?:a|ar|e)|abr(?:e|ir|a)|ver|tambem|e|por favor|[ao]s?|n[ao]s?|para|pra|em|d[aeo]s?|tv|televisao|entrada|fonte|canal|hdmi|\d|"
+    r"cameras?|nvr|seguranca|quarto|sala)\b)+\W*"
+)
 _INOFENSIVO = re.compile(
     r"\b(?:luz|luzes|lampadas?|abajur|fitas?|neon|tv|televisao|ar|ventilador|projetor|musicas?|som|volume|videos?|youtube|cortinas?|stremio|netflix|filmes?|series?|canal|canais|aplicativo|app|leds?|btv|android|receptor|tela|timer|robo|aspirador|modo cinema)\b"
 )
@@ -133,7 +139,7 @@ def motivo(passo: str, casa: Casa) -> str | None:
     q = _plano(passo)
     if casa.proibido(passo) or re.search(r"\bport(?:ao|oes|as?)\b", q):
         return "Portão, porta e fechadura não entram em script."
-    if m := _SENSIVEL.search(q):
+    if (m := _SENSIVEL.search(q)) and not _CAMERA_NA_TV.fullmatch(q):
         return f"Por segurança, {m[0]} fica de fora dos scripts."
     if (m := _GRAUS.search(q)) and not 16 <= int(m[1]) <= 30:
         return "O ar vai de 16 a 30 graus."
@@ -687,7 +693,8 @@ def mapa(casa: Casa) -> dict[str, dict[str, Any]]:
             if dominio not in _SERVICOS and dominio != "script":
                 continue
             nome = str(vivos[eid].get("attributes", {}).get("friendly_name") or eid)
-            if motivo(f"{nome} {objeto.replace('_', ' ')}", casa) or (dominio != "script" and vivos[eid].get("state") == "unavailable"):
+            rotulo = f"{nome} {objeto.replace('_', ' ')}"
+            if motivo(rotulo, casa) or (dominio != "script" and (vivos[eid].get("state") == "unavailable" or _SENSIVEL.search(_plano(rotulo)))):
                 continue
             e = reg.get(eid, {})
             area = e.get("area_id") or dev.get(e.get("device_id"))
@@ -1768,6 +1775,12 @@ def _comandos(data: dict[str, Any], casa: Casa) -> list[tuple[str, dict[str, Any
     return out
 
 
+def _sem_retorno(x: dict[str, Any], casa: Casa) -> bool:
+    """Controle por infravermelho e troca de entrada: o aparelho não conta como ficou, então "não mudou" não prova falha."""
+    sobre = f"{x.get('nome') or ''} {(mapa(casa).get(x['servico']) or {}).get('sobre', '')}"
+    return bool(re.search(r"\b(?:infravermelho|hdmi)\b", _plano(sobre)))
+
+
 def _julga(texto: str, relato: list[str], antes: dict[str, Any], agora: dict[str, Any], casa: Casa) -> bool | None:
     """Para comandos que são scripts da casa, a IA compara o antes e o depois. None = não dá para saber."""
     if not agora:
@@ -1852,7 +1865,9 @@ def _executa_e_confere(texto: str, plano: list[tuple[str, dict[str, Any] | None]
             time.sleep(1.5)
         falhas += [p for p, _ in pendentes]
         so_script = [p for p, x in certos if x and _certo(x, agora) is None]
-        if so_script and not falhas:
+        if so_script and not falhas and all(_sem_retorno(x, casa) for _, x in certos if x and _certo(x, agora) is None):
+            sem_prova = True
+        elif so_script and not falhas:
             veredito = _julga(texto, relato, antes, agora, casa)
             if veredito is None and agora:  # aplicativo de TV demora para abrir: olha mais uma vez
                 time.sleep(6 if CONFERE > 5 else 0)
@@ -1956,7 +1971,9 @@ def _rodou(pedido: str, desde: float, casa: Casa) -> bool | None:
         dele = _parecidos(pedido, casa, 12)
         for s in r.json():
             eid = s["entity_id"]
-            quando = (s.get("attributes") or {}).get("last_triggered") if eid.startswith("script.") else s.get("last_updated") if eid in dele else None
+            quem = s.get("context") or {}  # aparelho que mudou sozinho na mesma hora não tem dono: não prova nada
+            mandado = eid in dele and (quem.get("user_id") or quem.get("parent_id"))
+            quando = (s.get("attributes") or {}).get("last_triggered") if eid.startswith("script.") else s.get("last_updated") if mandado else None
             if quando and (eid in itens or eid in dele) and datetime.fromisoformat(quando).timestamp() >= inicio:
                 return True
         return False
@@ -1977,10 +1994,10 @@ def garantir(pedido: str, fala: str, desde: float, casa: Casa) -> str:
     logger.warning("Pedido da casa dado por feito sem comando nenhum; mandando o comando certo")
     try:
         casa = replace(casa, pensar=casa.pensar or (lambda q: ""), fala_ja=None)
-        data = _planeja(pedido, casa, onde={}) or {}
-        plano = _comandos(data, casa)
-        if plano and all(x for _, x in plano):
-            return _executa_e_confere(pedido, plano, casa, -1.0)
+        for _ in range(2):  # a IA às vezes volta sem plano; nada foi acionado ainda, então pode perguntar de novo
+            plano = _comandos(_planeja(pedido, casa, onde={}) or {}, casa)
+            if plano and all(x for _, x in plano):
+                return _executa_e_confere(pedido, plano, casa, -1.0)
     except Recusa:
         pass
     except Exception as exc:  # noqa: BLE001

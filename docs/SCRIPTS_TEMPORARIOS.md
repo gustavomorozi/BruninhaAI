@@ -51,7 +51,7 @@ nada por conta própria.
 
 - O modo só liga com um pedido claro, e nada é guardado, enviado ou apagado sem confirmação.
 - Cada passo passa pelas mesmas travas de um pedido falado, ao criar, ao usar e ao enviar.
-- Portão, porta, fechadura, alarme, câmera, gás, forno, geladeira, internet, senhas e compras ficam de fora.
+- Portão, porta, fechadura, alarme, câmera, gás, forno, geladeira, internet, senhas e compras ficam de fora. A única exceção é mostrar as câmeras na TV, que só troca a entrada dela.
 - Não há horário nem condição: ele só roda quando você chama. São até 10 passos, e o ar vai de 16 a 30 graus.
 - Enquanto monta, a IA roda **sem ferramentas** e só sugere itens de uma lista curta de coisas inofensivas.
 - No Home Assistant só se cria script novo. "Desfazer" só retira o que saiu daqui e continua igual.
