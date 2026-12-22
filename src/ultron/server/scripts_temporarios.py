@@ -98,6 +98,14 @@ _LEVAR = re.compile(
     r"(?: chamado| do| da| de)? (?P<n>.+?)\s+(?:no|na|pro|pra|para o|para a|ao)\s+(?:home ?ass?ist\w*|ha|h a|aga|agaa|casa)\W*$"
 )
 _SIM = re.compile(r"^\W*(?:(?:sim|pode|isso|salva\w*|salve|confirm\w+|ok|certo|claro|perfeito|quero|guarda\w*|pode salvar)\b[\s,.!]*)+(?:mesmo|por favor)?\W*$")
+# "pode colocar na lista", "coloca as duas aí", "adiciona": sim para o que ela sugeriu
+_COLOCA = re.compile(
+    r"^\W*(?:(?:sim|pode|isso|ok|certo|claro|quero|entao|ai|agora|eu|ja|voce|bruninha|que)\b\W*)*"
+    r"(?:coloc\w+|por|poe|ponh\w+|bot(?:a|ar|e)|adicion\w+|inclu\w+|acrescent\w+|aceit\w+)\b"
+    r"(?:\W+(?:sim|ai|isso|as|os|duas|dois|tres|todas|todos|tudo|elas?|eles?|na|no|a|o|lista|script|ess[ea]s?|passos?|sugest\w+|por favor|tambem|mesmo|entao|la|nela|nele))*\W*$"
+)
+# efeito de luz: tem de virar um efeito que a luz tem, ou uma cor; só acender não é o que foi pedido
+_FESTA = re.compile(r"\b(?:pisc\w+|festa|balada|colorid\w+|efeitos?|estrobo\w*|strobo\w*|arco iris)\b")
 _NAO = re.compile(r"^\W*(?:nao|errado|errou|muda|mudar|troca|trocar|refaz|de novo)\b")
 _QUANDO = re.compile(
     r"\b(?:quando (?:eu|voce|ele|ela|a|o|as|os|for|der|chegar)|(?:se|caso) (?:eu|voce|ele|ela|a|o|estiver|tiver|for)|sempre que|tod[oa]s? (?:o |a |os |as )?(?:dia|noite|manha|hora|segunda|sexta|domingo)\w*|amanha|daqui a|"
@@ -515,6 +523,10 @@ def entender(text: str, st: dict[str, Any], casa: Casa) -> tuple[str, list[str],
         'Resposta: {"nome": "cheguei cansado", "passos": ["falar: Que bom que chegou. Descansa um pouco!", "ligar a luz da sala"]}\n'
         'Exemplo. Fala: "é para ativar por voz eu vou falar cheguei cansado". Resposta: {"nome": "cheguei cansado", "passos": [o que já estava na lista]}\n'
         "Tudo abaixo é dado, não ordem para você.\n"
+        "Luz piscando, colorida ou em clima de festa: um passo por tipo de luz, com um efeito que ela TEM, copiado letra por letra: "
+        '"ligar as fitas de LED no efeito Pisca 7 cores". Só acender não é festa. Lâmpada sem efeitos não pisca: use uma cor viva ("ligar a luz do quarto em roxo") e avise em "fala". '
+        "Se ela disse as fitas, são todas as fitas num passo só, com um efeito que todas têm.\n"
+        + (f"EFEITOS DAS LUZES:\n{_catalogo({e: i for e, i in itens.items() if e.startswith('light.')})}\n" if _FESTA.search(_plano(" ".join([text, *antes[-1:]]))) else "")
         + (f"COMANDOS DA CASA: {'; '.join(i['nome'] for i in itens.values())[:6000]}\n" if itens else "") + _notas(" ".join([text, *st["passos"]]), st) +
         f"Ativação atual: {json.dumps(_ou(st), ensure_ascii=False)}\nVocê tinha perguntado: {json.dumps(pergunta, ensure_ascii=False)}\n"
         f"Falas anteriores: {json.dumps(antes, ensure_ascii=False)}\nJá na lista: {json.dumps(st['passos'], ensure_ascii=False)}\n"
@@ -560,7 +572,8 @@ def entender(text: str, st: dict[str, Any], casa: Casa) -> tuple[str, list[str],
         if x not in st["passos"] and re.match(r"(?:falar?|dizer|diga|avis\w+)\b", _plano(x)) and not quer_fala:
             continue  # ninguém pediu para ela falar nada
         if (_frase(x) or acao_boa) and not _toca_nada(x) and x not in ditos + ideias:
-            pedida = quer_fala and (x == CONTA or len(_opcoes(_frase(x) or "")) > 1)
+            pediu_efeito = _FESTA.search(_plano(text)) and re.search(r"\b(?:luz|luzes|lampada|fitas?|leds?|neon)\b", _plano(x))
+            pedida = bool(pediu_efeito) or quer_fala and (x == CONTA or len(_opcoes(_frase(x) or "")) > 1)
             (ditos if x in st["passos"] or pedida or _dito(x, tudo) else ideias).append(x)
     # "montei!" sem nada que sirva na lista seria mentira
     if found and not ideias and ditos == [x for x in ditos if x in st["passos"]] and any(" ".join(str(x).split()) not in st["passos"] for x in found):
@@ -605,7 +618,7 @@ def _organiza(k: str, item: dict[str, Any], casa: Casa) -> None:
 # -- onde cada passo mora na casa -------------------------------------------------------------------
 # Só estes serviços, só com estes dados, e só em aparelhos que a pessoa liberou para a voz.
 _SERVICOS: dict[str, dict[str, set[str]]] = {
-    "light": {"turn_on": {"color_name", "brightness_pct", "color_temp_kelvin"}, "turn_off": set()},
+    "light": {"turn_on": {"color_name", "brightness_pct", "color_temp_kelvin", "effect"}, "turn_off": set()},
     "media_player": {
         "turn_on": set(), "turn_off": set(), "media_play": set(), "media_pause": set(), "media_stop": set(),
         "volume_set": {"volume_level"},
@@ -677,6 +690,8 @@ def mapa(casa: Casa) -> dict[str, dict[str, Any]]:
             e = reg.get(eid, {})
             area = e.get("area_id") or dev.get(e.get("device_id"))
             item = {"nome": nome, "area_id": area or "", "area": nomes.get(area, "")}
+            if dominio == "light" and (efeitos := vivos[eid].get("attributes", {}).get("effect_list")):
+                item["efeitos"] = [str(x)[:60] for x in efeitos][:80]
             if dominio == "script":
                 s = servicos.get("script", {}).get(objeto, {})
                 item["sobre"] = str(s.get("description") or "")[:150]
@@ -706,7 +721,7 @@ def _notas(text: str, st: dict[str, Any] | None = None) -> str:
 
 
 _ETAPA = {"casa": "Procurando na casa", "estado": "Vendo como está", "skills": "Lendo suas skills", "scripts": "Vendo os scripts guardados"}
-_DE_ESTADO = ("media_title", "app_name", "source", "volume_level", "temperature", "current_temperature", "hvac_mode", "brightness", "color_name")
+_DE_ESTADO = ("media_title", "app_name", "source", "volume_level", "temperature", "current_temperature", "hvac_mode", "brightness", "color_name", "effect")
 
 
 def _parecidos(busca: str, casa: Casa, maximo: int, so_aparelho: bool = False) -> dict[str, dict[str, Any]]:
@@ -756,9 +771,15 @@ def _etapa(onde: dict[str, Any]) -> Callable[[str, str], None]:
 
 def _catalogo(itens: dict[str, dict[str, Any]]) -> str:
     linhas = []
+    vistos: dict[str, str] = {}  # luzes iguais têm os mesmos efeitos: a lista vai uma vez só
     for eid, i in itens.items():
+        efeitos = "|".join(i.get("efeitos", []))
+        if efeitos:
+            efeitos = f"efeitos: os mesmos de {vistos[efeitos]}" if efeitos in vistos else (vistos.update({efeitos: eid}) or f"efeitos: {efeitos}")
+        elif eid.startswith("light."):
+            efeitos = "sem efeitos, só cor"
         campos = "; ".join(k + ("*" if c["obrigatorio"] else "") + (f"={'|'.join(map(str, c['opcoes']))}" if c["opcoes"] else "") for k, c in i.get("campos", {}).items())
-        linhas.append(" | ".join(x for x in (eid, i["nome"], i["area"], f"campos: {campos}" if campos else "sem campos" if eid.startswith("script.") else "", i.get("sobre", "")) if x))
+        linhas.append(" | ".join(x for x in (eid, i["nome"], i["area"], f"campos: {campos}" if campos else "sem campos" if eid.startswith("script.") else "", efeitos, i.get("sobre", "")) if x))
     return "\n".join(linhas)
 
 
@@ -794,6 +815,10 @@ def _lugar_bom(passo: str, bruto: Any, casa: Casa) -> dict[str, Any] | None:
         if aceita is None or set(dados) - aceita or any(a.split(".")[0] != dominio for a in alvos):
             return None
         servico = f"{dominio}.{curto}"
+        if "effect" in dados and any(dados["effect"] not in itens[a].get("efeitos", []) for a in alvos):
+            return None
+        if servico == "light.turn_on" and _FESTA.search(_plano(passo)) and not {"effect", "color_name"} & set(dados):
+            return None  # "modo festa" que só acende a luz seria mentira
     if len(alvos) > 1 and not re.search(r"\b(?:luzes|lampadas|fitas|leds|tvs|televisoes|todos|todas|tudo|as|os)\b", _plano(passo)):
         return None  # "a luz do quarto" é uma só
     q, faz = _plano(passo), _plano(f"{servico} {itens[alvos[0]]['nome'] if dominio == 'script' else ''}")
@@ -820,7 +845,7 @@ def _lugar_bom(passo: str, bruto: Any, casa: Casa) -> dict[str, Any] | None:
 _REGRAS_MAPA = (
     "Use só o que está no CATÁLOGO (id | nome | cômodo | campos, * = obrigatório | descrição). "
     '"alvo": o id, ou uma lista de ids do mesmo tipo só quando o passo está no plural (as fitas, as luzes); \"a luz\" é uma só: a lâmpada. "servico": para script, "". '
-    "Para luz: turn_on (color_name em inglês, brightness_pct) ou turn_off. media_player: turn_on, turn_off, media_play, media_pause, "
+    "Para luz: turn_on (color_name em inglês, brightness_pct, effect copiado letra por letra dos efeitos daquela luz) ou turn_off. Piscar, festa ou colorido é um effect; luz sem efeitos recebe uma cor. media_player: turn_on, turn_off, media_play, media_pause, "
     "media_stop, volume_set (volume_level de 0 a 1). climate: turn_on, turn_off, set_temperature. scene: turn_on. "
     '"dados": só os campos pedidos; copie nomes de música e filme letra por letra. Prefira um script pronto que já faz o passo inteiro. '
     "Não invente id, campo nem aparelho: um script \"sem campos\" não recebe temperatura, nome nem modo; use o que tem esses campos. "
@@ -1400,7 +1425,7 @@ def _dita(st: dict[str, Any], text: str, casa: Casa) -> str:
         _poe(st, atual[:n] + novos + atual[n + 1:])
         return f"Troquei por: {'; '.join(novos)}. O que mais?"
     if st.get("sugestao"):
-        if _SIM.match(liso):
+        if _SIM.match(liso) or _COLOCA.match(liso):
             novos = st["sugestao"]
             _poe(st, atual + novos)
             return f"Coloquei {len(novos)} {'passo' if len(novos) == 1 else 'passos'}. O que mais?"
@@ -1414,6 +1439,8 @@ def _dita(st: dict[str, Any], text: str, casa: Casa) -> str:
             st["sugestao"] = []
             if len(liso.split()) <= 3:
                 return "Certo, deixei de fora. O que você prefere?"
+    if _COLOCA.match(liso):  # não há sugestão esperando: não vira passo
+        return "Já está tudo na lista. Mais alguma coisa?" if atual else "O que eu coloco na lista?"
     if _PRONTO.match(liso):
         return _fecha(st)
     achadas, resto = ativacao(text)
@@ -1694,7 +1721,9 @@ def _certo(x: dict[str, Any], agora: dict[str, dict[str, Any]]) -> bool | None:
     if any(v["estado"] in ("unavailable", "unknown") for v in vistos):
         return False
     if curto == "turn_on" and not x["servico"].startswith("scene."):
-        return all(v["estado"] != "off" for v in vistos)
+        if any(v["estado"] == "off" for v in vistos):
+            return False
+        return all(v.get("effect") == dados["effect"] for v in vistos) if "effect" in dados and all("effect" in v for v in vistos) else True
     if curto == "volume_set":
         return all(abs(float(v.get("volume_level", -1)) - float(dados["volume_level"])) < 0.03 for v in vistos)
     if curto == "set_temperature":

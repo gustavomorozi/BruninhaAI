@@ -86,6 +86,11 @@ Como ela confere no **Fazer agora**: luz, volume, temperatura e liga/desliga sã
 scripts da casa, a IA compara o antes e o depois; quando não dá para saber, ela diz que não conseguiu confirmar. Se algo falhou, tenta uma
 vez por outro caminho, só no aparelho que falhou, sem repetir o mesmo comando. Com o modelo reserva, não há segunda tentativa.
 
+O modelo que faz esse trabalho é escolhido no alto da aba, em **Modelo que ela usa aqui**, e vale para os dois modos.
+
+Quando ela sugere passos, "sim", "pode colocar na lista" ou "coloca aí" põem todos na lista. Luz piscando ou em clima de festa usa um efeito
+que a luz tem de verdade; lâmpada sem efeitos recebe uma cor.
+
 ## Brincar e contar o que fez
 
 - "Brinca comigo, fala qualquer coisa tipo ..." cria um passo com até seis falas, e ela sorteia uma a cada vez. No lápis, separe as

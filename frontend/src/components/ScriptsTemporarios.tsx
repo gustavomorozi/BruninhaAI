@@ -141,6 +141,12 @@ export function ScriptsTemporarios(p: {
     return () => window.clearInterval(t);
   }, [aberta, ler, p.vez]);
 
+  // ao abrir a aba, busca as IAs que o Home Assistant tem agora
+  useEffect(() => {
+    if (!aberta) return;
+    void fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'modelos' }) }).catch(() => {});
+  }, [aberta]);
+
   const fazer = est?.modo === 'fazer';
   const r = est?.rascunho ?? null;
   const falas = r?.conversa.length ?? 0;
@@ -196,6 +202,32 @@ export function ScriptsTemporarios(p: {
           <button aria-pressed={!fazer} disabled={ocupado} onClick={() => void agir({ acao: 'modo', modo: 'criar' })}>Criar script</button>
           <button aria-pressed={fazer} disabled={ocupado} onClick={() => void agir({ acao: 'modo', modo: 'fazer' })}>Fazer agora</button>
         </div>
+        {est?.modelo && (
+          <div className="st-modelo">
+            <label htmlFor="st-qual-modelo">Modelo que ela usa aqui</label>
+            <select id="st-qual-modelo" value={est.modelo.id} disabled={ocupado}
+              onChange={(e) => (setVersao(null), void agir({ acao: 'modelo', id: e.target.value }))}>
+              {!est.modelo.opcoes.some((o) => o.id === est.modelo?.id) && <option value={est.modelo.id}>{est.modelo.nome}</option>}
+              {est.modelo.opcoes.map((o) => (
+                <option key={o.id} value={o.id} disabled={!o.pronta}>{o.nome}{o.pronta ? '' : ' (falta a chave)'}</option>
+              ))}
+            </select>
+            {est.modelo.id.startsWith('nuvem:') && (
+              <form className="st-linha" onSubmit={(e) => {
+                e.preventDefault();
+                void agir({ acao: 'modelo', id: est.modelo?.id, modelo: versao ?? est.modelo?.modelo ?? '' });
+                setVersao(null);
+              }}>
+                <input aria-label="Nome do modelo" value={versao ?? est.modelo.modelo} onChange={(e) => setVersao(e.target.value)}
+                  placeholder={est.modelo.opcoes.find((o) => o.id === est.modelo?.id)?.padrao || 'Nome do modelo'} />
+                <button disabled={ocupado}>Usar</button>
+              </form>
+            )}
+            {est.modelo.usado.nome && (
+              <small role="status">Última resposta: {est.modelo.usado.nome}{est.modelo.usado.reserva && ' (reserva: o escolhido não respondeu)'}</small>
+            )}
+          </div>
+        )}
         <h2>{fazer ? 'Peça, e ela faz e confere' : r ? 'Montando juntos' : 'O que é um script temporário?'}</h2>
         {fazer ? (
           <>
@@ -399,38 +431,6 @@ export function ScriptsTemporarios(p: {
             ))}
           </div>
         ))}
-        {est?.modelo && (
-          <details className="st-skills" onToggle={(e) => e.currentTarget.open && void agir({ acao: 'modelos' })}>
-            <summary>Modelo que monta os scripts: {est.modelo.nome}</summary>
-            <p>
-              Ele só escreve texto, sem mexer em aparelhos. Modelos com chave própria podem ser cobrados pelo provedor. Se o
-              escolhido falhar, o da conversa responde no lugar.
-            </p>
-            <div className="st-linha">
-              <select aria-label="Modelo que monta os scripts" value={est.modelo.id} disabled={ocupado}
-                onChange={(e) => (setVersao(null), void agir({ acao: 'modelo', id: e.target.value }))}>
-                {!est.modelo.opcoes.some((o) => o.id === est.modelo?.id) && <option value={est.modelo.id}>{est.modelo.nome}</option>}
-                {est.modelo.opcoes.map((o) => (
-                  <option key={o.id} value={o.id} disabled={!o.pronta}>{o.nome}{o.pronta ? '' : ' (falta a chave)'}</option>
-                ))}
-              </select>
-            </div>
-            {est.modelo.id.startsWith('nuvem:') && (
-              <form className="st-linha" onSubmit={(e) => {
-                e.preventDefault();
-                void agir({ acao: 'modelo', id: est.modelo?.id, modelo: versao ?? est.modelo?.modelo ?? '' });
-                setVersao(null);
-              }}>
-                <input aria-label="Nome do modelo" value={versao ?? est.modelo.modelo} onChange={(e) => setVersao(e.target.value)}
-                  placeholder={est.modelo.opcoes.find((o) => o.id === est.modelo?.id)?.padrao || 'Nome do modelo'} />
-                <button disabled={ocupado}>Usar</button>
-              </form>
-            )}
-            {est.modelo.usado.nome && (
-              <p role="status">Última resposta: {est.modelo.usado.nome}{est.modelo.usado.reserva && ' (reserva: o escolhido não respondeu)'}</p>
-            )}
-          </details>
-        )}
         {est?.skills && (
           <details className="st-skills">
             <summary>Skills que ela consulta ({est.skills.lista.filter((s) => s.ligada).length} de {est.skills.lista.length})</summary>
@@ -514,7 +514,10 @@ const CSS = `
 .st-skills summary{cursor:pointer;min-height:32px;font-weight:600}
 .st-skills p{margin:6px 0 10px;color:var(--muted)}
 .st .st-skills ul{margin-top:10px;padding:0;list-style:none;columns:2 220px}
-.st-skills select{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg,#050b18);color:var(--text)}
+.st-modelo{display:grid;gap:6px}
+.st-modelo label{font-size:14px;color:var(--muted)}
+.st-modelo small{color:var(--muted)}
+.st-modelo select{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg,#050b18);color:var(--text)}
 .st-skills label{display:flex;align-items:center;gap:8px;min-height:30px;cursor:pointer;overflow-wrap:anywhere}
 .st-ordem{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .st article .st-onde{margin:10px 0;color:var(--muted);font-size:13px}

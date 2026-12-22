@@ -861,3 +861,38 @@ def test_ia_muda_tem_segunda_chance_e_depois_diz_a_verdade(com_mapa):
     respostas = ["", json.dumps({"passos": ["falar: Oi, sumido! | Olha quem chegou!", "liga a luz"]})]
     com_mapa.pensar = lambda q: respostas.pop(0)
     assert "2 brincadeiras" in diz(com_mapa, fala)
+
+
+@pytest.mark.parametrize("sim", ["pode colocar na lista", "coloca", "sim, coloca as duas aí", "adiciona na lista por favor", "pode pôr", "Bruninha, pode colocar na lista", "sim"])
+def test_varios_jeitos_de_aceitar_a_sugestao(com_mapa, sim):
+    diz(com_mapa, "criar script temporário", "liga a luz")
+    rasc = next(iter(st._MODO.values()))
+    rasc["sugestao"] = ["ligar a fita"]
+    com_mapa.pensar = lambda q: ""
+    assert diz(com_mapa, sim).startswith("Coloquei 1 passo") and rasc["passos"] == ["liga a luz", "ligar a fita"]
+
+
+def test_colocar_outra_coisa_nao_e_um_sim():
+    for t in ("coloca o ar em 20", "pode colocar uma música", "coloca a luz azul", "não coloca"):
+        assert not st._COLOCA.match(st._plano(t))
+
+
+def test_modo_festa_so_vale_com_efeito_de_verdade(com_mapa, monkeypatch):
+    itens = {**ITENS, "light.fita": {**ITENS["light.fita"], "efeitos": ["Pisca 7 cores", "Cor fixa"]}}
+    monkeypatch.setattr(st, "mapa", lambda c: itens)
+    fita = {"alvo": "light.fita", "servico": "turn_on"}
+    assert st._lugar_bom("ligar a fita em modo festa", fita, com_mapa) is None
+    assert st._lugar_bom("ligar a fita no efeito Pisca 7 cores", fita | {"dados": {"effect": "Pisca 7 cores"}}, com_mapa)["dados"] == {"effect": "Pisca 7 cores"}
+    assert st._lugar_bom("ligar a fita no efeito X", fita | {"dados": {"effect": "Inventado"}}, com_mapa) is None
+    assert st._lugar_bom("ligar a luz piscando", {"alvo": "light.luz", "servico": "turn_on", "dados": {"effect": "Pisca 7 cores"}}, com_mapa) is None
+    assert "efeitos: Pisca 7 cores|Cor fixa" in st._catalogo(itens) and "sem efeitos" in st._catalogo(itens)
+    diz(com_mapa, "criar script temporário", "liga a luz")
+    com_mapa.pensar = lambda q: json.dumps({"passos": ["liga a luz", "ligar a fita no efeito Pisca 7 cores"]})
+    diz(com_mapa, "eu queria aquelas fitas piscando colorido como se fosse festa")
+    assert st.estado(com_mapa)["rascunho"]["passos"] == ["liga a luz", "ligar a fita no efeito Pisca 7 cores"]
+
+
+def test_coloca_na_lista_sem_sugestao_nao_vira_passo(com_mapa):
+    assert "O que eu coloco" in diz(com_mapa, "criar script temporário", "pode colocar na lista")
+    assert "Já está" in diz(com_mapa, "liga a luz", "pode colocar na lista")
+    assert st.estado(com_mapa)["rascunho"]["passos"] == ["liga a luz"]
