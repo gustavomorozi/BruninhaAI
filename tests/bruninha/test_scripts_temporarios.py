@@ -30,6 +30,9 @@ def casa(monkeypatch):
     st._LUGAR.clear()
     st._TENTOU.clear()
     st._ORDEM.clear()
+    st._PERGUNTOU.clear()
+    st._TELA["modo"] = "criar"
+    monkeypatch.setattr(st, "CONFERE", 0.0)
     feitos: list[str] = []
     c = st.Casa(
         proibido=cerebro._refused, pedir=lambda p: (feitos.append(p) or "Feito.", "quebrado" not in p),
@@ -263,7 +266,7 @@ def test_palavras_soltas_no_nome_da_musica_nao_travam(casa):
 
 def test_passo_falado_no_ha(casa):
     acoes = st._acoes({"passos": ["falar: tome água", "liga a TV"]}, "")
-    assert acoes[0] == {"set_conversation_response": "tome água"} and len(acoes) == 2
+    assert acoes[-1] == {"set_conversation_response": "tome água."} and len(acoes) == 2
 
 
 def test_codigo_mostrado_e_o_que_seria_enviado(casa, monkeypatch):
@@ -438,8 +441,8 @@ def test_ordem_na_hora_pergunta_o_que_falta_e_faz(com_mapa):
     pedidos = []
     com_mapa.pensar = lambda q: pedidos.append(q) or json.dumps({"passos": [
         {"texto": "procurar Matrix no Stremio do projetor", "alvo": "script.stremio", "dados": {"onde": "projetor", "busca": "Matrix"}}]})
-    assert diz(com_mapa, "Matrix") == "Pronto: procurar Matrix no Stremio do projetor."
-    assert "procurar um filme. Matrix" in pedidos[0]
+    assert diz(com_mapa, "Matrix").startswith("Pronto: procurei Matrix no Stremio do projetor.")
+    assert "procurar um filme. Matrix" in pedidos[0] and "null se os dados" not in pedidos[0]
     assert com_mapa.posts == [("http://ha.test/api/services/script/stremio?return_response", {"onde": "projetor", "busca": "Matrix"})]
     assert not st.guardados() and st.estado(com_mapa)["ordem"]["situacao"].startswith("Pronto")
 
@@ -667,3 +670,194 @@ def test_link_privado_abre_o_login_do_git_e_baixa(casa, monkeypatch):
         t.join(5)
     assert [j for _, j in chamadas] == ["never", "auto"] and chamadas[1][0][-2] == link
     assert sk.estado()["fonte"] == link and sk.estado()["situacao"] == ""
+
+
+ZOEIRA = "falar: Caramba mano, bebeu de novo! | Olha quem chegou torto! | Bebe água, campeão!"
+
+
+def test_brincadeira_sorteada_e_contar_no_fim(casa, monkeypatch):
+    diz(casa, "criar script temporário", "ligar a luz do quarto")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": [ZOEIRA, "ligar a luz do quarto", "falar o que eu fiz"], "tirou": []})
+    out = diz(casa, "eu queria que você brincasse comigo, qualquer coisa aleatória, e no final você fala o que você fez")
+    assert "uma de 3 brincadeiras" in out and "contar no fim" in out and "Olha quem" not in out
+    assert _lista(casa) == [ZOEIRA, "ligar a luz do quarto", st.CONTA]
+    outra = ZOEIRA.replace("Bebe água, campeão!", "Se prepara pra ressaca!")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": [outra, "ligar a luz do quarto", st.CONTA], "tirou": []})
+    diz(casa, "acho que pode ser alguma coisa tipo assim caramba mano se prepara para a ressaca")
+    assert _lista(casa) == [outra, "ligar a luz do quarto", st.CONTA]  # troca as antigas, não soma
+
+
+def test_responder_a_sugestao_de_fala_com_um_exemplo(casa):
+    diz(casa, "criar script temporário", "ligar a luz do quarto")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["falar: Bora pirar!", "ligar a luz do quarto"], "tirou": []})
+    diz(casa, "fala uma coisa diferente aí pra mim")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": [ZOEIRA, "ligar a luz do quarto"], "tirou": []})
+    diz(casa, "eu acho que você pode fazer alguma coisa tipo assim Caramba mano você bebeu de novo")
+    assert ZOEIRA in _lista(casa)
+
+
+def test_fala_antes_faz_e_conta_so_o_que_deu_certo(casa, monkeypatch):
+    ordem = []
+    monkeypatch.setattr(st.random, "choice", lambda x: x[1])
+    casa.pedir = lambda p: (ordem.append(p), ("", "TV" not in p))[1]
+    item = {"nome": "cheguei tonto", "passos": [ZOEIRA, "ligar a luz", "tocar Evidências no YouTube", "ligar a TV", st.CONTA]}
+    with st._TRAVA:
+        st._grava({"scripts": {"cheguei tonto": item}, "lixeira": None})
+    partes = st.em_partes("c9", "cheguei tonto", casa)
+    assert next(partes) == "Olha quem chegou torto! "
+    fim = "".join(partes)
+    assert fim == "Pronto: liguei a luz e coloquei pra tocar Evidências no YouTube. Só não consegui ligar a TV."
+    assert ordem == ["ligar a luz", "tocar Evidências no YouTube", "ligar a TV"]
+
+
+def test_em_partes_devolve_falso_quando_nao_e_daqui(casa):
+    g = st.em_partes("c9", "que horas são", casa)
+    with pytest.raises(StopIteration) as fim:
+        next(g)
+    assert fim.value.value is False
+
+
+def test_no_ha_a_resposta_sorteia_e_nao_vira_modelo(casa):
+    acoes = st.corpo("x", ["falar: Oi {{ states }} | Olá!", "falar: e aí", "ligar a luz", st.CONTA], casa)["sequence"]
+    falas = [a["set_conversation_response"] for a in acoes if "set_conversation_response" in a]
+    assert falas == ['{{ ["Oi  states", "Olá!"] | random }} e aí. Pronto: liguei a luz.'] and "set_conversation_response" in acoes[-1]
+
+
+def test_portao_nao_entra_no_meio_da_brincadeira(casa):
+    diz(casa, "criar script temporário", "ligar a luz do quarto")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["falar: Oi | abrir o portão", "ligar a luz do quarto"], "tirou": []})
+    assert "Portão" in diz(casa, "brinca comigo") and _lista(casa) == ["ligar a luz do quarto"]
+
+
+def test_frase_comprida_sai_do_sorteio_sem_derrubar_as_outras(casa):
+    diz(casa, "criar script temporário", "ligar a luz do quarto")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["falar: " + "bla " * 80 + "| Oi! | Olá!", "ligar a luz do quarto"], "tirou": []})
+    diz(casa, "brinca comigo")
+    assert _lista(casa)[0] == "falar: Oi! | Olá!"
+
+
+# -- o agente em etapas -----------------------------------------------------------------------------
+from ultron.server import agente_scripts as ag  # noqa: E402
+
+
+def test_agente_consulta_antes_e_nao_repete():
+    respostas = [{"usar": [{"nome": "casa", "busca": "tv"}, {"nome": "inventada", "busca": "x"}]}, {"usar": [{"nome": "casa", "busca": "tv"}]}, {"passos": ["ok"]}]
+    vistos, pedidos, feitas = [], [], []
+    out = ag.pensar(lambda q, s: pedidos.append(q) or json.dumps(respostas.pop(0)), "P", {"casa": lambda b: feitas.append(b) or "TV da sala"}, lambda n, b: vistos.append((n, b)))
+    assert out == {"passos": ["ok"]} and feitas == ["tv"] and vistos == [("casa", "tv")]
+    assert "TV da sala" in pedidos[1] and "já foi feita" in pedidos[2]
+
+
+def test_agente_para_de_consultar_e_aguenta_erro():
+    n = []
+    sempre = lambda q, s: n.append(q) or json.dumps({"usar": [{"nome": "casa", "busca": str(len(n))}]})  # noqa: E731
+    assert ag.pensar(sempre, "P", {"casa": lambda b: 1 / 0}, lambda *a: None) is None
+    assert len(n) == ag.MAX_ETAPAS and "não consegui consultar" in n[1] and "resposta final" in n[-1]
+    assert ag.pensar(lambda q, s: "sei lá", "P", {}, lambda *a: None) is None
+
+
+def test_duvida_vira_pergunta_com_botoes(com_mapa):
+    diz(com_mapa, "criar script temporário", "liga a luz")
+    com_mapa.pensar = lambda q: json.dumps({"nome": "", "passos": ["liga a luz"], "tirou": [], "fala": "Em qual tela?", "opcoes": ["Projetor", "abrir o portão", "Sala"]})
+    assert diz(com_mapa, "eu queria ver um filme bem legal hoje de noite aqui") == "Em qual tela?"
+    assert st.estado(com_mapa)["rascunho"]["opcoes"] == ["Projetor", "Sala"]
+
+
+class Casinha:
+    """Uma casa de mentira que guarda o estado e conta os comandos."""
+
+    def __init__(self, monkeypatch, liga=True):
+        self.luz, self.posts = "off", []
+        monkeypatch.setattr(st.httpx, "get", lambda url, **k: Resposta({"state": self.luz, "attributes": {}}))
+
+        def post(url, **k):
+            self.posts.append(url.split("/services/")[1])
+            if liga or "script" in url:
+                self.luz = "on"
+            return Resposta({} if "script" in url else [])
+
+        monkeypatch.setattr(st.httpx, "post", post)
+
+
+LUZ = {"texto": "ligar a luz", "alvo": "light.luz", "servico": "turn_on", "dados": {}}
+
+
+def test_fazer_agora_confere_no_aparelho(com_mapa, monkeypatch):
+    c = Casinha(monkeypatch)
+    st.estado(com_mapa)
+    st.acao({"acao": "modo", "modo": "fazer"}, com_mapa)
+    com_mapa.pensar = lambda q: json.dumps({"passos": [LUZ]})
+    assert diz(com_mapa, "liga a luz") == "Pronto: liguei a luz."
+    e = st.estado(com_mapa)
+    assert c.posts == ["light/turn_on"] and e["modo"] == "fazer" and "Conferindo se deu certo" in e["ordem"]["etapas"]
+    assert not st.guardados() and e["rascunho"] is None
+    assert diz(com_mapa, "que horas são") is None  # conversa segue o caminho normal
+
+
+def test_falhou_no_aparelho_nao_repete_o_mesmo_comando_e_diz_a_verdade(com_mapa, monkeypatch):
+    c = Casinha(monkeypatch, liga=False)
+    st.estado(com_mapa)
+    ms.escolher("comum")
+    pedidos = []
+    com_mapa.pensar = lambda q: pedidos.append(q) or json.dumps({"passos": [LUZ]})
+    assert diz(com_mapa, "faz agora: liga a luz") == "Não consegui ligar a luz."
+    assert c.posts == ["light/turn_on"] and "JÁ FOI TENTADO" in pedidos[-1]
+
+
+def test_outro_caminho_so_depois_de_falhar_e_portao_nunca(com_mapa, monkeypatch):
+    c = Casinha(monkeypatch, liga=False)
+    st.estado(com_mapa)
+    ms.escolher("comum")
+    com_mapa.pensar = lambda q: json.dumps({"passos": [{"texto": "abrir o portão", "alvo": "light.luz", "servico": "turn_on"}] if "JÁ FOI TENTADO" in q else [LUZ]})
+    assert diz(com_mapa, "faz agora: liga a luz") == "Não consegui ligar a luz." and c.posts == ["light/turn_on"]
+
+
+def test_rascunho_espera_enquanto_ela_faz(com_mapa, monkeypatch):
+    diz(com_mapa, "criar script temporário", "liga a luz")
+    Casinha(monkeypatch)
+    st.estado(com_mapa)
+    st.acao({"acao": "modo", "modo": "fazer"}, com_mapa)
+    com_mapa.pensar = lambda q: json.dumps({"passos": [], "pergunta": "Qual luz?", "opcoes": ["Quarto"]})
+    assert diz(com_mapa, "liga uma luz") == "Qual luz?" and st.estado(com_mapa)["ordem"]["opcoes"] == ["Quarto"]
+    com_mapa.pensar = lambda q: json.dumps({"passos": [LUZ]})
+    assert "liguei a luz" in diz(com_mapa, "Quarto")
+    st.acao({"acao": "modo", "modo": "criar"}, com_mapa)
+    assert st.estado(com_mapa)["rascunho"]["passos"] == ["liga a luz"]
+
+
+def test_segundo_caminho_nao_mexe_em_outra_coisa_nem_com_a_reserva(com_mapa, monkeypatch):
+    c = Casinha(monkeypatch, liga=False)
+    st.estado(com_mapa)
+    outro = {"texto": "procurar um filme no Stremio", "alvo": "script.stremio", "dados": {"onde": "projetor", "busca": "x"}}
+    com_mapa.pensar = lambda q: json.dumps({"passos": [outro] if "JÁ FOI TENTADO" in q else [LUZ]})
+    ms.escolher("comum")
+    assert diz(com_mapa, "faz agora: liga a luz") == "Não consegui ligar a luz." and c.posts == ["light/turn_on"]
+    pedidos = []
+    monkeypatch.setattr(ms, "escolhido", lambda: {"id": "", "nome": "Automático", "modelo": ""})
+    monkeypatch.setattr(st, "_tarefa_ha", lambda *a: "")
+    com_mapa.pensar = lambda q: pedidos.append(q) or json.dumps({"passos": [LUZ]})
+    diz(com_mapa, "faz agora: liga a luz")
+    assert not any("JÁ FOI TENTADO" in q for q in pedidos)  # com a reserva, nem tenta
+
+
+def test_conta_todas_as_falhas_mesmo_as_que_ficaram_sem_segundo_caminho(com_mapa, monkeypatch):
+    Casinha(monkeypatch, liga=False)
+    st.estado(com_mapa)
+    ms.escolher("comum")
+    azul = {"texto": "ligar a luz em azul", "alvo": "light.luz", "servico": "turn_on", "dados": {"color_name": "blue"}}
+    verde = azul | {"dados": {"color_name": "green"}}
+    com_mapa.pedir = lambda p: ("", False)
+    com_mapa.pensar = lambda q: json.dumps({"passos": [verde] if "JÁ FOI TENTADO" in q else [azul, {"texto": "tocar Evidências na sala", "alvo": ""}]})
+    out = diz(com_mapa, "faz agora: luz azul e Evidências na sala")
+    assert "ligar a luz em azul" in out and "tocar Evidências na sala" in out and "liguei" not in out
+
+
+def test_ia_muda_tem_segunda_chance_e_depois_diz_a_verdade(com_mapa):
+    diz(com_mapa, "criar script temporário", "liga a luz")
+    fala = "eu queria que você brincasse comigo também quando eu falasse essa frase pode ser qualquer coisa aleatória"
+    pedidos = []
+    com_mapa.pensar = lambda q: pedidos.append(q) or ""
+    assert diz(com_mapa, fala) == "A IA não respondeu agora. Pode repetir a frase?" and len(pedidos) >= 2
+    respostas = ["", json.dumps({"passos": ["falar: Oi, sumido! | Olha quem chegou!", "liga a luz"]})]
+    com_mapa.pensar = lambda q: respostas.pop(0)
+    assert "2 brincadeiras" in diz(com_mapa, fala)

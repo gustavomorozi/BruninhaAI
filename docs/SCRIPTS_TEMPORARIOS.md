@@ -73,6 +73,26 @@ Falando:
 Na tela, o lápis muda o texto do passo, a seta o coloca antes e o X tira. Em um script guardado, **Editar** o traz de volta para a
 montagem; o guardado só muda quando você guardar. Enquanto você fala, o texto aparece na conversa da aba.
 
+## Os dois modos da aba
+
+- **Criar script**: você e ela montam a lista, e nada é acionado até você testar, guardar ou chamar o script.
+- **Fazer agora**: você pede ("abre um filme na TV") e ela faz na hora, sem guardar nada. Primeiro consulta, depois executa, confere e conta
+  o que deu certo.
+
+Nos dois, o agente trabalha em etapas e mostra cada uma: procura na casa, vê como os aparelhos estão, lê as skills ligadas. Essas
+consultas só leem. Se faltar algo que muda o resultado, ele faz uma pergunta, com respostas em botões quando dá.
+
+Como ela confere no **Fazer agora**: luz, volume, temperatura e liga/desliga são comparados com o estado do aparelho. Para comandos que são
+scripts da casa, a IA compara o antes e o depois; quando não dá para saber, ela diz que não conseguiu confirmar. Se algo falhou, tenta uma
+vez por outro caminho, só no aparelho que falhou, sem repetir o mesmo comando. Com o modelo reserva, não há segunda tentativa.
+
+## Brincar e contar o que fez
+
+- "Brinca comigo, fala qualquer coisa tipo ..." cria um passo com até seis falas, e ela sorteia uma a cada vez. No lápis, separe as
+  falas com `|`. Cada uma passa pelas mesmas travas.
+- "No final fala o que você fez" cria um último passo em que ela conta só o que deu certo e avisa o que falhou.
+- Pela voz, a brincadeira sai antes das ações. No Home Assistant, a resposta inteira sai no fim, porque ele só guarda a última.
+
 ## Skills que ela consulta
 
 Skills são pastas de notas suas, cada uma com um `SKILL.md`. Em **Skills que ela consulta**, informe uma pasta deste PC ou um link

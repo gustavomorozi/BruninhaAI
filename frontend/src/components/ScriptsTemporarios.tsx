@@ -11,6 +11,10 @@ interface Rascunho {
   conversa: { de: 'eu' | 'ela'; texto: string }[];
   /** Skills lidas para a última resposta. */
   consultou?: string[];
+  /** O que o agente está consultando para a última fala. */
+  etapas?: string[];
+  /** Respostas prontas para a dúvida dele. */
+  opcoes?: string[];
   /** Aparelho, cômodo e comando de cada passo. */
   onde?: string[];
   codigo?: string;
@@ -29,7 +33,10 @@ interface Script {
   codigo?: string;
 }
 interface Estado {
-  ordem?: { texto: string; passos: string[]; onde: string[]; situacao: string } | null;
+  modo?: 'criar' | 'fazer';
+  ordem?: {
+    texto: string; passos: string[]; onde: string[]; situacao: string; etapas?: string[]; opcoes?: string[]; fazendo?: number;
+  } | null;
   rascunho: Rascunho | null;
   scripts: Script[];
   grupos: string[];
@@ -134,6 +141,7 @@ export function ScriptsTemporarios(p: {
     return () => window.clearInterval(t);
   }, [aberta, ler, p.vez]);
 
+  const fazer = est?.modo === 'fazer';
   const r = est?.rascunho ?? null;
   const falas = r?.conversa.length ?? 0;
   const montando = aberta; // nesta aba, depois de uma pergunta ("Qual filme?"), ela espera mais pela resposta
@@ -143,7 +151,7 @@ export function ScriptsTemporarios(p: {
   // Com chaves: o Chrome novo devolve uma promessa aqui, e o React a tomaria por função de limpeza.
   useEffect(() => {
     void fim.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [falas, p.ouvindo, p.pensando]);
+  }, [falas, p.ouvindo, p.pensando, r?.etapas?.length]);
   useEffect(() => setNome(r?.nome ?? ''), [r?.nome]);
 
   const agir = async (corpo: Record<string, unknown>) => {
@@ -171,12 +179,61 @@ export function ScriptsTemporarios(p: {
     <p className={p.ouvindo ? 'st-eu st-ouvindo' : 'st-ela st-ouvindo'} aria-live="off">{p.ouvindo || 'Pensando...'}</p>
   );
 
+  const etapas = (lista?: string[]) => !!lista?.length && (
+    <ul className="st-etapas" aria-label="O que ela consultou">{lista.map((x, i) => <li key={i}>{x}</li>)}</ul>
+  );
+  const respostas = (lista?: string[]) => !!lista?.length && (
+    <div className="st-opcoes" role="group" aria-label="Respostas">
+      {lista.map((x) => <button key={x} disabled={ocupado || p.pensando} onClick={() => p.onFalar(x)}>{x}</button>)}
+    </div>
+  );
+
   return (
     <div className="st">
       <style>{CSS}</style>
       <section className="st-caixa st-montar" aria-label="Montar um script">
-        <h2>{r ? 'Montando juntos' : 'O que é um script temporário?'}</h2>
-        {!r ? (
+        <div className="st-modos" role="group" aria-label="O que fazer">
+          <button aria-pressed={!fazer} disabled={ocupado} onClick={() => void agir({ acao: 'modo', modo: 'criar' })}>Criar script</button>
+          <button aria-pressed={fazer} disabled={ocupado} onClick={() => void agir({ acao: 'modo', modo: 'fazer' })}>Fazer agora</button>
+        </div>
+        <h2>{fazer ? 'Peça, e ela faz e confere' : r ? 'Montando juntos' : 'O que é um script temporário?'}</h2>
+        {fazer ? (
+          <>
+            <p>
+              Fale ou escreva o que quer. A {p.nome} consulta a casa e as suas skills, faz na hora, olha no aparelho se deu certo e, se
+              falhar, tenta uma vez de outro jeito. Nada é guardado.
+            </p>
+            {r && <p className="st-vazio">O script que você estava montando continua em Criar script.</p>}
+            <form
+              className="st-linha"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (ordem.trim()) p.onFalar(est?.ordem?.opcoes?.length ? ordem.trim() : `faz agora: ${ordem.trim()}`);
+                setOrdem('');
+              }}
+            >
+              <input value={ordem} onChange={(e) => setOrdem(e.target.value)} aria-label="Ordem para agora" placeholder="Abrir um filme no Stremio da TV" />
+              <button className="st-forte" disabled={p.pensando}>Fazer agora</button>
+            </form>
+            {aoVivo && <div className="st-conversa st-so-agora">{aoVivo}</div>}
+            {est?.ordem && (
+              <div className="st-ordem" role="status">
+                <b>{est.ordem.texto}</b>
+                {etapas(est.ordem.etapas)}
+                <ol className="st-passos">
+                  {est.ordem.passos.map((x, i) => (
+                    <li key={`${i}-${x}`} className={est.ordem?.fazendo === i ? 'st-fazendo' : undefined}>
+                      <span>{x}{est.ordem?.onde[i] && <small>{est.ordem.onde[i]}</small>}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p>{est.ordem.situacao}</p>
+                {respostas(est.ordem.opcoes)}
+              </div>
+            )}
+            <p className="st-vazio">Portão, porta, fechadura, alarme, câmera, gás e internet ficam de fora também aqui.</p>
+          </>
+        ) : !r ? (
           <>
             {aoVivo && <div className="st-conversa st-so-agora">{aoVivo}</div>}
             <p>
@@ -194,30 +251,6 @@ export function ScriptsTemporarios(p: {
             <button className="st-forte" onClick={() => p.onFalar('Criar script temporário')}>
               <Plus size={16} aria-hidden /> Criar script temporário
             </button>
-            <h3>Ou dê uma ordem para agora</h3>
-            <p>Ela junta os comandos da casa e faz na hora, sem guardar. Por voz: “{p.nome}, faz agora” e a ordem.</p>
-            <form
-              className="st-linha"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (ordem.trim()) p.onFalar(`faz agora: ${ordem.trim()}`);
-                setOrdem('');
-              }}
-            >
-              <input value={ordem} onChange={(e) => setOrdem(e.target.value)} aria-label="Ordem para agora" placeholder="Abrir o Stremio no projetor e procurar um filme" />
-              <button>Fazer agora</button>
-            </form>
-            {est?.ordem && (
-              <div className="st-ordem" role="status">
-                <b>{est.ordem.texto}</b>
-                <ol className="st-passos">
-                  {est.ordem.passos.map((x, i) => (
-                    <li key={`${i}-${x}`}><span>{x}{est.ordem?.onde[i] && <small>{est.ordem.onde[i]}</small>}</span></li>
-                  ))}
-                </ol>
-                <p>{est.ordem.situacao}</p>
-              </div>
-            )}
             <h3>Travas de segurança</h3>
             <ul className="st-travas">
               <li>Ela só cria quando você pede e só guarda com o seu sim.</li>
@@ -234,8 +267,10 @@ export function ScriptsTemporarios(p: {
                 <p key={i} className={c.de === 'eu' ? 'st-eu' : 'st-ela'}>{c.texto}</p>
               ))}
               {aoVivo}
+              {etapas(r.etapas)}
               <div ref={fim} />
             </div>
+            {respostas(r.opcoes)}
             <p className="st-ativa">
               <small>Você fala</small> {r.nome ? <b>“{r.nome}”</b> : <span className="st-vazio">Diga “eu vou falar...” e a frase que ativa.</span>}
             </p>
@@ -251,7 +286,7 @@ export function ScriptsTemporarios(p: {
                         setMudando(null);
                       }}
                     >
-                      <input autoFocus maxLength={120} aria-label={`Mudar o passo ${i + 1}`} value={mudando.texto}
+                      <input autoFocus maxLength={900} aria-label={`Mudar o passo ${i + 1}`} value={mudando.texto}
                         onChange={(e) => setMudando({ n: i, texto: e.target.value })}
                         onKeyDown={(e) => e.key === 'Escape' && setMudando(null)} />
                       <button>Pronto</button>
@@ -307,7 +342,7 @@ export function ScriptsTemporarios(p: {
         )}
       </section>
       <section className="st-caixa st-lista" aria-label="Scripts guardados">
-        {r && (
+        {r && !fazer && (
           <>
             <h2>Código</h2>
             {r.codigo ? <Codigo texto={r.codigo} /> : <p className="st-vazio">O código aparece aqui assim que entrar o primeiro passo.</p>}
@@ -453,6 +488,14 @@ const CSS = `
 .st-conversa{flex:1 1 160px;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .st-conversa p{max-width:86%;padding:8px 12px;border-radius:12px;overflow-wrap:anywhere}
 .st-eu{align-self:flex-end;background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.st-modos{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;align-self:flex-start}
+.st .st-modos button{border:0;border-radius:10px;min-height:40px;padding:0 16px}
+.st .st-modos button[aria-pressed=true]{background:var(--acc);color:#04101f;font-weight:600}
+.st .st-etapas{margin:2px 0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
+.st-etapas li{padding:2px 0 2px 12px;border-left:2px solid var(--line)}
+.st-opcoes{display:flex;flex-wrap:wrap;gap:8px}
+.st .st-opcoes button{border-color:var(--acc)}
+.st ol li.st-fazendo{border-color:var(--acc)}
 .st-ouvindo{border:1px dashed var(--acc);opacity:.85}
 .st .st-so-agora{flex:none;min-height:0}
 .st-ela{align-self:flex-start;border:1px solid var(--line)}

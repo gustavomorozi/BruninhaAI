@@ -2179,10 +2179,8 @@ def _reply_events(conv: str, messages: list[dict[str, Any]]):
 
     from ultron.server import scripts_temporarios  # antes do "me chame de": lá se dita um nome
 
-    roteiro = scripts_temporarios.responder(conv, last, home_assistant_brain.casa(conv, _pensar))
-    if roteiro is not None:
+    if (yield from scripts_temporarios.em_partes(conv, last, home_assistant_brain.casa(conv, _pensar))):
         caminho.pronto("casa", "Script temporário", time.monotonic())
-        yield roteiro
         return
 
     new_name = brand.asked_rename(last)
