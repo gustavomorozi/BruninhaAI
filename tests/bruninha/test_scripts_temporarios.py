@@ -8,6 +8,7 @@ import threading
 import pytest
 
 from ultron.server import home_assistant_brain as cerebro
+from ultron.server import modelo_scripts as ms
 from ultron.server import scripts_temporarios as st
 from ultron.server import skills_da_pessoa as sk
 
@@ -16,6 +17,8 @@ from .conftest import Resposta
 
 @pytest.fixture
 def casa(monkeypatch):
+    ms._NO_HA.clear()
+    sk._GIT.update(em=-1e9, situacao="")
     sk._CACHE.clear()
     sk._CACHE.update(ate=-1e9, skills={})
     st._MODO.clear()
@@ -616,3 +619,51 @@ def test_nao_inventa_fala_que_ninguem_pediu(casa):
     diz(casa, "criar script temporário", "quero um clima gostoso na sala")
     r = st.estado(casa)["rascunho"]
     assert not any("Que bom" in x for x in [*r["passos"], *r["sugestao"]])
+
+
+def test_a_pessoa_escolhe_o_modelo_dos_scripts(casa, monkeypatch):
+    monkeypatch.setattr(ms, "_provedor", lambda p: ("https://x.test/v1", "k" if p == "claude" else "", "padrao"))
+    opcoes = {o["id"]: o["pronta"] for o in st.estado(casa)["modelo"]["opcoes"]}
+    assert opcoes[""] and opcoes["comum"] and opcoes["nuvem:claude"] and not opcoes["nuvem:openai"]
+    assert '"k"' not in json.dumps(st.estado(casa)["modelo"])
+    assert "Falta a chave" in st.acao({"acao": "modelo", "id": "nuvem:openai"}, casa)
+    assert "Não achei" in st.acao({"acao": "modelo", "id": "nuvem:outro"}, casa)
+    assert "não é válido" in st.acao({"acao": "modelo", "id": "nuvem:claude", "modelo": "a b\n"}, casa)
+    st.acao({"acao": "modelo", "id": "nuvem:claude", "modelo": "claude-x"}, casa)
+    casa.pensar = lambda q: "comum"
+    monkeypatch.setattr(ms, "pela_nuvem", lambda p, m, q: f"{p} {m}")
+    assert st._pensa(casa, "x", 5) == "claude claude-x" and not ms.USADO["reserva"]
+    monkeypatch.setattr(ms, "pela_nuvem", lambda *a: 1 / 0)
+    assert st._pensa(casa, "x", 5) == "comum" and ms.USADO["reserva"]
+    st.acao({"acao": "modelo", "id": "comum"}, casa)
+    assert st._pensa(casa, "x", 5) == "comum" and not ms.USADO["reserva"]
+
+
+def test_escolhe_uma_ia_do_ha(casa, monkeypatch):
+    casa.acesso = lambda: ("http://ha.test", "t")
+    casa.pensar = lambda q: "comum"
+    monkeypatch.setattr(ms.httpx, "get", lambda *a, **k: Resposta([{"entity_id": "ai_task.b", "state": "x"}, {"entity_id": "conversation.a", "state": "x"}]))
+    st.acao({"acao": "modelos"}, casa)
+    assert "ha:ai_task.b" in [o["id"] for o in ms.opcoes()] and "ha:conversation.a" not in [o["id"] for o in ms.opcoes()]
+    st.acao({"acao": "modelo", "id": "ha:ai_task.b"}, casa)
+    pedidos = []
+    monkeypatch.setattr(st.httpx, "post", lambda url, **k: (pedidos.append(k["json"]), Resposta({"service_response": {"data": "ok"}}))[1])
+    assert st._pensa(casa, "x", 5) == "ok" and pedidos[0]["entity_id"] == "ai_task.b"
+
+
+def test_link_privado_abre_o_login_do_git_e_baixa(casa, monkeypatch):
+    link, chamadas = "https://github.com/dono/repo", []
+
+    def roda(cmd, **k):
+        chamadas.append((cmd, k["env"]["GCM_INTERACTIVE"]))
+        return type("R", (), {"returncode": 0 if k["env"]["GCM_INTERACTIVE"] == "auto" else 1, "stdout": b""})()
+
+    monkeypatch.setattr(sk.subprocess, "run", roda)
+    monkeypatch.setattr(sk, "_git_exe", lambda: "")
+    assert "Falta o Git" in sk.apontar(link) and not chamadas
+    monkeypatch.setattr(sk, "_git_exe", lambda: "git")
+    assert "Entre na sua conta" in sk.apontar(link + ".git")
+    for t in [t for t in sk.threading.enumerate() if t.name == "skills"]:
+        t.join(5)
+    assert [j for _, j in chamadas] == ["never", "auto"] and chamadas[1][0][-2] == link
+    assert sk.estado()["fonte"] == link and sk.estado()["situacao"] == ""

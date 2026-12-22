@@ -28,6 +28,15 @@
 .PARAMETER WithSatellite
     Prepara também o satélite do Home Assistant (pasta satellite). EXPERIMENTAL:
     não testado em instalação limpa.
+.PARAMETER Provider
+    Provedor do modelo de IA: gemini, claude, openai, openrouter, nvidia, deepseek, glm ou nenhum.
+    A chave dele é pedida na tela ou lida da variável de ambiente do provedor, nunca por parâmetro.
+.PARAMETER SkillsSource
+    Pasta deste PC ou link https://github.com/dono/repositorio com as suas skills (opcional).
+.PARAMETER ExportTo
+    Só grava um arquivo .json com os ajustes e os scripts deste PC, para levar a outro. Sem chaves nem tokens.
+.PARAMETER ImportFrom
+    Usa o arquivo criado por -ExportTo como resposta padrão das perguntas.
 .PARAMETER NonInteractive
     Não pergunta nada: usa os parâmetros, o que já estava gravado e os padrões.
 .PARAMETER DryRun
@@ -48,6 +57,11 @@ param(
     [string] $Language,
     [ValidateSet('sim', 'nao')]
     [string] $StartWithWindows,
+    [ValidateSet('gemini', 'claude', 'openai', 'openrouter', 'nvidia', 'deepseek', 'glm', 'nenhum')]
+    [string] $Provider,
+    [string] $SkillsSource,
+    [string] $ExportTo,
+    [string] $ImportFrom,
     [switch] $WithLocalModel,
     [switch] $WithSatellite,
     [switch] $NonInteractive,
@@ -164,15 +178,54 @@ function ConvertFrom-Secure ([Security.SecureString] $Secure) {
 function Select-First { foreach ($v in $args) { if ($v) { return $v } }; return '' }
 
 $saved = Read-Keys
+
+# --- levar para outro PC -----------------------------------------------------
+
+# Só estes nomes entram no arquivo: nenhum deles é chave, token ou senha.
+$Portable = @('ASSISTANT_PRODUCT_NAME', 'ASSISTANT_NAME', 'ASSISTANT_WAKE_ALIASES', 'HOME_ASSISTANT_URL', 'HOME_ASSISTANT_LANGUAGE',
+              'HOME_ASSISTANT_AGENT', 'ULTRON_PROVIDER', 'ULTRON_BRAIN_MODEL', 'ULTRON_VOICE', 'ULTRON_DESKTOP_STT')
+$PortableFiles = @('scripts_temporarios.json', 'scripts_modelo.json', 'skills_da_pessoa.json')
+
+if ($ExportTo) {
+    $out = [ordered] @{ formato = 'assistente-1'; ajustes = [ordered] @{}; arquivos = [ordered] @{} }
+    foreach ($k in $Portable) { if ($saved[$k]) { $out.ajustes[$k] = $saved[$k] } }
+    if ($out.ajustes['HOME_ASSISTANT_URL'] -and (Get-UrlError $out.ajustes['HOME_ASSISTANT_URL'])) { $out.ajustes.Remove('HOME_ASSISTANT_URL') }
+    foreach ($f in $PortableFiles) {
+        $p = Join-Path $ConfigDir $f
+        if (Test-Path -LiteralPath $p) { $out.arquivos[$f] = [IO.File]::ReadAllText($p, $Utf8) }
+    }
+    $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ExportTo)
+    if (Test-Path -LiteralPath $target) { throw "Já existe um arquivo em $target. Escolha outro nome." }
+    [IO.File]::WriteAllText($target, ($out | ConvertTo-Json -Depth 5), $Utf8)
+    Write-Step "Ajustes gravados em $target"
+    Write-Note 'Chaves e tokens ficaram de fora: digite-os no outro PC.'
+    Write-Note 'O arquivo tem o endereço da sua casa e os seus scripts. Não publique.'
+    return
+}
+
+$imported = @{}
+$importedFiles = @{}
+if ($ImportFrom) {
+    $data = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ImportFrom).ProviderPath, $Utf8) | ConvertFrom-Json
+    if ($data.formato -ne 'assistente-1') { throw 'Este arquivo não foi criado por -ExportTo.' }
+    foreach ($k in $Portable) {
+        $v = [string] $data.ajustes.$k
+        if ($v -and $v -notmatch '[\r\n]' -and $v.Length -le 300) { $imported[$k] = $v.Trim() }
+    }
+    foreach ($f in $PortableFiles) {
+        $v = [string] $data.arquivos.$f
+        if ($v) { $null = $v | ConvertFrom-Json; $importedFiles[$f] = $v }
+    }
+}
 $ask = -not $NonInteractive
 $nameCheck = { param($v) Get-NameError (ConvertTo-CleanName $v) }
 $urlCheck = { param($v) Get-UrlError $v }
 
-$oldName = Select-First $saved['ASSISTANT_NAME'] 'Bruninha'
+$oldName = Select-First $saved['ASSISTANT_NAME'] $imported['ASSISTANT_NAME'] 'Bruninha'
 $name = Select-First $AssistantName $oldName
 if ($ask -and -not $AssistantName) { $name = Read-Answer 'Nome para chamar por voz' $name $nameCheck }
 # O nome do programa acompanha o dela (Luna -> LunaAI), a não ser que a pessoa tenha escolhido outro.
-$product = Select-First $ProductName $saved['ASSISTANT_PRODUCT_NAME']
+$product = Select-First $ProductName $saved['ASSISTANT_PRODUCT_NAME'] $imported['ASSISTANT_PRODUCT_NAME']
 if (-not $product -or (-not $ProductName -and $product -in @('BruninhaAI', (($oldName -replace ' ', '') + 'AI')))) {
     $product = ((ConvertTo-CleanName $name) -replace ' ', '') + 'AI'
 }
@@ -185,14 +238,15 @@ foreach ($n in @($product, $name)) {
 }
 
 $aliasText = if ($PSBoundParameters.ContainsKey('WakeAliases')) { $WakeAliases }
-             elseif ($saved['ASSISTANT_NAME'] -eq $name) { $saved['ASSISTANT_WAKE_ALIASES'] } else { '' }
+             elseif ($saved['ASSISTANT_NAME'] -eq $name) { $saved['ASSISTANT_WAKE_ALIASES'] }
+             elseif ($imported['ASSISTANT_NAME'] -eq $name) { $imported['ASSISTANT_WAKE_ALIASES'] } else { '' }
 $aliases = @("$aliasText" -split ',' | ForEach-Object { ConvertTo-CleanName $_ } | Where-Object { $_ })
 foreach ($a in $aliases) {
     $err = Get-NameError $a
     if ($err) { throw "Grafia inválida ('$a'): $err." }
 }
 
-$url = Select-First $HomeAssistantUrl $saved['HOME_ASSISTANT_URL'] ''
+$url = Select-First $HomeAssistantUrl $saved['HOME_ASSISTANT_URL'] $imported['HOME_ASSISTANT_URL'] ''
 if ($ask -and -not $HomeAssistantUrl) {
     $url = Read-Answer 'Endereço do Home Assistant (ex.: http://homeassistant.local:8123)' $url $urlCheck
 }
@@ -219,10 +273,44 @@ $dropToken = $null -ne $token -and $token -eq '' -and $hasToken -and $url
 
 $savedLang = if ($saved['HOME_ASSISTANT_LANGUAGE'] -in @('pt-BR', 'en')) { $saved['HOME_ASSISTANT_LANGUAGE'] }
              elseif ($saved['ULTRON_REPLY_LANGUAGE'] -or -not $saved['ASSISTANT_NAME']) { 'pt-BR' } else { 'en' }
-$lang = Select-First $Language $savedLang
+$importedLang = if (-not $saved['HOME_ASSISTANT_LANGUAGE'] -and $imported['HOME_ASSISTANT_LANGUAGE'] -in @('pt-BR', 'en')) { $imported['HOME_ASSISTANT_LANGUAGE'] }
+$lang = Select-First $Language $importedLang $savedLang
 if ($ask -and -not $Language) {
     $lang = Read-Answer 'Idioma (pt-BR ou en)' $lang { param($v) if ($v -notin @('pt-BR', 'en')) { 'responda pt-BR ou en' } }
 }
+
+# O modelo de IA: provedor e chave. Sem isso, a casa funciona; conversa e tarefas do PC pedem um modelo.
+$ProviderKeys = [ordered] @{
+    gemini = 'GEMINI_API_KEY'; claude = 'ANTHROPIC_API_KEY'; openai = 'OPENAI_API_KEY'; openrouter = 'OPENROUTER_API_KEY'
+    nvidia = 'NVIDIA_API_KEY'; deepseek = 'DEEPSEEK_API_KEY'; glm = 'ZAI_API_KEY'
+}
+$providerNow = Select-First $saved['ULTRON_PROVIDER'] $imported['ULTRON_PROVIDER']
+$chosen = Select-First $Provider $(if ($ProviderKeys.Contains("$providerNow")) { $providerNow }) 'nenhum'
+if ($ask -and -not $Provider) {
+    $chosen = (Read-Answer "Modelo de IA ($($ProviderKeys.Keys -join ', ') ou nenhum)" $chosen { param($v) if ($v -ne 'nenhum' -and -not $ProviderKeys.Contains($v)) { 'escolha um da lista' } }).ToLower()
+}
+$providerKey = ''
+$providerVar = if ($chosen -ne 'nenhum') { $ProviderKeys[$chosen] }
+if ($providerVar) {
+    $providerKey = "$([Environment]::GetEnvironmentVariable($providerVar))".Trim()
+    if (-not $providerKey -and $ask) {
+        $keep = if ($saved[$providerVar]) { ' [Enter mantém a atual]' } else { ' [Enter para pular]' }
+        $providerKey = (ConvertFrom-Secure (Read-Host "Chave do $chosen$keep" -AsSecureString)).Trim()
+    }
+    if ($providerKey -match '\s') { throw 'A chave não pode ter espaços nem quebras de linha.' }
+}
+
+function Get-SkillsError ([string] $v) {
+    if ($v -match '^https://github\.com/[A-Za-z0-9][\w.-]*/[\w.-]+/?$') { return $null }
+    if ($v -match '^[A-Za-z]:[\\/]' -and (Test-Path -LiteralPath $v -PathType Container)) { return $null }
+    return 'use uma pasta que existe ou um link https://github.com/dono/repositorio'
+}
+$skillsFile = Join-Path $ConfigDir 'skills_da_pessoa.json'
+$hasSkills = (Test-Path -LiteralPath $skillsFile) -or $importedFiles['skills_da_pessoa.json']
+$skills = $SkillsSource
+if ($ask -and -not $skills -and -not $hasSkills) { $skills = Read-Answer 'Pasta ou link do GitHub com as suas skills (opcional)' '' { param($v) Get-SkillsError $v } }
+if ($skills -and ($err = Get-SkillsError $skills)) { throw "Skills: $err." }
+
 $runNow = (Get-ItemProperty -Path $RunKey -Name $RunName -ErrorAction SilentlyContinue).$RunName
 $runIsOurs = $runNow -and $runNow.IndexOf($Root + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0
 $autostart = if ($StartWithWindows) { $StartWithWindows -eq 'sim' } else { [bool] $runIsOurs }
@@ -250,6 +338,12 @@ if ($lang -eq 'pt-BR') {
     $values['ULTRON_STT_LANGUAGE'] = 'en'
 }
 
+if ($providerVar) { $values['ULTRON_PROVIDER'] = $chosen } elseif ($Provider -eq 'nenhum') { $values['ULTRON_PROVIDER'] = '' }
+if ($providerKey) { $values[$providerVar] = $providerKey }
+foreach ($k in @('ULTRON_BRAIN_MODEL', 'ULTRON_VOICE', 'ULTRON_DESKTOP_STT', 'HOME_ASSISTANT_AGENT')) {
+    if ($imported[$k] -and -not $saved[$k]) { $values[$k] = $imported[$k] }
+}
+
 $venv = Join-Path $Root '.venv'
 $modules = Join-Path $Root 'frontend\node_modules'
 $satVenv = Join-Path $Root 'satellite\.venv'
@@ -262,9 +356,14 @@ Write-Note "Produto: $product | chame por: $name | idioma: $lang"
 Write-Note "Arquivo de configuração: $KeysFile"
 foreach ($k in $values.Keys) {
     $shown = if ($k -eq 'HOME_ASSISTANT_TOKEN' -and $dropToken) { '(apagado)' }
-             elseif ($k -eq 'HOME_ASSISTANT_TOKEN') { '(gravado, não mostrado)' } elseif ($values[$k]) { $values[$k] } else { '(vazio)' }
+             elseif ($k -eq 'HOME_ASSISTANT_TOKEN' -or $k -like '*_API_KEY') { '(gravado, não mostrado)' } elseif ($values[$k]) { $values[$k] } else { '(vazio)' }
     Write-Note "  $k = $shown"
 }
+if ($skills) { Write-Note "  skills = $skills" }
+foreach ($f in $importedFiles.Keys) {
+    if (Test-Path -LiteralPath (Join-Path $ConfigDir $f)) { Write-Note "  $f já existe aqui e será mantido" } else { Write-Note "  $f vem do outro PC" }
+}
+if ($providerVar -and -not $providerKey -and -not $saved[$providerVar]) { Write-Aviso "sem a chave do $chosen, a conversa não responde. Informe depois em Configurações." }
 if (-not $url) { Write-Aviso 'sem o endereço do Home Assistant, a casa não será controlada. Rode de novo quando tiver.' }
 elseif ($dropToken) { Write-Aviso 'o endereço do Home Assistant mudou, então a chave antiga será apagada: ela não vai ao endereço novo. Informe a chave nova em Configurações > Casa ou rode de novo.' }
 elseif (-not $token -and -not $hasToken) { Write-Aviso 'sem token, o Home Assistant não responderá.' }
@@ -322,7 +421,18 @@ Save-Manifest
 Write-Step 'Gravando a configuração'
 Write-Keys $values
 $token = $null
+$providerKey = $null
 $values.Remove('HOME_ASSISTANT_TOKEN')
+if ($providerVar) { $values.Remove($providerVar) }
+foreach ($f in $importedFiles.Keys) {
+    $p = Join-Path $ConfigDir $f
+    if (-not (Test-Path -LiteralPath $p)) { [IO.File]::WriteAllText($p, $importedFiles[$f], $Utf8) }
+}
+if ($skills) {
+    $on = @()
+    if (Test-Path -LiteralPath $skillsFile) { try { $on = @(([IO.File]::ReadAllText($skillsFile, $Utf8) | ConvertFrom-Json).ligadas | Where-Object { $_ }) } catch { $on = @() } }
+    [IO.File]::WriteAllText($skillsFile, ([ordered] @{ fonte = ($skills -replace '(\.git)?/?$', ''); ligadas = $on } | ConvertTo-Json), $Utf8)
+}
 
 Write-Step 'Preparando o servidor (pode levar vários minutos)'
 Add-Folder $venv
@@ -340,6 +450,12 @@ if (-not (Test-Path -LiteralPath $pythonw)) { throw "O ambiente não foi criado:
 
 Write-Step 'Preparando a tela'
 $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+if (-not $npm -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Note 'Node.js não encontrado. Instalando pelo winget; o Windows pode pedir permissão.'
+    & winget install --id OpenJS.NodeJS.LTS -e --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    $env:Path = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:Path) | Where-Object { $_ }) -join ';'
+    $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+}
 if (-not $npm) { throw 'Node.js 22 ou mais novo não encontrado. Instale com: winget install OpenJS.NodeJS.LTS  e rode este script de novo.' }
 $nodeVersion = "$(& node.exe --version)".TrimStart('v') -replace '-.*$'
 if (-not $nodeVersion -or [version] $nodeVersion -lt [version] '22.22.0') { throw "Node.js $nodeVersion é antigo; é preciso o 22.22 ou mais novo. Atualize com: winget install OpenJS.NodeJS.LTS  e rode este script de novo." }

@@ -13,6 +13,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -31,6 +32,8 @@ _OMITE = re.compile(
 MAX_SKILLS, MAX_ARQUIVO = 200, 300_000
 _TRAVA = threading.Lock()
 _CACHE: dict[str, Any] = {"ate": -1e9, "skills": {}}
+ATUALIZA = 3600.0  # o link é relido sozinho de hora em hora, quando ela é usada
+_GIT: dict[str, Any] = {"em": -1e9, "situacao": ""}
 
 
 def _pasta_config() -> Path:
@@ -91,8 +94,10 @@ def _todas() -> dict[str, dict[str, Any]]:
 
 def estado() -> dict[str, Any]:
     d = _le()
+    _rele()
     return {
         "fonte": d["fonte"],
+        "situacao": _GIT["situacao"],
         "lista": [
             {"nome": n, "sobre": s["sobre"], "ligada": n in d["ligadas"] and not s["trancada"], "trancada": s["trancada"]}
             for n, s in _todas().items()
@@ -100,20 +105,56 @@ def estado() -> dict[str, Any]:
     }
 
 
-def _baixa(fonte: str) -> str:
-    """Clona ou atualiza o repositório com o login do Git que já existe neste PC; nunca pede nem guarda senha."""
+def _sem_git() -> bool:
+    return not _git_exe()
+
+
+def _git_exe() -> str:
+    """O Git do PATH, ou o recém-instalado que este processo ainda não enxerga."""
+    achado = shutil.which("git")
+    pasta = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git" / "cmd" / "git.exe"
+    return achado or (str(pasta) if pasta.is_file() else "")
+
+
+def _entra_e_baixa(fonte: str) -> None:
+    """Repositório privado: o próprio Git abre a janela de login do GitHub. A senha não passa por aqui."""
+    _GIT["situacao"] = "Abri o login do GitHub neste PC. Entre na sua conta, e eu baixo sozinha."
+    with _TRAVA:
+        erro = _baixa(fonte, janela=True)
+    _GIT.update(em=time.monotonic(), situacao=erro)
+    if not erro:
+        _grava({"fonte": fonte, "ligadas": _le()["ligadas"]})
+
+
+def _rele() -> None:
+    fonte = _le()["fonte"]
+    if not _GITHUB.fullmatch(fonte) or time.monotonic() - _GIT["em"] < ATUALIZA:
+        return
+    _GIT["em"] = time.monotonic()
+
+    def vai() -> None:
+        with _TRAVA:
+            _GIT["situacao"] = _baixa(fonte)
+        _CACHE.update(ate=-1e9, trechos_ate=-1e9)
+
+    threading.Thread(target=vai, daemon=True, name="skills").start()
+
+
+def _baixa(fonte: str, janela: bool = False) -> str:
+    """Clona ou atualiza o repositório com o login do Git deste PC; nunca pede nem guarda senha."""
     alvo = _pasta_config() / "skills_repo"
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
-    kw: dict[str, Any] = {"env": env, "timeout": 120, "capture_output": True, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    git = _git_exe() or "git"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "auto" if janela else "never"}
+    kw: dict[str, Any] = {"env": env, "timeout": 600 if janela else 60, "capture_output": True, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
     try:
         if (alvo / ".git").is_dir():
-            atual = subprocess.run(["git", "-C", str(alvo), "remote", "get-url", "origin"], **kw).stdout.decode().strip()
+            atual = subprocess.run([git, "-C", str(alvo), "remote", "get-url", "origin"], **kw).stdout.decode().strip()
             if atual == fonte:
-                r = subprocess.run(["git", "-C", str(alvo), "pull", "--ff-only", "--quiet"], **kw)
+                r = subprocess.run([git, "-C", str(alvo), "pull", "--ff-only", "--quiet"], **kw)
                 return "" if r.returncode == 0 else "Não consegui atualizar o repositório. Usei a cópia que já estava aqui."
             return "Já há outro repositório de skills aqui. Apague a pasta skills_repo da configuração antes de trocar."
-        r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", "--", fonte, str(alvo)], **kw)
-        return "" if r.returncode == 0 else "Não consegui baixar. Se o repositório é privado, entre no GitHub com o Git neste PC, ou aponte para uma pasta."
+        r = subprocess.run([git, "clone", "--depth", "1", "--quiet", "--", fonte, str(alvo)], **kw)
+        return "" if r.returncode == 0 else "Não consegui baixar. Confira o link e se a sua conta do GitHub vê esse repositório."
     except FileNotFoundError:
         return "O Git não está instalado neste PC. Aponte para uma pasta."
     except subprocess.TimeoutExpired:
@@ -128,9 +169,17 @@ def apontar(fonte: str) -> str:
         return "Tirei as skills."
     if m := _GITHUB.fullmatch(fonte):
         fonte = f"https://github.com/{m[1]}/{m[2]}"
+        if _sem_git():
+            return "Falta o Git neste PC. Instale com: winget install Git.Git"
         with _TRAVA:
-            if (erro := _baixa(fonte)) and not erro.startswith("Não consegui atualizar"):
-                return erro
+            erro = _baixa(fonte)
+        if erro.startswith("Não consegui baixar"):
+            _GIT["situacao"] = "Abrindo o login do GitHub..."
+            threading.Thread(target=_entra_e_baixa, args=(fonte,), daemon=True, name="skills").start()
+            return "Abri o login do GitHub neste PC. Entre na sua conta, e eu baixo sozinha."
+        if erro and not erro.startswith("Não consegui atualizar"):
+            return erro
+        _GIT.update(em=time.monotonic(), situacao=erro)
     elif not Path(fonte).is_absolute() or fonte.startswith(("\\\\", "//")) or not Path(fonte).is_dir():
         return "Não achei essa pasta. Use o caminho inteiro de uma pasta deste PC, ou um link do GitHub."
     d = _le()
@@ -191,6 +240,7 @@ def consultar(pedido: str, maximo: int = 4) -> tuple[str, list[str]]:
     """(trechos que têm a ver com o pedido, nomes das skills usadas)."""
     if not _le()["ligadas"]:
         return "", []
+    _rele()
     if _CACHE.get("trechos_de") != _le():
         _CACHE["trechos_ate"] = -1e9
     trechos, quer = _trechos(), _radicais(pedido)

@@ -34,7 +34,11 @@ interface Estado {
   scripts: Script[];
   grupos: string[];
   lixeira: string;
-  skills?: { fonte: string; lista: { nome: string; sobre: string; ligada: boolean; trancada: boolean }[] };
+  modelo?: {
+    id: string; nome: string; modelo: string; usado: { nome: string; reserva: boolean };
+    opcoes: { id: string; nome: string; pronta: boolean; padrao?: string }[];
+  };
+  skills?: { fonte: string; situacao?: string; lista: { nome: string; sobre: string; ligada: boolean; trancada: boolean }[] };
   ha: boolean;
 }
 
@@ -105,6 +109,7 @@ export function ScriptsTemporarios(p: {
   const [texto, setTexto] = useState('');
   const [nome, setNome] = useState('');
   const [ordem, setOrdem] = useState('');
+  const [versao, setVersao] = useState<string | null>(null);
   const [fonte, setFonte] = useState<string | null>(null);
   const [mudando, setMudando] = useState<{ n: number; texto: string } | null>(null);
   const [certeza, setCerteza] = useState(''); // "enviar:cinema": espera o segundo toque
@@ -359,6 +364,38 @@ export function ScriptsTemporarios(p: {
             ))}
           </div>
         ))}
+        {est?.modelo && (
+          <details className="st-skills" onToggle={(e) => e.currentTarget.open && void agir({ acao: 'modelos' })}>
+            <summary>Modelo que monta os scripts: {est.modelo.nome}</summary>
+            <p>
+              Ele só escreve texto, sem mexer em aparelhos. Modelos com chave própria podem ser cobrados pelo provedor. Se o
+              escolhido falhar, o da conversa responde no lugar.
+            </p>
+            <div className="st-linha">
+              <select aria-label="Modelo que monta os scripts" value={est.modelo.id} disabled={ocupado}
+                onChange={(e) => (setVersao(null), void agir({ acao: 'modelo', id: e.target.value }))}>
+                {!est.modelo.opcoes.some((o) => o.id === est.modelo?.id) && <option value={est.modelo.id}>{est.modelo.nome}</option>}
+                {est.modelo.opcoes.map((o) => (
+                  <option key={o.id} value={o.id} disabled={!o.pronta}>{o.nome}{o.pronta ? '' : ' (falta a chave)'}</option>
+                ))}
+              </select>
+            </div>
+            {est.modelo.id.startsWith('nuvem:') && (
+              <form className="st-linha" onSubmit={(e) => {
+                e.preventDefault();
+                void agir({ acao: 'modelo', id: est.modelo?.id, modelo: versao ?? est.modelo?.modelo ?? '' });
+                setVersao(null);
+              }}>
+                <input aria-label="Nome do modelo" value={versao ?? est.modelo.modelo} onChange={(e) => setVersao(e.target.value)}
+                  placeholder={est.modelo.opcoes.find((o) => o.id === est.modelo?.id)?.padrao || 'Nome do modelo'} />
+                <button disabled={ocupado}>Usar</button>
+              </form>
+            )}
+            {est.modelo.usado.nome && (
+              <p role="status">Última resposta: {est.modelo.usado.nome}{est.modelo.usado.reserva && ' (reserva: o escolhido não respondeu)'}</p>
+            )}
+          </details>
+        )}
         {est?.skills && (
           <details className="st-skills">
             <summary>Skills que ela consulta ({est.skills.lista.filter((s) => s.ligada).length} de {est.skills.lista.length})</summary>
@@ -378,6 +415,7 @@ export function ScriptsTemporarios(p: {
                 placeholder="Pasta deste PC ou link do GitHub" />
               <button disabled={ocupado}>{est.skills.fonte && fonte === null ? 'Atualizar' : 'Usar'}</button>
             </form>
+            {est.skills.situacao && <p role="status">{est.skills.situacao}</p>}
             <ul>
               {est.skills.lista.map((s) => (
                 <li key={s.nome}>
@@ -433,6 +471,7 @@ const CSS = `
 .st-skills summary{cursor:pointer;min-height:32px;font-weight:600}
 .st-skills p{margin:6px 0 10px;color:var(--muted)}
 .st .st-skills ul{margin-top:10px;padding:0;list-style:none;columns:2 220px}
+.st-skills select{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg,#050b18);color:var(--text)}
 .st-skills label{display:flex;align-items:center;gap:8px;min-height:30px;cursor:pointer;overflow-wrap:anywhere}
 .st-ordem{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .st article .st-onde{margin:10px 0;color:var(--muted);font-size:13px}

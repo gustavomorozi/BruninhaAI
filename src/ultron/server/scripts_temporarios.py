@@ -25,7 +25,7 @@ from typing import Any, Callable
 
 import httpx
 
-from ultron.server import skills_da_pessoa
+from ultron.server import modelo_scripts, skills_da_pessoa
 
 logger = logging.getLogger(__name__)
 
@@ -314,24 +314,24 @@ def _muda(k: str, **campos: Any) -> None:
 _TAREFA = {"entidade": "", "fora": -1e9}
 
 
-def _tarefa_ha(casa: Casa, prompt: str) -> str:
+def _tarefa_ha(casa: Casa, prompt: str, entidade: str = "") -> str:
     """O serviço de tarefas de IA do Home Assistant: só texto, sem acesso aos aparelhos. "" = usar o modelo comum."""
     access = casa.acesso()
     if access is None or time.monotonic() < _TAREFA["fora"]:
         return ""
     url, auth = access[0], {"Authorization": f"Bearer {access[1]}"}
     try:
-        if not _TAREFA["entidade"]:
+        if not (entidade or _TAREFA["entidade"]):
             r = httpx.get(f"{url}/api/states", headers=auth, timeout=5)
             r.raise_for_status()
             _TAREFA["entidade"] = next(
                 (s["entity_id"] for s in r.json() if s["entity_id"].startswith("ai_task.") and s["state"] != "unavailable"), ""
             )
-        if not _TAREFA["entidade"]:
+        if not (entidade or _TAREFA["entidade"]):
             raise LookupError("sem ai_task")
         r = httpx.post(
             f"{url}/api/services/ai_task/generate_data?return_response", headers=auth, timeout=14,
-            json={"entity_id": _TAREFA["entidade"], "task_name": "script temporario", "instructions": prompt},
+            json={"entity_id": entidade or _TAREFA["entidade"], "task_name": "script temporario", "instructions": prompt},
         )
         r.raise_for_status()
         return str(r.json()["service_response"]["data"])
@@ -341,12 +341,33 @@ def _tarefa_ha(casa: Casa, prompt: str) -> str:
         return ""
 
 
+def _pelo_escolhido(casa: Casa, prompt: str) -> str:
+    """O modelo que a pessoa escolheu na aba; se ele falhar, a reserva responde e a tela avisa."""
+    e = modelo_scripts.escolhido()
+    qual, out, nome = e["id"], "", e["nome"]
+    if qual.startswith("ha:"):
+        out = _tarefa_ha(casa, prompt, qual[3:])
+    elif qual.startswith("nuvem:"):
+        try:
+            out = modelo_scripts.pela_nuvem(qual[6:], e["modelo"], prompt)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Script: o modelo escolhido nao respondeu (%s)", type(exc).__name__)
+    elif not qual:
+        out, nome = _tarefa_ha(casa, prompt), "IA do Home Assistant"
+    if out:
+        modelo_scripts.USADO.update(nome=nome, reserva=False)
+        return out
+    out = casa.pensar(prompt) if casa.pensar else ""
+    modelo_scripts.USADO.update(nome="O mesmo da conversa", reserva=qual != "comum")
+    return out
+
+
 def _pensa(casa: Casa, prompt: str, wait: float) -> str:
     if casa.pensar is None:
         return ""
     pool = ThreadPoolExecutor(1)
     try:
-        return pool.submit(lambda: _tarefa_ha(casa, prompt) or casa.pensar(prompt)).result(wait) or ""
+        return pool.submit(_pelo_escolhido, casa, prompt).result(wait) or ""
     except Exception as exc:  # noqa: BLE001 - sem a IA, valem as regras
         logger.warning("Script: a IA nao ajudou (%s)", type(exc).__name__)
         return ""
@@ -1537,6 +1558,7 @@ def estado(casa: Casa) -> dict[str, Any]:
         ],
         "grupos": GRUPOS,
         "skills": skills_da_pessoa.estado(),
+        "modelo": modelo_scripts.estado(),
         "lixeira": (data["lixeira"] or {}).get("nome", ""),
         "ha": casa.acesso() is not None,
     }
@@ -1545,6 +1567,15 @@ def estado(casa: Casa) -> dict[str, Any]:
 def acao(pedido: dict[str, Any], casa: Casa) -> str:
     """Um botão da tela. O clique é a confirmação; as travas são as mesmas da voz."""
     qual, conv = str(pedido.get("acao") or ""), next((c for c, s in _MODO.items() if "conversa" in s), None)
+    if qual == "modelos":
+        try:
+            modelo_scripts.atualiza_ha(casa.acesso())
+        except Exception as exc:  # noqa: BLE001 - a lista fica com o que já tinha
+            logger.warning("Modelos do Home Assistant nao lidos (%s)", type(exc).__name__)
+        return ""
+    if qual == "modelo":
+        _TAREFA.update(entidade="", fora=-1e9)
+        return modelo_scripts.escolher(str(pedido.get("id") or ""), str(pedido.get("modelo") or ""))
     if qual == "skills":
         return skills_da_pessoa.apontar(str(pedido.get("fonte") or "")[:400])
     if qual == "skill":

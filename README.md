@@ -85,7 +85,15 @@ desfazer. Comandos e travas: **[docs/SCRIPTS_TEMPORARIOS.md](docs/SCRIPTS_TEMPOR
 
 1. No Home Assistant, abra o seu perfil, aba **Segurança**, e crie um **token de acesso de
    longa duração**. Prefira um usuário sem administrador, só para a assistente.
-2. Baixe este repositório para uma pasta definitiva e abra o PowerShell nela.
+2. Do jeito mais curto, abra o PowerShell e cole a linha abaixo. Ela baixa o projeto para
+   `%LOCALAPPDATA%\BruninhaAI`, instala o que faltar e faz as perguntas ([veja o que ela faz](instalar-web.ps1)):
+
+   ```powershell
+   irm https://raw.githubusercontent.com/gustavomorozi/BruninhaAI/main/instalar-web.ps1 | iex
+   ```
+
+   Ou baixe este repositório para uma pasta definitiva e dê dois cliques em **`Instalar.cmd`**.
+   Os passos 3 e 4 são para quem prefere o PowerShell nessa pasta.
 3. Veja o que seria feito, sem mudar nada:
    `powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun`
 4. Instale e responda às perguntas:
@@ -103,6 +111,15 @@ não a deixe salva no Windows):
 ```powershell
 .\install.ps1 -NonInteractive -AssistantName "Jarvis" -HomeAssistantUrl http://homeassistant.local:8123 -StartWithWindows sim
 ```
+
+O instalador pergunta o nome dela, o Home Assistant, o modelo de IA e a chave dele, a pasta ou o link das suas
+[skills](docs/SCRIPTS_TEMPORARIOS.md#skills-que-ela-consulta) e se ela liga com o Windows. Tudo muda depois na tela.
+
+### Passar para outro PC
+
+No PC antigo, `.\Instalar.cmd -ExportTo meus-ajustes.json` grava nome, endereço da casa, modelo, scripts e link das skills.
+No novo, `.\Instalar.cmd -ImportFrom meus-ajustes.json` usa isso como resposta. Chaves e tokens **não** vão no arquivo:
+são digitados de novo. Ele tem o endereço da sua casa e os seus scripts, então não o publique.
 
 `uninstall.ps1` remove só o que o instalador criou. Ele aceita `-DryRun`.
 

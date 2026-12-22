@@ -84,4 +84,12 @@ mostra quais consultou.
 - Skills de senha, credencial ou portão não podem ser ligadas. Dos trechos saem linhas de senha e portão, IPs, MACs, e-mails, links e
   chaves. É um filtro, não uma garantia: não deixe segredos em skills.
 - O texto é só consulta. Nada nele vira comando sem passar pelas mesmas travas dos scripts.
-- Repositório privado: o Git deste PC já precisa estar conectado à sua conta. O BruninhaAI não pede nem guarda senha do GitHub.
+- Repositório privado: ao usar o link, o Git abre o login do GitHub neste PC. A senha não passa pelo BruninhaAI.
+- O link é relido sozinho, no máximo uma vez por hora.
+
+## Escolher o modelo
+
+Em **Modelo que monta os scripts**, escolha o automático, o mesmo da conversa, uma IA do Home Assistant (as entidades `ai_task`) ou um
+provedor com chave nas configurações (Claude, Gemini, OpenAI, OpenRouter, NVIDIA, DeepSeek ou GLM), com o nome do modelo se quiser.
+Agentes de conversa do Home Assistant não aparecem, porque podem acionar aparelhos. Se o escolhido falhar, o da conversa responde e a
+tela avisa. Provedores podem cobrar pelo uso.
