@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { House, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react';
+import { Code, House, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react';
 
 /** Aba dos scripts temporários: à esquerda a pessoa e a assistente montam juntas; à direita, os guardados. */
 
@@ -9,6 +9,7 @@ interface Rascunho {
   passos: string[];
   sugestao: string[];
   conversa: { de: 'eu' | 'ela'; texto: string }[];
+  codigo?: string;
 }
 interface Script {
   id: string;
@@ -18,6 +19,7 @@ interface Script {
   no_ha: boolean;
   desfaz: boolean;
   rodando: boolean;
+  codigo?: string;
 }
 interface Estado {
   rascunho: Rascunho | null;
@@ -46,6 +48,36 @@ export function porGrupo(scripts: Script[], grupos: string[]): [string, Script[]
     .filter(([, l]) => l.length > 0);
 }
 
+/** O código que iria para o Home Assistant, com as linhas novas em destaque enquanto a lista cresce. */
+function Codigo({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const antes = useRef<string[]>([]);
+  const linhas = texto.split('\n');
+  const velhas = antes.current;
+  useEffect(() => {
+    antes.current = texto.split('\n');
+  }, [texto]);
+  return (
+    <div className="st-codigo">
+      <pre aria-label="Código do script">
+        {linhas.map((l, i) => (
+          <code key={`${i}-${l}`} className={velhas.length && velhas[i] !== l ? 'st-nova' : undefined}>{l + '\n'}</code>
+        ))}
+      </pre>
+      <button
+        onClick={() =>
+          void navigator.clipboard.writeText(texto).then(() => {
+            setCopiado(true);
+            window.setTimeout(() => setCopiado(false), 2000);
+          })
+        }
+      >
+        {copiado ? 'Copiado' : 'Copiar código'}
+      </button>
+    </div>
+  );
+}
+
 export function ScriptsTemporarios(p: {
   aberta: boolean;
   nome: string;
@@ -62,6 +94,7 @@ export function ScriptsTemporarios(p: {
   const [nome, setNome] = useState('');
   const [certeza, setCerteza] = useState(''); // "enviar:cinema": espera o segundo toque
   const [ocupado, setOcupado] = useState(false);
+  const [verCodigo, setVerCodigo] = useState('');
   const fim = useRef<HTMLDivElement>(null);
 
   const ler = useCallback(async () => {
@@ -191,6 +224,12 @@ export function ScriptsTemporarios(p: {
         )}
       </section>
       <section className="st-caixa st-lista" aria-label="Scripts guardados">
+        {r && (
+          <>
+            <h2>Código</h2>
+            {r.codigo ? <Codigo texto={r.codigo} /> : <p className="st-vazio">O código aparece aqui assim que entrar o primeiro passo.</p>}
+          </>
+        )}
         <h2>Guardados</h2>
         <p className="st-aviso" role="status">{erro ? 'Sem contato com o programa. Tentando de novo.' : aviso}</p>
         {est?.lixeira && (
@@ -220,10 +259,14 @@ export function ScriptsTemporarios(p: {
                     title={s.no_ha ? 'Tira do Home Assistant' : 'Volta à versão anterior'}>
                     <Undo2 size={14} aria-hidden /> Desfazer
                   </button>
+                  <button aria-expanded={verCodigo === s.id} onClick={() => setVerCodigo(verCodigo === s.id ? '' : s.id)}>
+                    <Code size={14} aria-hidden /> Código
+                  </button>
                   <button className="st-perigo" disabled={ocupado} onClick={() => comCerteza('excluir', s)}>
                     <Trash2 size={14} aria-hidden /> {certeza === `excluir:${s.id}` ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
                 </div>
+                {verCodigo === s.id && s.codigo && <Codigo texto={s.codigo} />}
               </article>
             ))}
           </div>
@@ -267,6 +310,13 @@ const CSS = `
 .st article header{display:flex;justify-content:space-between;gap:10px}
 .st article p{margin:5px 0 11px;color:var(--muted);overflow-wrap:anywhere}
 .st-botoes{display:flex;flex-wrap:wrap;gap:8px}
+.st-codigo{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.st article .st-codigo{margin-top:10px}
+.st-codigo pre{width:100%;max-height:46vh;margin:0;padding:14px 16px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.35);font:13px/1.55 "Cascadia Mono",Consolas,monospace;user-select:text}
+.st-codigo code{display:block;font:inherit;white-space:pre}
+.st-codigo .st-nova{animation:st-nova 2.4s ease-out}
+@keyframes st-nova{from{background:color-mix(in srgb,var(--acc) 45%,transparent)}to{background:transparent}}
+@media(prefers-reduced-motion:reduce){.st-codigo .st-nova{animation:none}}
 .st-aviso{color:var(--acc)}
 .st-aviso:empty{display:none}
 @media(max-width:820px){.st{grid-template-columns:1fr;overflow:auto}.st-caixa{overflow:visible}}

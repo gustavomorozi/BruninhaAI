@@ -16,6 +16,8 @@ from .conftest import Resposta
 def casa(monkeypatch):
     st._MODO.clear()
     st._RODANDO.clear()
+    st._TELA["vista"] = -1e9
+    st._TAREFA.update(entidade="", fora=-1e9)
     feitos: list[str] = []
     c = st.Casa(
         proibido=cerebro._refused, pedir=lambda p: (feitos.append(p) or "Feito.", "quebrado" not in p),
@@ -87,8 +89,8 @@ def test_falha_e_contada_como_falha(casa):
 
 
 def test_a_ia_so_sugere_e_so_coisa_inofensiva(casa):
-    casa.pensar = lambda q: json.dumps({"passos": ["ligar a TV", "abrir o portão", "ligar o forno", "ligar a bomba", "ar em 50"]})
-    assert diz(casa, "criar script temporário", "quero o quarto gostoso para um filme") == "Sugiro: ligar a TV. Coloco na lista?"
+    casa.pensar = lambda q: json.dumps({"passos": ["ligar a TV", "abrir o portão", "ligar o forno", "ligar a bomba", "colocar o ar em 50"]})
+    assert diz(casa, "criar script temporário", "quero o quarto gostoso para um filme").endswith("Sugiro: ligar a TV. Coloco na lista?")
     assert st.estado(casa)["rascunho"]["passos"] == []
     diz(casa, "sim")
     assert st.estado(casa)["rascunho"]["passos"] == ["ligar a TV"]
@@ -201,6 +203,8 @@ def test_pela_resposta_da_assistente(ha, monkeypatch):
     ha.configurar("conversation.um")
     monkeypatch.setattr(ultron_brain, "_chat", lambda *a, **k: {"content": ""})
     monkeypatch.setattr(st, "_nome_da_casa", lambda *a: False)
+    monkeypatch.setattr(st, "_organiza", lambda *a: None)
+    monkeypatch.setattr(st, "_tarefa_ha", lambda *a: "")
 
     def fala(t):
         return "".join(e for e in ultron_brain._reply_events("c", [{"role": "user", "content": t}]) if isinstance(e, str))
@@ -212,3 +216,91 @@ def test_pela_resposta_da_assistente(ha, monkeypatch):
     fala("filme bom")
     assert "Guardado" in fala("sim")
     assert not ha.chamadas  # nada foi acionado até aqui
+
+
+FALA_SOLTA = (
+    "quando eu chegar em casa eu vou falar assim tô muito louco aí você vai falar tipo Fábio bebeu muito tome água "
+    "e vai ligar a luz do quarto e tocar aquela música melhor não case no YouTube"
+)
+
+
+def test_fala_solta_vira_lista_nome_e_frase(casa):
+    casa.pensar = lambda q: json.dumps({"nome": "tô muito louco", "passos": [
+        "falar: Fábio, bebeu muito! Tome água.", "ligar a luz do quarto", "tocar melhor não case no YouTube", "abrir o portão",
+        "ligar o ventilador",
+    ]})
+    fala = diz(casa, "criar script temporário", FALA_SOLTA)
+    r = st.estado(casa)["rascunho"]
+    assert r["passos"] == ["falar: Fábio, bebeu muito! Tome água.", "ligar a luz do quarto", "tocar melhor não case no YouTube"]
+    assert r["sugestao"] == ["ligar o ventilador"] and r["nome"] == "Tô muito louco"  # o que ela não disse é só sugestão
+    assert "Portão" in fala
+    diz(casa, "não", "só isso", "sim")
+    assert diz(casa, "Ana, tô muito louco") == "Fábio, bebeu muito! Tome água."
+    assert casa.feitos == ["ligar a luz do quarto", "tocar melhor não case no YouTube"]
+
+
+def test_palavras_soltas_no_nome_da_musica_nao_travam(casa):
+    casa.pensar = lambda q: ""  # sem a IA, valem as regras
+    diz(casa, "criar script temporário", "liga a lâmpada em azul e toca Cyber vai no caso")
+    assert st.estado(casa)["rascunho"]["passos"] == ["liga a lâmpada em azul", "toca Cyber vai no caso"]
+
+
+def test_passo_falado_no_ha(casa):
+    acoes = st._acoes({"passos": ["falar: tome água", "liga a TV"]}, "")
+    assert acoes[0] == {"set_conversation_response": "tome água"} and len(acoes) == 2
+
+
+def test_codigo_mostrado_e_o_que_seria_enviado(casa, monkeypatch):
+    import yaml
+
+    ha = HA(monkeypatch)
+    casa.acesso = lambda: ("http://ha.test", "segredo-inventado")
+    diz(casa, "criar script temporário")
+    assert st.estado(casa)["rascunho"]["codigo"] == ""
+    diz(casa, "apaga a luz e liga a TV")
+    assert "apaga a luz" in st.estado(casa)["rascunho"]["codigo"]
+    diz(casa, "só isso", "cinema", "sim")
+    texto = st.estado(casa)["scripts"][0]["codigo"]
+    st.acao({"acao": "enviar", "id": "cinema"}, casa)
+    assert yaml.safe_load(texto) == ha.scripts["assistente_cinema"] and "segredo" not in texto
+
+
+def test_fora_da_aba_o_rascunho_nao_ouve(casa, monkeypatch):
+    agora = [1000.0]
+    monkeypatch.setattr(st.time, "monotonic", lambda: agora[0])
+    diz(casa, "criar script temporário", "liga a TV")
+    agora[0] += 60  # a pessoa voltou para a conversa: a aba parou de perguntar
+    for fala in ("pausa a música do projetor", "sim", "só isso", "cancela"):
+        assert st.responder("c", fala, casa) is None
+    st.estado(casa)  # abriu a aba de novo
+    assert "Anotei" in diz(casa, "apaga a luz")
+    assert st.estado(casa)["rascunho"]["passos"] == ["liga a TV", "apaga a luz"]
+
+
+def test_corrigir_troca_o_passo_e_nada_some(casa):
+    diz(casa, "criar script temporário", "liga a luz do quarto e liga a fita")
+    casa.pensar = lambda q: json.dumps({"nome": "melhor", "passos": ["ligar a luz do quarto em azul"]})
+    diz(casa, "não, a luz do quarto é em azul")
+    r = st.estado(casa)["rascunho"]
+    assert r["passos"] == ["ligar a luz do quarto em azul", "liga a fita"] and r["nome"] == ""
+
+
+def test_usa_a_ia_do_ha_sem_aparelhos_e_cai_para_o_modelo_comum(casa, monkeypatch):
+    casa.acesso = lambda: ("http://ha.test", "t")
+    casa.pensar = lambda q: "comum"
+    estados = [{"entity_id": "ai_task.velha", "state": "unavailable"}, {"entity_id": "ai_task.boa", "state": "unknown"}]
+    monkeypatch.setattr(st.httpx, "get", lambda *a, **k: Resposta(estados))
+    pedidos = []
+    resposta = [Resposta({"service_response": {"data": "da casa"}}), Resposta({}, 500)]
+    monkeypatch.setattr(st.httpx, "post", lambda url, **k: (pedidos.append((url, k["json"])), resposta.pop(0))[1])
+    assert st._pensa(casa, "x", 5) == "da casa"
+    assert pedidos[0][0].endswith("/ai_task/generate_data?return_response") and pedidos[0][1]["entity_id"] == "ai_task.boa"
+    assert st._pensa(casa, "x", 5) == "comum" and st._pensa(casa, "x", 5) == "comum"
+    assert len(pedidos) == 2  # com erro, descansa antes de tentar de novo
+
+
+def test_ia_que_falha_nao_esvazia_a_lista(casa):
+    diz(casa, "criar script temporário", "liga a TV")
+    casa.pensar = lambda q: ""
+    diz(casa, "quero assim tipo alguma coisa bonita")
+    assert st.estado(casa)["rascunho"]["passos"] == ["liga a TV"]
