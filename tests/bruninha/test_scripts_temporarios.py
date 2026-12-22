@@ -390,6 +390,7 @@ def com_mapa(casa, monkeypatch):
 
 @pytest.mark.parametrize("passo, bruto, vale", [
     ("ligar as fitas", {"alvo": ["light.fita", "light.luz"], "servico": "turn_on", "dados": {"color_name": "blue"}}, True),
+    ("ligar a luz do quarto", {"alvo": ["light.fita", "light.luz"], "servico": "turn_on"}, False),  # é uma só
     ("ligar a luz", {"alvo": "light.luz", "servico": "turn_off"}, False),  # direção trocada
     ("desligar a luz", {"alvo": "light.luz", "servico": "light.turn_off"}, True),
     ("ligar a luz", {"alvo": "light.inventada", "servico": "turn_on"}, False),
@@ -407,6 +408,8 @@ def test_confere_o_aparelho_escolhido(com_mapa, passo, bruto, vale):
 
 def test_passo_mostra_onde_mora_e_vira_comando_real(com_mapa):
     com_mapa.pensar = lambda q: json.dumps({"passos": [{"n": 1, "alvo": "light.luz", "servico": "turn_on", "dados": {"color_name": "blue"}}, {"n": 2, "alvo": ""}]})
+    com_mapa_onde = st._onde_fala(["tocar Y no YouTube"])
+    assert com_mapa_onde == ["Diga em qual aparelho"]  # não chuta a TV
     st.localizar(["ligar a luz em azul", "tocar X"], com_mapa)
     assert st._onde_fala(["ligar a luz em azul", "tocar X", "falar: oi, tudo bem"]) == ["Luz · Quarto · light.turn_on", "Sem comando exato na casa: vai como frase", ""]
     seq = st.corpo("N", ["ligar a luz em azul", "tocar X"], com_mapa)["sequence"]
@@ -454,3 +457,19 @@ def test_fala_alguma_coisa_pergunta_o_que_dizer(casa):
     assert "disser Cheguei morto ou Tô moído" in out and "O que você quer que eu fale?" in out
     diz(casa, "fala assim descansa um pouco")
     assert st.estado(casa)["rascunho"]["passos"] == ["falar: Descansa um pouco"]
+
+
+def test_escolha_recusada_ganha_uma_chance(com_mapa):
+    respostas = [{"alvo": "script.stremio", "dados": {"filme": "X"}}, {"alvo": "script.stremio", "dados": {"onde": "tv", "busca": "X"}}]
+    pedidos = []
+    com_mapa.pensar = lambda q: pedidos.append(q) or json.dumps({"passos": [{"n": 1, **respostas[len(pedidos) - 1]}]})
+    st.localizar(["procurar X no Stremio da TV"], com_mapa)
+    assert st._LUGAR["procurar X no Stremio da TV"]["dados"] == {"onde": "tv", "busca": "X"}
+    assert len(pedidos) == 2 and "recusadas" in pedidos[1]
+
+
+@pytest.mark.parametrize("passo, vale", [("coloca o ar em 20 graus", False), ("coloca o ar quente em 20 graus", True)])
+def test_ar_so_esquenta_se_a_pessoa_pedir(com_mapa, monkeypatch, passo, vale):
+    monkeypatch.setitem(ITENS, "script.ar", {"nome": "Ar", "area_id": "", "area": "", "sobre": "", "campos": {
+        "modo": {"obrigatorio": True, "opcoes": ["cool", "heat"]}, "temperatura": {"obrigatorio": False, "opcoes": []}}})
+    assert bool(st._lugar_bom(passo, {"alvo": "script.ar", "dados": {"modo": "heat", "temperatura": 20}}, com_mapa)) is vale
