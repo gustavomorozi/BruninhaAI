@@ -4,6 +4,7 @@ import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
 import { Recuo, VigiaEscuta, volumeRecente } from '../lib/vigiaEscuta';
 import { minhaVez } from '../lib/janelaUnica';
+import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -19,6 +20,7 @@ import {
   Square,
   X,
   House,
+  ListChecks,
 } from 'lucide-react';
 import { authHeaders, fetchSpeechHealth, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, stopNative, type PhoneLink } from '../lib/phone';
@@ -992,7 +994,10 @@ export function UltronPage() {
   const [casa, setCasa] = useState(false); // Home Assistant na frente
   const [casaAberta, setCasaAberta] = useState(false); // carregado uma vez, depois só desliza
   const casaRef = useRef(false);
-  casaRef.current = casa;
+  const [roteiros, setRoteiros] = useState(false); // aba dos scripts temporários na frente
+  const montandoRef = useRef(false);
+  const aoMontar = useCallback((m: boolean) => void (montandoRef.current = m), []);
+  casaRef.current = casa || roteiros;
   const temCasaRef = useRef(false);
   const vivaRef = useRef<HTMLCanvasElement>(null);
   const ondaRef = useRef<HTMLCanvasElement>(null);
@@ -1006,6 +1011,7 @@ export function UltronPage() {
   }, []);
   const mostrarCasa = useCallback((ha: boolean) => {
     if (ha) setCasaAberta(true);
+    setRoteiros(false);
     setCasa(ha);
   }, []);
 
@@ -1019,6 +1025,11 @@ export function UltronPage() {
         mostrarCasa(tela === 'casa');
         say({ role: 'user', text });
         return resume();
+      }
+      if (!onPhone() && pedeScripts(text)) {
+        montandoRef.current = true;
+        setCasa(false);
+        setRoteiros(true);
       }
       if (!onPhone() && pedeParaDeOuvir(text)) {
         say({ role: 'user', text });
@@ -1212,7 +1223,7 @@ export function UltronPage() {
       markSpoke();
       // Ela perguntou algo: a resposta vale sem dizer o nome de novo.
       // (esperando um "sim" vale a regra curta da confirmação, não esta)
-      perguntaRef.current = !pendente && terminaEmPergunta(full) ? Date.now() + settingsRef.current.respostaS * 1000 : 0;
+      perguntaRef.current = !pendente && terminaEmPergunta(full) ? Date.now() + Math.max(settingsRef.current.respostaS, montandoRef.current ? 45 : 0) * 1000 : 0;
       setAwakeUntil(Math.max(awakeRef.current, perguntaRef.current));
       abortRef.current = null;
       resume();
@@ -1591,6 +1602,11 @@ export function UltronPage() {
     else trocarOuvidos(ears);
   };
 
+  const falarNaTela = (t: string) => {
+    interrupt();
+    void stopRecorder();
+    void respond(t);
+  };
   const sendTyped = (e: React.FormEvent) => {
     e.preventDefault();
     const t = draft.trim();
@@ -1613,7 +1629,7 @@ export function UltronPage() {
         if (aviso) responderAviso(null);
         else if (support) closeSupport();
         else if (tour !== null) closeTour();
-        else if (casa) setCasa(false);
+        else if (casa || roteiros) mostrarCasa(false);
         else if (vision) setVision(false);
         else if (showSettings) setShowSettings(false);
         else if (actions) setActions(null);
@@ -1922,23 +1938,29 @@ export function UltronPage() {
       )}
       <style>{CSS}</style>
       <div className="jv-grid" aria-hidden />
-      {casaUrl && (
+      {!onPhone() && (
         <>
-          <nav className={`jv-troca ${casa ? 'jv-troca-ha' : ''}`} aria-label="Escolher tela">
-            <button aria-pressed={!casa} onClick={() => mostrarCasa(false)}>
+          <nav className={`jv-troca ${roteiros ? 'jv-troca-st' : casa ? 'jv-troca-ha' : ''}`} aria-label="Escolher tela">
+            <button aria-pressed={!casa && !roteiros} onClick={() => mostrarCasa(false)}>
               <Mic size={15} aria-hidden /> IA
             </button>
-            <button aria-pressed={casa} onClick={() => mostrarCasa(true)}>
+            <button aria-pressed={casa} disabled={!casaUrl} title={casaUrl ? undefined : 'Informe o endereço do Home Assistant nos ajustes'} onClick={() => mostrarCasa(true)}>
               <House size={15} aria-hidden /> HA
             </button>
-            {casa && (
+            <button className="jv-troca-larga" aria-pressed={roteiros} onClick={() => (setCasa(false), setRoteiros(true))}>
+              <ListChecks size={15} aria-hidden /> Scripts
+            </button>
+            {(casa || roteiros) && (
               <button className={`jv-troca-escuta ${surda ? 'jv-surda' : ''}`} aria-pressed={surda} onClick={() => void escuta(!surda)}>
                 {surda ? <MicOff size={15} aria-hidden /> : <Mic size={15} aria-hidden />} {surda ? 'Desligada' : 'Ouvindo'}
               </button>
             )}
           </nav>
+          <section className={`jv-casa ${roteiros ? 'jv-casa-on' : ''}`} aria-hidden={!roteiros} inert={!roteiros}>
+            <ScriptsTemporarios aberta={roteiros} nome={NOME} vez={log.length} onFalar={falarNaTela} onMontando={aoMontar} />
+          </section>
           <section className={`jv-casa ${casa ? 'jv-casa-on' : ''}`} aria-hidden={!casa} inert={!casa}>
-            {casaAberta && (
+            {casaAberta && casaUrl && (
               <iframe
                 key={casaVez}
                 src={casaUrl}
@@ -1949,8 +1971,8 @@ export function UltronPage() {
             )}
           </section>
           <VozViva
-            aberta={casa}
-            ativa={settings.viva}
+            aberta={casa || roteiros}
+            ativa={settings.viva && !roteiros}
             lado={settings.vivaLado}
             tamanho={settings.vivaTamanho}
             nome={NOME}
@@ -2669,9 +2691,12 @@ const CSS = `
 .jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-rings g,.jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-dot{animation:none!important}
 .jv[data-leve] .jv-rings,.jv[data-leve] .jv-track svg,.jv[data-leve] .jv-ring .fg{filter:none!important}
 .jv-troca{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:71;display:flex;padding:3px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--bg) 84%,transparent)}
-.jv-troca::before{content:'';position:absolute;top:3px;left:3px;width:78px;height:34px;border-radius:999px;background:color-mix(in srgb,var(--acc) 30%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--acc) 45%,transparent);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
-.jv-troca-ha::before{transform:translateX(78px)}
-.jv-troca button{position:relative;width:78px;height:34px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;color:var(--text);font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.14em;cursor:pointer}
+.jv-troca::before{content:'';position:absolute;top:3px;left:3px;width:72px;height:34px;border-radius:999px;background:color-mix(in srgb,var(--acc) 30%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--acc) 45%,transparent);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.jv-troca-ha::before{transform:translateX(72px)}
+.jv-troca-st::before{transform:translateX(144px);width:112px}
+.jv-troca button{position:relative;width:72px;height:34px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;color:var(--text);font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.14em;cursor:pointer}
+.jv-troca .jv-troca-larga{width:112px}
+.jv-troca button:disabled{opacity:.4;cursor:default}
 .jv-troca button.jv-troca-escuta{width:auto;padding:0 12px;border-radius:999px}
 .jv .jv-surda{color:#ffb4a8;border-color:#ff6b57;background:rgba(255,90,70,.16)}
 .jv-casa{position:fixed;inset:0;z-index:70;padding-top:58px;background:var(--bg);transform:translateX(100%);visibility:hidden;will-change:transform;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s .28s}

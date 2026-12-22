@@ -778,6 +778,11 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
 _TURN = threading.local()  # how long the current request may still take
 
 
+def _pensar(prompt: str) -> str:
+    """O modelo comum, sem ferramentas: só devolve texto (scripts temporários)."""
+    return str(_chat([{"role": "user", "content": prompt}], tools=False).get("content") or "")
+
+
 def _chat_stream(  # -> Generator[str, None, dict]
     messages: list[dict[str, Any]],
     own_browser: bool = True,
@@ -2172,6 +2177,14 @@ def _reply_events(conv: str, messages: list[dict[str, Any]]):
         yield direct
         return
 
+    from ultron.server import scripts_temporarios  # antes do "me chame de": lá se dita um nome
+
+    roteiro = scripts_temporarios.responder(conv, last, home_assistant_brain.casa(conv, _pensar))
+    if roteiro is not None:
+        caminho.pronto("casa", "Script temporário", time.monotonic())
+        yield roteiro
+        return
+
     new_name = brand.asked_rename(last)
     if new_name is not None:
         if not brand.can_be_name(new_name):
@@ -2980,6 +2993,24 @@ def machine_stats(sample: float | None = None) -> dict[str, Any]:
         except (OSError, IndexError, ValueError, subprocess.SubprocessError):
             pass
     return out
+
+
+@ultron_router.get("/v1/ultron/scripts")
+def ultron_scripts(request: Request) -> dict[str, Any]:
+    """A aba Scripts: o que está sendo montado e os guardados."""
+    _check(request)
+    from ultron.server import home_assistant_brain, scripts_temporarios
+
+    return scripts_temporarios.estado(home_assistant_brain.casa("tela", _pensar))
+
+
+@ultron_router.post("/v1/ultron/scripts")
+def ultron_scripts_acao(request: Request, body: dict[str, Any]) -> dict[str, str]:
+    """Os botões da aba Scripts; o clique é a confirmação da pessoa."""
+    _check(request, json_body=True)
+    from ultron.server import home_assistant_brain, scripts_temporarios
+
+    return {"fala": scripts_temporarios.acao(body, home_assistant_brain.casa("tela", _pensar))}
 
 
 @ultron_router.get("/v1/ultron/caminho")

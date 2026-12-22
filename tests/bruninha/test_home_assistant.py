@@ -47,7 +47,7 @@ def test_pedido_da_casa_com_ha_fora_nao_vai_ao_modelo_comum(ha, caplog, monkeypa
 def test_resposta_vazia_nao_vira_feito(ha, vazio):
     ha.configurar()
     ha.respostas = [Resposta(vazio), Resposta(vazio)]
-    assert cerebro.ask("t", "liga a luz") == cerebro.NOT_UNDERSTOOD
+    assert cerebro.ask("t", "liga a luz").startswith(cerebro.NOT_UNDERSTOOD)
     assert cerebro.ask("t", "quem foi Santos Dumont") is None
 
 

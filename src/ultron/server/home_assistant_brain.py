@@ -406,6 +406,8 @@ def pick(said: str, pc_task: bool) -> str | None:
         return m[1].strip()
     if not _STATE["on"]:
         return None
+    if re.search(r"\byou ?tube\b", said, re.I):  # o reconhecedor corta o "r" de projetor
+        said = re.sub(r"\b([dn]o) projeto\b", r"\1 projetor", said, flags=re.I)
     if _CASA.search(said) and not re.search(r"\b(computador|notebook|pc|site|aba)\b", said, re.I):
         return said.strip()
     if pc_task or _PC_ONLY.search(said):
@@ -628,7 +630,11 @@ def ask(conv: str, question: str, asked: str = "") -> str | None:
             return speech
     if not house:
         return None
-    return NO_ANSWER if state in ("fora", "erro") else NOT_UNDERSTOOD
+    if state in ("fora", "erro"):
+        return NO_ANSWER
+    from ultron.server.scripts_temporarios import SUGESTAO
+
+    return f"{NOT_UNDERSTOOD} {SUGESTAO}"
 
 
 def _ask_agents(conv: str, text: str, state: str = "nao") -> tuple[str, str]:
@@ -831,6 +837,21 @@ def _order(conv: str, order: str, question: str) -> tuple[str, bool]:
         _anota(conv, order, speech)
         return speech.rstrip(". ") + note, True
     return (UNCONFIRMED if state in ("fora", "erro") else "não consegui") + note, False
+
+
+def casa(conv: str, pensar: Any = None) -> Any:
+    """A casa para os scripts temporários: mesmas travas e mesmo caminho de um pedido falado."""
+    from ultron.server.scripts_temporarios import Casa
+
+    return Casa(
+        proibido=_refused,
+        pedir=lambda p: _order(conv, p, p) if _access() else ("sem acesso", False),
+        acesso=_access,
+        agente=lambda: next(iter(_agents()), ""),
+        nome=brand.name(),
+        idioma=_language(),
+        pensar=pensar,
+    )
 
 
 def _in_steps(conv: str, question: str) -> str | None:

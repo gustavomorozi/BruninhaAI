@@ -76,7 +76,7 @@ def test_tempo_esgotado_nao_repete_em_outro(fila):
 
 def test_fila_esgotada_pedido_da_casa_nao_vai_ao_modelo_comum(fila):
     fila.respostas[:] = [NAO] * 4
-    assert cerebro.ask("c", "liga a luz da sala") == cerebro.NOT_UNDERSTOOD
+    assert cerebro.ask("c", "liga a luz da sala").startswith(cerebro.NOT_UNDERSTOOD)
     cerebro._AGENT_DOWN.clear()
     fila.respostas[:] = [NAO] * 4
     assert cerebro.ask("c", "quem descobriu o brasil") is None

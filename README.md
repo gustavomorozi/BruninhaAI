@@ -64,6 +64,12 @@ Os dois lados são configuráveis, e um acompanha o outro:
 Trocou o modelo no Home Assistant? Ela passa a usar o novo sozinha. O passo a passo dos dois lados, com
 exemplos e solução de problemas: **[docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md)**.
 
+## Scripts temporários
+
+Diga "criar script temporário" e monte com ela, na tela ou por voz, uma lista de ações com um nome só. A IA sugere, você
+corrige e nada é guardado sem o seu sim. O script fica com a assistente até você tocar em **Enviar pro HA**, e dá para
+desfazer. Comandos e travas: **[docs/SCRIPTS_TEMPORARIOS.md](docs/SCRIPTS_TEMPORARIOS.md)**.
+
 ## Requisitos
 
 - Windows 10 (1809) ou 11, microfone e alto-falante; Google Chrome ou Microsoft Edge.

@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { House, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react';
+
+/** Aba dos scripts temporários: à esquerda a pessoa e a assistente montam juntas; à direita, os guardados. */
+
+interface Rascunho {
+  em: string;
+  nome: string;
+  passos: string[];
+  sugestao: string[];
+  conversa: { de: 'eu' | 'ela'; texto: string }[];
+}
+interface Script {
+  id: string;
+  nome: string;
+  grupo: string;
+  passos: string[];
+  no_ha: boolean;
+  desfaz: boolean;
+  rodando: boolean;
+}
+interface Estado {
+  rascunho: Rascunho | null;
+  scripts: Script[];
+  grupos: string[];
+  lixeira: string;
+  ha: boolean;
+}
+
+const URL_API = '/v1/ultron/scripts';
+
+/** "criar script temporário", "ative o modo script", "abre os scripts temporários": abre a aba. Mais nada abre. */
+export function pedeScripts(frase: string): boolean {
+  const t = frase.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (/\b(?:nao|nunca)\b/.test(t)) return false;
+  return (
+    /\b(?:cri\w+|faz\w*|faca|mont\w+|abr\w+|mostr\w+)\b.{0,20}\be?scripts? temporarios?\b/.test(t) ||
+    /\b(?:ativ\w+|abr\w+|entr\w+|lig\w+|inici\w+)\b.{0,12}\bmodo (?:de )?e?scripts?\b/.test(t)
+  );
+}
+
+export function porGrupo(scripts: Script[], grupos: string[]): [string, Script[]][] {
+  const ordem = [...grupos, ...scripts.map((s) => s.grupo).filter((g) => !grupos.includes(g))];
+  return [...new Set(ordem)]
+    .map((g): [string, Script[]] => [g, scripts.filter((s) => s.grupo === g)])
+    .filter(([, l]) => l.length > 0);
+}
+
+export function ScriptsTemporarios(p: {
+  aberta: boolean;
+  nome: string;
+  /** Muda a cada fala: a lista se atualiza na hora. */
+  vez: number;
+  onFalar: (texto: string) => void;
+  onMontando: (montando: boolean) => void;
+}) {
+  const { aberta, onMontando } = p;
+  const [est, setEst] = useState<Estado | null>(null);
+  const [erro, setErro] = useState(false);
+  const [aviso, setAviso] = useState('');
+  const [texto, setTexto] = useState('');
+  const [nome, setNome] = useState('');
+  const [certeza, setCerteza] = useState(''); // "enviar:cinema": espera o segundo toque
+  const [ocupado, setOcupado] = useState(false);
+  const fim = useRef<HTMLDivElement>(null);
+
+  const ler = useCallback(async () => {
+    try {
+      const r = await fetch(URL_API);
+      if (!r.ok) throw new Error(String(r.status));
+      setEst((await r.json()) as Estado);
+      setErro(false);
+    } catch {
+      setErro(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (!aberta) return;
+    void ler();
+    const t = window.setInterval(() => void ler(), 1500);
+    return () => window.clearInterval(t);
+  }, [aberta, ler, p.vez]);
+
+  const r = est?.rascunho ?? null;
+  const falas = r?.conversa.length ?? 0;
+  const montando = aberta && !!r;
+  useEffect(() => {
+    onMontando(montando);
+  }, [montando, onMontando]);
+  // Com chaves: o Chrome novo devolve uma promessa aqui, e o React a tomaria por função de limpeza.
+  useEffect(() => {
+    void fim.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [falas]);
+  useEffect(() => setNome(r?.nome ?? ''), [r?.nome]);
+
+  const agir = async (corpo: Record<string, unknown>) => {
+    setOcupado(true);
+    setCerteza('');
+    try {
+      const resp = await fetch(URL_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo),
+      });
+      const d = (await resp.json()) as { fala?: string };
+      setAviso(resp.ok ? d.fala || '' : 'Não deu certo. Tente de novo.');
+    } catch {
+      setAviso('Não consegui falar com o programa. Tente de novo.');
+    }
+    await ler();
+    setOcupado(false);
+  };
+  /** Enviar e excluir pedem um segundo toque. */
+  const comCerteza = (acao: string, s: Script) =>
+    certeza === `${acao}:${s.id}` ? void agir({ acao, id: s.id }) : setCerteza(`${acao}:${s.id}`);
+
+  return (
+    <div className="st">
+      <style>{CSS}</style>
+      <section className="st-caixa st-montar" aria-label="Montar um script">
+        <h2>{r ? 'Montando juntos' : 'O que é um script temporário?'}</h2>
+        {!r ? (
+          <>
+            <p>
+              É uma lista de ações da casa com um nome só. Você diz o nome e a {p.nome} faz tudo, na ordem. Ele fica guardado
+              com ela, fora do Home Assistant, até você decidir enviar.
+            </p>
+            <ul className="st-frases">
+              <li><b>Criar script temporário</b> começa um novo</li>
+              <li><b>{p.nome}, cinema</b> usa o script chamado cinema</li>
+              <li><b>Tira o passo 2</b> ou <b>desfaz</b> corrige a lista</li>
+              <li><b>Só isso</b> termina, e ela pergunta se pode guardar</li>
+            </ul>
+            <button className="st-forte" onClick={() => p.onFalar('Criar script temporário')}>
+              <Plus size={16} aria-hidden /> Criar script temporário
+            </button>
+            <h3>Travas de segurança</h3>
+            <ul className="st-travas">
+              <li>Ela só cria quando você pede e só guarda com o seu sim.</li>
+              <li>Portão, porta, fechadura, alarme, câmera, gás, internet e geladeira ficam de fora.</li>
+              <li>O ar só aceita de 16 a 30 graus.</li>
+              <li>A IA sugere passos, mas não aciona nada enquanto monta.</li>
+              <li>No Home Assistant, ela nunca troca nem apaga um script que não saiu daqui.</li>
+            </ul>
+          </>
+        ) : (
+          <>
+            <div className="st-conversa" role="log" aria-label="Conversa">
+              {r.conversa.map((c, i) => (
+                <p key={i} className={c.de === 'eu' ? 'st-eu' : 'st-ela'}>{c.texto}</p>
+              ))}
+              <div ref={fim} />
+            </div>
+            <ol className="st-passos" aria-label="Passos">
+              {r.passos.map((x, i) => (
+                <li key={`${i}-${x}`}>
+                  <span>{x}</span>
+                  <button aria-label={`Tirar ${x}`} disabled={ocupado} onClick={() => void agir({ acao: 'tirar', n: i + 1 })}>
+                    <X size={15} aria-hidden />
+                  </button>
+                </li>
+              ))}
+              {!r.passos.length && <li className="st-vazio">Os passos aparecem aqui enquanto você fala.</li>}
+            </ol>
+            {r.sugestao.length > 0 && (
+              <div className="st-sugestao">
+                <p>Sugestão: {r.sugestao.join('; ')}</p>
+                <button disabled={ocupado} onClick={() => void agir({ acao: 'sugestao', aceita: true })}>Colocar na lista</button>
+                <button disabled={ocupado} onClick={() => void agir({ acao: 'sugestao', aceita: false })}>Deixar de fora</button>
+              </div>
+            )}
+            <form
+              className="st-linha"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (texto.trim()) p.onFalar(texto.trim());
+                setTexto('');
+              }}
+            >
+              <input value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Próximo passo" placeholder="Fale ou digite o próximo passo" />
+              <button aria-label="Enviar passo"><Send size={16} aria-hidden /></button>
+            </form>
+            <div className="st-linha">
+              <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} aria-label="Nome do script" placeholder="Nome do script" />
+              <button className="st-forte" disabled={ocupado || !r.passos.length || !nome.trim()} onClick={() => void agir({ acao: 'guardar', nome })}>
+                Guardar
+              </button>
+              <button disabled={ocupado} onClick={() => void agir({ acao: 'cancelar' })}>Cancelar</button>
+            </div>
+          </>
+        )}
+      </section>
+      <section className="st-caixa st-lista" aria-label="Scripts guardados">
+        <h2>Guardados</h2>
+        <p className="st-aviso" role="status">{erro ? 'Sem contato com o programa. Tentando de novo.' : aviso}</p>
+        {est?.lixeira && (
+          <button disabled={ocupado} onClick={() => void agir({ acao: 'restaurar' })}>
+            <Undo2 size={15} aria-hidden /> Trazer {est.lixeira} de volta
+          </button>
+        )}
+        {est && !est.scripts.length && <p className="st-vazio">Nenhum ainda. Diga “criar script temporário”.</p>}
+        {est && porGrupo(est.scripts, est.grupos).map(([grupo, lista]) => (
+          <div key={grupo}>
+            <h3>{grupo}</h3>
+            {lista.map((s) => (
+              <article key={s.id}>
+                <header>
+                  <b>{s.nome}</b>
+                  <small>{s.rodando ? 'Rodando' : s.no_ha ? 'Também no Home Assistant' : 'Só aqui'}</small>
+                </header>
+                <p>{s.passos.join(' → ')}</p>
+                <div className="st-botoes">
+                  <button disabled={ocupado || s.rodando} onClick={() => void agir({ acao: 'rodar', id: s.id })}>
+                    <Play size={14} aria-hidden /> Usar
+                  </button>
+                  <button disabled={ocupado || s.no_ha || !est.ha} onClick={() => comCerteza('enviar', s)}>
+                    <House size={14} aria-hidden /> {certeza === `enviar:${s.id}` ? 'Confirmar envio' : 'Enviar pro HA'}
+                  </button>
+                  <button disabled={ocupado || !s.desfaz} onClick={() => void agir({ acao: 'desfazer', id: s.id })}
+                    title={s.no_ha ? 'Tira do Home Assistant' : 'Volta à versão anterior'}>
+                    <Undo2 size={14} aria-hidden /> Desfazer
+                  </button>
+                  <button className="st-perigo" disabled={ocupado} onClick={() => comCerteza('excluir', s)}>
+                    <Trash2 size={14} aria-hidden /> {certeza === `excluir:${s.id}` ? 'Confirmar exclusão' : 'Excluir'}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+const CSS = `
+.st{display:grid;grid-template-columns:minmax(320px,5fr) minmax(320px,6fr);gap:18px;height:100%;padding:16px 24px 24px;overflow:auto;color:var(--text)}
+.st-caixa{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.st-lista{padding-bottom:180px}
+.st h2{margin:0;font-size:19px;font-weight:600}
+.st h3{margin:10px 0 6px;font-size:14px;font-weight:600;color:var(--acc)}
+.st p,.st ul,.st ol{margin:0}
+.st ul{padding-left:18px;list-style:disc}
+.st li{margin:5px 0}
+.st b{font-weight:600}
+.st small,.st-vazio{color:var(--muted)}
+.st button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.st button:hover:not(:disabled),.st button:focus-visible{border-color:var(--acc)}
+.st button:disabled{opacity:.4;cursor:default}
+.st .st-forte{background:color-mix(in srgb,var(--acc) 26%,transparent);border-color:var(--acc);font-weight:600}
+.st .st-perigo{color:#ffb4a8}
+.st-conversa{flex:1 1 160px;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.st-conversa p{max-width:86%;padding:8px 12px;border-radius:12px;overflow-wrap:anywhere}
+.st-eu{align-self:flex-end;background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.st-ela{align-self:flex-start;border:1px solid var(--line)}
+.st ol{padding:0;list-style:none;counter-reset:p}
+.st ol li{counter-increment:p;display:flex;align-items:center;gap:10px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:10px}
+.st ol li:not(.st-vazio)::before{content:counter(p);color:var(--acc);font-weight:600}
+.st ol li span{flex:1}
+.st ol li button{border:0;padding:0 11px}
+.st ol .st-vazio{padding:10px 12px;border-style:dashed}
+.st-sugestao{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px dashed var(--acc);border-radius:12px}
+.st-sugestao p{flex:1 0 100%}
+.st-linha{display:flex;gap:8px}
+.st-linha input{flex:1;min-width:0;height:42px;padding:0 13px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:inherit}
+.st article{margin-bottom:10px;padding:13px 15px;border:1px solid var(--line);border-radius:12px}
+.st article header{display:flex;justify-content:space-between;gap:10px}
+.st article p{margin:5px 0 11px;color:var(--muted);overflow-wrap:anywhere}
+.st-botoes{display:flex;flex-wrap:wrap;gap:8px}
+.st-aviso{color:var(--acc)}
+.st-aviso:empty{display:none}
+@media(max-width:820px){.st{grid-template-columns:1fr;overflow:auto}.st-caixa{overflow:visible}}
+`;
