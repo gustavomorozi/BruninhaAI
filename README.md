@@ -53,6 +53,17 @@ Você escolhe como ela se chama. Diga o nome, fale como falaria com uma pessoa e
 
 Como as peças se encaixam: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
+## A ponte com o Home Assistant
+
+Os dois lados são configuráveis, e um acompanha o outro:
+
+- **No Home Assistant** você escolhe o modelo que cuida da casa e quais aparelhos ele alcança.
+- **Na assistente** você escolhe se segue esse modelo ou fixa outro, os reservas, o modelo da conversa,
+  a voz, o nome e a personalidade.
+
+Trocou o modelo no Home Assistant? Ela passa a usar o novo sozinha. O passo a passo dos dois lados, com
+exemplos e solução de problemas: **[docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md)**.
+
 ## Requisitos
 
 - Windows 10 (1809) ou 11, microfone e alto-falante; Google Chrome ou Microsoft Edge.
@@ -147,6 +158,11 @@ pelo atalho.
 - As estatísticas de uso do projeto original estão desligadas.
 
 ## Segurança
+
+Modelos de terceiros, como os que o OmniRoute reúne, são tratados como não confiáveis: por padrão não recebem
+tela, arquivos, e-mail nem agenda, só usam as ferramentas oferecidas, e uma ação que você não pediu espera o seu
+"sim". As camadas, e o que elas **não** resolvem: [a ponte com a casa](docs/HOME_ASSISTANT.md#o-que-protege-a-sua-casa)
+e [segurança dos modelos](docs/SEGURANCA_MODELOS.md).
 
 - **Não exponha portões, portas, garagens e fechaduras ao Assist**: no Home Assistant,
   Configurações, Assistentes de voz, Expor. Essa é a proteção real.

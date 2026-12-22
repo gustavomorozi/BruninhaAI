@@ -8,6 +8,8 @@ Tudo fica em um arquivo fora do repositório, o `cloud-keys.env`, em `%USERPROFI
 as linhas do que você mudou. Quem prefere editar à mão parte do `.env.example` e, depois, fecha e abre
 a assistente.
 
+Passo a passo da ligação com a casa, dos dois lados: [A ponte com o Home Assistant](HOME_ASSISTANT.md).
+
 ## Bom saber
 
 - **Chaves e senhas** entram pela tela e nunca são mostradas de volta: ela só diz se estão configuradas.
