@@ -333,7 +333,7 @@ def _tarefa_ha(casa: Casa, prompt: str) -> str:
         r.raise_for_status()
         return str(r.json()["service_response"]["data"])
     except Exception as exc:  # noqa: BLE001
-        _TAREFA.update(entidade="", fora=time.monotonic() + 300)
+        _TAREFA.update(entidade="", fora=time.monotonic() + 60)
         logger.warning("Script: a IA do Home Assistant nao respondeu (%s); usando o modelo comum", type(exc).__name__)
         return ""
 
@@ -475,6 +475,14 @@ _AS_CEGAS = re.compile(r"_(?:cima|baixo|esquerda|direita|ok|enter|menu|apagar|di
 _MAPA: dict[str, Any] = {"itens": {}, "ate": -1e9}
 _LUGAR: dict[str, dict[str, Any] | None] = {}  # passo -> onde mora; None = a casa não tem um comando certo
 _PROCURA = {"rodando": False, "fora": -1e9}
+_TENTOU: dict[str, tuple[int, float]] = {}  # passo sem lugar -> (tentativas, quando): até 3, com 20 s entre elas
+
+
+def _achar_ainda(p: str) -> bool:
+    if _segundos(p) is not None or _frase(p) or _falta_onde(p) or _LUGAR.get(p):
+        return False
+    vezes, quando = _TENTOU.get(p, (0, -1e9))
+    return p not in _LUGAR or vezes < 3 and time.monotonic() - quando > 20
 
 
 def _pelo_ws(access: tuple[str, str], *pedidos: dict[str, Any]) -> list[Any]:
@@ -558,6 +566,7 @@ def _lugar_bom(passo: str, bruto: Any, casa: Casa) -> dict[str, Any] | None:
     if escrito in itens:  # a IA às vezes põe o script no lugar do serviço
         alvo = escrito
     alvos = list(dict.fromkeys(alvo if isinstance(alvo, list) else [alvo]))[:8]
+    alvos = [f"script.{a}" if isinstance(a, str) and f"script.{a}" in itens else a for a in alvos]
     if not alvos or any(not isinstance(a, str) or a not in itens for a in alvos):
         return None
     dominio = alvos[0].split(".")[0]
@@ -587,6 +596,10 @@ def _lugar_bom(passo: str, bruto: Any, casa: Casa) -> dict[str, Any] | None:
         return None
     if any(re.search("temp", k) and "kelvin" not in k and not 16 <= float(v) <= 30 for k, v in dados.items() if re.fullmatch(r"\d+(?:\.\d+)?", str(v))):
         return None
+    valores = " ".join(map(str, dados.values()))
+    for n in re.findall(r"\d+", passo):  # o número que a pessoa disse não pode se perder ("ar em 16" não é só ligar o ar)
+        if not re.search(rf"(?<!\d){n}(?!\d)", valores) and not any(isinstance(v, float) and round(v * 100) == int(n) for v in dados.values()):
+            return None
     if any(re.fullmatch(r"heat|quente|aquec\w*", _plano(str(v))) for v in dados.values()) and not re.search(r"quent|aquec|calor", q):
         return None
     if motivo(" ".join([passo, *map(str, dados.values())]), casa):
@@ -619,7 +632,7 @@ def _acha_json(out: str) -> dict[str, Any] | None:
 
 def localizar(lista: list[str], casa: Casa) -> None:
     """A IA (sem ferramentas) diz em que aparelho da casa mora cada passo; o resultado conferido fica em `_LUGAR`."""
-    novos = [p for p in lista if p not in _LUGAR and _segundos(p) is None and not _frase(p) and not _falta_onde(p)]
+    novos = [p for p in lista if _achar_ainda(p)]
     if not novos or not casa.pensar or time.monotonic() < _PROCURA["fora"]:
         return
     itens = mapa(casa)
@@ -646,12 +659,16 @@ def localizar(lista: list[str], casa: Casa) -> None:
             lugares[p] = _lugar_bom(p, de_novo.get(str(n)), casa)
     if len(_LUGAR) > 500:
         _LUGAR.clear()
+        _TENTOU.clear()
+    for p, x in lugares.items():
+        if not x:
+            _TENTOU[p] = (_TENTOU.get(p, (0, 0))[0] + 1, time.monotonic())
     _LUGAR.update(lugares)
 
 
 def _procura(lista: list[str], casa: Casa) -> None:
     """Procura em segundo plano, para a conversa não esperar."""
-    if _PROCURA["rodando"] or all(p in _LUGAR or _falta_onde(p) for p in lista):
+    if _PROCURA["rodando"] or not any(map(_achar_ainda, lista)):
         return
     _PROCURA["rodando"] = True
 

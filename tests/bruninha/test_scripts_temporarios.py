@@ -22,6 +22,7 @@ def casa(monkeypatch):
     st._MAPA.update(itens={}, ate=-1e9)
     st._PROCURA.update(rodando=False, fora=-1e9)
     st._LUGAR.clear()
+    st._TENTOU.clear()
     st._ORDEM.clear()
     feitos: list[str] = []
     c = st.Casa(
@@ -400,6 +401,9 @@ def com_mapa(casa, monkeypatch):
     ("procurar X no Stremio", {"alvo": "", "servico": "script.stremio", "dados": {"onde": "tv"}}, True),
     ("procurar X no Stremio", {"alvo": "script.stremio", "dados": {"onde": "garagem", "busca": "X"}}, False),
     ("procurar X no Stremio", {"alvo": "script.stremio", "dados": {"busca": "X"}}, False),  # falta o obrigatório
+    ("procurar X no Stremio", {"alvo": "stremio", "dados": {"onde": "tv"}}, True),  # sem o "script."
+    ("ligar a luz em 30", {"alvo": "light.luz", "servico": "turn_on"}, False),  # perdeu o número
+    ("ligar a luz em 30", {"alvo": "light.luz", "servico": "turn_on", "dados": {"brightness_pct": 30}}, True),
     ("abrir o portão", {"alvo": "light.luz", "servico": "turn_on"}, False), ("ligar a luz", None, False),
 ])
 def test_confere_o_aparelho_escolhido(com_mapa, passo, bruto, vale):
@@ -473,3 +477,17 @@ def test_ar_so_esquenta_se_a_pessoa_pedir(com_mapa, monkeypatch, passo, vale):
     monkeypatch.setitem(ITENS, "script.ar", {"nome": "Ar", "area_id": "", "area": "", "sobre": "", "campos": {
         "modo": {"obrigatorio": True, "opcoes": ["cool", "heat"]}, "temperatura": {"obrigatorio": False, "opcoes": []}}})
     assert bool(st._lugar_bom(passo, {"alvo": "script.ar", "dados": {"modo": "heat", "temperatura": 20}}, com_mapa)) is vale
+
+
+def test_passo_sem_lugar_e_tentado_de_novo(com_mapa, monkeypatch):
+    agora = [1000.0]
+    monkeypatch.setattr(st.time, "monotonic", lambda: agora[0])
+    respostas = ["", "light.luz"]
+    com_mapa.pensar = lambda q: json.dumps({"passos": [{"n": 1, "alvo": respostas.pop(0), "servico": "turn_on"}]})
+    st.localizar(["ligar a luz"], com_mapa)
+    assert st._LUGAR["ligar a luz"] is None
+    st.localizar(["ligar a luz"], com_mapa)  # cedo demais: não gasta outra pergunta
+    assert len(respostas) == 1
+    agora[0] += 21
+    st.localizar(["ligar a luz"], com_mapa)
+    assert st._LUGAR["ligar a luz"]["alvo"] == ["light.luz"]
