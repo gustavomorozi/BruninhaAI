@@ -31,9 +31,9 @@ MIN_SECONDS = 0.8  # shorter clips ("yes", "stop") can't be judged: let them thr
 SR = 16000
 # Read-aloud lines for learning a voice, like phone assistants use.
 LINES = [
-    "Ultron, what's the weather like today?",
-    "Ultron, open my email and read the latest message.",
-    "Ultron, set a timer for ten minutes and remind me to stretch.",
+    "Ultron, como está o tempo hoje?",
+    "Ultron, abra meu e-mail e leia a última mensagem.",
+    "Ultron, marque um timer de dez minutos e me lembre de me alongar.",
 ]
 
 

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import socket
@@ -450,6 +451,12 @@ def _report(data: dict[str, Any]) -> Path:
 # -- dispatcher ----------------------------------------------------------------
 
 
+def _pt(pt: str, en: str) -> str:
+    """A spoken line: Portuguese when ULTRON_REPLY_LANGUAGE asks for it."""
+    lang = os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower()
+    return pt if "portuguese" in lang else en
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     if name == "bugbounty_scope":
         action = str(args.get("action") or "set").lower()
@@ -511,9 +518,13 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         deep = bool(args.get("deep"))
         if deep:
             return {
-                "confirm": f"A deep scan of {host} sends many active requests (sensitive-path probes"
-                + (" and nuclei" if _tool("nuclei") else "")
-                + "). It's in scope. Say yes to run it, or cancel.",
+                "confirm": _pt(
+                    f"Vou fazer uma varredura profunda em {host}, que envia muitas requisições ativas. "
+                    "Está no escopo. Diga sim, roda, para rodar, ou cancela.",
+                    f"A deep scan of {host} sends many active requests (sensitive-path probes"
+                    + (" and nuclei" if _tool("nuclei") else "")
+                    + "). It's in scope. Say yes to run it, or cancel.",
+                ),
                 "action": "bugbounty_scan",
                 "args": {"host": host},
             }
@@ -549,14 +560,14 @@ def execute(action: str, args: dict[str, Any]) -> str:
     if action == "bugbounty_scan":
         data = _active()
         if not data:
-            return "No active bug-bounty session."
+            return _pt("Não há sessão de bug bounty ativa.", "No active bug-bounty session.")
         host = args["host"]
         ok, why = _in_scope(host, data)  # re-check at run time
         if not ok:
-            return f"Refused: {why}."
+            return _pt(f"Recusado: {why}.", f"Refused: {why}.")
         _recon(host, data, deep=True)
         n = len(data.get("findings", []))
-        return f"Deep scan of {host} done. {n} finding(s) recorded. Ask me for the findings or a report."
+        return _pt(f"Varredura de {host} concluída. {n} achado(s). Peça os achados ou o relatório.", f"Deep scan of {host} done. {n} finding(s) recorded. Ask me for the findings or a report.")
     return f"Unknown action {action}"
 
 

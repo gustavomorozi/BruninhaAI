@@ -8,6 +8,7 @@ wake-word conversations.
 from __future__ import annotations
 
 import json
+import os
 import time
 from typing import Any
 
@@ -58,7 +59,13 @@ def presence() -> dict[str, Any]:
     return {"state": _presence["state"] if fresh else "idle", "look": look()}
 
 
+def _pt(pt: str, en: str) -> str:
+    """A spoken line: Portuguese when ULTRON_REPLY_LANGUAGE asks for it."""
+    lang = os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower()
+    return pt if "portuguese" in lang else en
+
+
 def run(name: str, args: dict[str, Any], said: str) -> str:
     on = args.get("on") is not False
     set_look("humanoid" if on else "orb")
-    return "Switching to my humanoid form." if on else "Back to the orb."
+    return _pt("Mudando para a minha forma humanoide.", "Switching to my humanoid form.") if on else _pt("Voltando para a esfera.", "Back to the orb.")

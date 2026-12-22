@@ -11,6 +11,7 @@
  */
 import { authHeaders } from './api';
 import { hub } from './phone';
+import { NOME } from './marca';
 
 /** owner: answer it. short: rejected only because it was too short to judge. */
 export type Verdict = { owner: boolean; short: boolean };
@@ -59,10 +60,10 @@ export async function isOwnerBlob(blob: Blob): Promise<Verdict> {
 /** What the window shows for an utterance it didn't act on. */
 export function ignoredNote(said: string, v: Verdict): string {
   return v.short
-    ? `Didn't act on “${said}”: too short to tell it's you. Say a bit more, like “yes, please, Ultron” or “no, cancel that”, or type it.`
-    : `Ignored “${said}” (not your voice).`;
+    ? `Não agi em “${said}”: curto demais para saber se é você. Fale um pouco mais, como “sim, por favor, ${NOME}” ou “não, cancele isso”, ou digite.`
+    : `Ignorado “${said}” (não é a sua voz).`;
 }
 
 /** Is this system line one of ignoredNote's? The transcript hides other system lines. */
 export const isIgnoredNote = (text: string): boolean =>
-  text.startsWith('Didn\'t act on “') || text.endsWith('(not your voice).');
+  text.startsWith('Não agi em “') || text.endsWith('(não é a sua voz).');

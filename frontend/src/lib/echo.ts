@@ -1,3 +1,7 @@
+/** Lower case without accents ("não" = "nao"); other scripts keep their marks. */
+export const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const WORD = /[\p{L}\p{M}\p{N}']+/gu;
+
 /**
  * Heard text that is Ultron's own recent words coming back through a mic.
  * An echo repeats its words in order, so a heard word counts only inside a run
@@ -7,7 +11,7 @@
  * Same rule as the server's is_own_echo.
  */
 export function isPastEcho(heard: string, said: string[]): boolean {
-  const words = (s: string) => s.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+  const words = (s: string) => plain(s).match(WORD) ?? [];
   const h = words(heard);
   const p = words(said.join(' '));
   if (h.length < 4) return false;
@@ -29,8 +33,8 @@ export function isPastEcho(heard: string, said: string[]): boolean {
  * "stop"/"wait" are handled separately. Same rule as the desktop app's is_barge_in.
  */
 export function isBargeIn(heard: string, speaking: string): boolean {
-  const said = speaking.toLowerCase().match(/[a-z0-9']+/g) ?? [];
-  const long = (heard.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter((w) => w.length > 3);
+  const said = plain(speaking).match(WORD) ?? [];
+  const long = (plain(heard).match(WORD) ?? []).filter((w) => w.length > 3);
   const mine = long.filter((w) => said.some((r) => r === w || r.startsWith(w.slice(0, 4))));
   return long.length >= 3 && mine.length < 0.3 * long.length;
 }

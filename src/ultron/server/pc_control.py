@@ -309,6 +309,12 @@ def _startup_entries() -> list[dict[str, Any]]:
 # -- tools (called by the brain) ------------------------------------------------
 
 
+def _pt(pt: str, en: str) -> str:
+    """A spoken line: Portuguese when ULTRON_REPLY_LANGUAGE asks for it."""
+    lang = os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower()
+    return pt if "portuguese" in lang else en
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     """Run a tool. Returns a result, or {"confirm": text, "action": ..., "args": ...}."""
     if name == "open_app":
@@ -324,10 +330,10 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             from ultron.server.desktop_control import focus
 
             focus(hwnd)
-            return f"{target} was already open; I brought it to the front."
+            return _pt(f"{target} já estava aberto; trouxe para a frente.", f"{target} was already open; I brought it to the front.")
         if key in _ALIASES and not _MAC:  # the list holds Windows targets
             open_path(_ALIASES[key])  # a fixed allow-list target
-            return f"Opened {target}."
+            return _pt(f"Abri {target}.", f"Opened {target}.")
         lnks = _start_menu_shortcuts()
         hit = lnks.get(key)
         if hit is None:
@@ -342,26 +348,26 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             hit = partial[0] if partial else None
         if hit:
             open_path(str(hit))  # noqa: S606 -- a Start Menu shortcut / installed app
-            return f"Opened {hit.stem}."
-        return f"I couldn't find an app called {target} on this PC."
+            return _pt(f"Abri {hit.stem}.", f"Opened {hit.stem}.")
+        return _pt(f"Não encontrei um aplicativo chamado {target} neste computador.", f"I couldn't find an app called {target} on this PC.")
 
     if name == "open_website":
         raw = str(args.get("url_or_search", "")).strip()[:300]
         if not raw:
-            return "Nothing to open."
+            return _pt("Nada para abrir.", "Nothing to open.")
         looks_url = "." in raw.split()[0] and " " not in raw
         if not looks_url:
             webbrowser.open(f"https://www.google.com/search?q={quote_plus(raw)}")
-            return f"Searching Google for {raw}."
+            return _pt(f"Pesquisando {raw} no Google.", f"Searching Google for {raw}.")
         url = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"
         host = (urlparse(url).hostname or "").lower()
         if urlparse(url).scheme not in ("http", "https") or not host:
-            return "That isn't a web address I can open."
+            return _pt("Isso não é um endereço que eu consiga abrir.", "That isn't a web address I can open.")
         base = host.removeprefix("www.")
         # The site in a tab already (any browser window): switch to it, no new tab.
         # Only for the bare site: "github.com/x/y" may be another page of it.
         if urlparse(url).path in ("", "/") and _switch_to_tab(base):
-            return f"{host} was already open; I switched to its tab."
+            return _pt(f"{host} já estava aberto; mudei para a aba dele.", f"{host} was already open; I switched to its tab.")
         if time.monotonic() - _OPENED.get(base, -1e9) < 180 or _showing(
             base
         ):  # no duplicate tabs
@@ -372,10 +378,13 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         if base.split(".")[0] in said.lower() or base in said.lower():
             webbrowser.open(url)
             _OPENED[base] = time.monotonic()
-            return f"Opened {host}."
+            return _pt(f"Abri {host}.", f"Opened {host}.")
         # Not named by the user: could be injected (data exfiltration via URL).
         return {
-            "confirm": f"I'd like to open {host}. Say yes to open it, or cancel.",
+            "confirm": _pt(
+f"Vou abrir o site {host}. Diga sim, abre, para abrir, ou cancela.",
+f"I'd like to open {host}. Say yes to open it, or cancel.",
+),
             "action": "open_url",
             "args": {"url": url},
         }
@@ -406,11 +415,15 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         target = str(args.get("name", "")).strip()
         procs = _match_processes(target)
         if not procs:
-            return f"{target} isn't running (or it's a protected system app I won't close)."
+            return _pt(f"{target} não está aberto (ou é um programa protegido do sistema, que eu não fecho).", f"{target} isn't running (or it's a protected system app I won't close).")
         exe = procs[0].info["name"].removesuffix(".exe")
         return {
-            "confirm": f"I'm about to close {exe} ({len(procs)} process{'es' if len(procs) > 1 else ''}). "
+            "confirm": _pt(
+f"Vou fechar o {exe} ({len(procs)} processo{'s' if len(procs) > 1 else ''}). "
+            "Trabalho não salvo pode ser perdido. Diga sim, fecha, para fechar, ou cancela.",
+f"I'm about to close {exe} ({len(procs)} process{'es' if len(procs) > 1 else ''}). "
             "Unsaved work there may be lost. Say yes to close it, or cancel.",
+),
             "action": "close_app",
             "args": {"name": target},
         }
@@ -422,10 +435,14 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             s, c = _dir_size(d, cutoff)
             total, count = total + s, count + c
         if not count:
-            return "There are no old temp files to clean."
+            return _pt("Não há arquivos temporários antigos para limpar.", "There are no old temp files to clean.")
         return {
-            "confirm": f"I can delete {count} temp files older than a day, freeing about {total / 2**20:.0f} MB. "
+            "confirm": _pt(
+f"Vou apagar {count} arquivos temporários com mais de um dia, liberando cerca de {total / 2**20:.0f} MB. "
+            "Diga sim, apaga, para apagar, ou cancela.",
+f"I can delete {count} temp files older than a day, freeing about {total / 2**20:.0f} MB. "
             "Say yes to clean them, or cancel.",
+),
             "action": "clean_temp",
             "args": {},
         }
@@ -441,12 +458,16 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             None,
         )
         if hit is None:
-            return f"No startup app matches {target}."
+            return _pt(f"Nenhum programa de inicialização corresponde a {target}.", f"No startup app matches {target}.")
         if hit["scope"] == "HKLM":
-            return f"{hit['name']} is set for all users; changing it needs administrator rights, so use Task Manager > Startup apps."
+            return _pt(f"{hit['name']} vale para todos os usuários; mudar exige administrador, use o Gerenciador de Tarefas, em Inicializar.", f"{hit['name']} is set for all users; changing it needs administrator rights, so use Task Manager > Startup apps.")
         verb = "enable" if enable else "disable"
         return {
-            "confirm": f"I'm about to {verb} {hit['name']} starting with Windows. Say yes to confirm, or cancel.",
+            "confirm": _pt(
+f"Vou {'ativar' if enable else 'desativar'} o {hit['name']} na inicialização do Windows. "
+            f"Diga sim, {'ativa' if enable else 'desativa'}, para confirmar, ou cancela.",
+f"I'm about to {verb} {hit['name']} starting with Windows. Say yes to confirm, or cancel.",
+),
             "action": "set_startup",
             "args": {"name": hit["name"], "enabled": enable},
         }
@@ -458,7 +479,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
     """Run a user-approved action prepared by run()."""
     if action == "open_url":
         webbrowser.open(args["url"])
-        return f"Opened {urlparse(args['url']).hostname}."
+        return _pt(f"Abri {urlparse(args['url']).hostname}.", f"Opened {urlparse(args['url']).hostname}.")
 
     if action == "close_app":
         procs = _match_processes(args["name"])
@@ -469,9 +490,9 @@ def execute(action: str, args: dict[str, Any]) -> str:
                 pass
         _gone, alive = psutil.wait_procs(procs, timeout=5)
         return (
-            f"Closed {args['name']}."
+            _pt(f"Fechei {args['name']}.", f"Closed {args['name']}.")
             if not alive
-            else f"Asked {args['name']} to close; {len(alive)} process(es) are still running."
+            else _pt(f"Pedi para {args['name']} fechar; {len(alive)} processo(s) ainda em execução.", f"Asked {args['name']} to close; {len(alive)} process(es) are still running.")
         )
 
     if action == "clean_temp":
@@ -489,7 +510,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
                             deleted += 1
                     except OSError:
                         pass  # in use or protected: skip
-        return f"Done. Deleted {deleted} temp files and freed about {freed / 2**20:.0f} MB. Files in use were skipped."
+        return _pt(f"Pronto. Apaguei {deleted} arquivos temporários e liberei cerca de {freed / 2**20:.0f} MB. Os que estavam em uso ficaram.", f"Done. Deleted {deleted} temp files and freed about {freed / 2**20:.0f} MB. Files in use were skipped.")
 
     if action == "set_startup":
         import winreg
@@ -497,7 +518,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
         flag = (b"\x02" if args["enabled"] else b"\x03") + b"\x00" * 11
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _APPROVED) as k:
             winreg.SetValueEx(k, args["name"], 0, winreg.REG_BINARY, flag)
-        return f"{args['name']} will {'now' if args['enabled'] else 'no longer'} start with Windows."
+        return _pt(f"{args['name']} {'vai' if args['enabled'] else 'não vai mais'} iniciar com o Windows.", f"{args['name']} will {'now' if args['enabled'] else 'no longer'} start with Windows.")
 
     return f"Unknown action {action}"
 

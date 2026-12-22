@@ -61,7 +61,7 @@ _DEFAULTS = {
     "voice": "",  # "" = Ultron voice
     "wake_threshold": 0.5,
     "follow_up_s": 8,
-    "pause_s": 1.1,
+    "pause_s": 0.8,
 }
 _HALLUCINATION = re.compile(
     r"^\W*(thank you|thanks for watching|you|bye|\.+|okay)\W*$", re.I
@@ -70,7 +70,7 @@ _STOP = re.compile(
     r"^\W*(stop|wait|enough|quiet|shut up|cancel|ruko|bas|chup)\b\W*$", re.I
 )
 # ponytail: speech-to-text spellings of "Ultron"; add more here if it misses you.
-_ULTRON = r"(ultron|ultrons|iron ?tron|iron throne|ultran|ultrin|altron|alltron|all tron|ul tron|ultra on|ultraon|old ron|ultrón)"
+_ULTRON = r"(ultron|ultrons|ultram|ultrum|ultra|oltron|alltram|ultrão|ultrao|ultrom|ultrã|hultron|ultra on|outro on|ultro|iron ?tron|iron throne|ultran|ultrin|altron|alltron|all tron|ul tron|ultra on|ultraon|old ron|ultrón)"
 _WAKE_PREFIX = re.compile(r"^\W*(hey|hi|he|okay|ok)?\W*" + _ULTRON + r"\b\W*", re.I)
 _WAKE_ANY = re.compile(
     r"\b" + _ULTRON + r"\b", re.I
@@ -183,8 +183,9 @@ def ensure_services() -> None:
     """Start OmniRoute and the Ultron server (hidden) unless already running."""
     global API, HUD, HUD_PORT
     out = open(HOME_DIR / "desktop-services.log", "ab")  # noqa: SIM115 -- lives as long as the children
-    if _uses_local_omniroute() and not _port_open(20128):
-        omni = Path(os.environ.get("APPDATA", "")) / "npm" / "omniroute.cmd"
+    omni = Path(os.environ.get("APPDATA", "")) / "npm" / "omniroute.cmd"
+    # Sem o omniroute.cmd, quem o liga e outra tarefa do Windows: so espera a porta abaixo.
+    if _uses_local_omniroute() and not _port_open(20128) and omni.exists():
         log.info("Starting OmniRoute")
         _CHILDREN.append(
             subprocess.Popen(
@@ -511,7 +512,7 @@ class Brain:
                         pending = pending[m.end() :]
         except Exception as exc:
             log.warning("Brain request failed: %s", exc)
-            full = full or "Sorry sir, I can't reach my brain right now."
+            full = full or "Desculpe, senhor, não consegui falar com a nuvem agora."
             pending = pending or full
         if gen == self.mouth.gen:
             self.mouth.say(_persona(pending))
@@ -574,11 +575,12 @@ class Ears:
 
         # No ready-made offline "Ultron" detector exists, so a tiny Whisper model checks the
         # first moment of every burst of speech (~0.3 s on an idle CPU), then base.en hears the rest.
-        wake = WhisperModel("tiny.en", device="cpu", compute_type="int8", cpu_threads=2)
+        wake = WhisperModel("tiny", device="cpu", compute_type="int8", cpu_threads=4)
         stt = WhisperModel(
             os.environ.get("ULTRON_DESKTOP_STT", "base.en"),
             device="cpu",
             compute_type="int8",
+            cpu_threads=4,
         )
         return wake, stt
 
@@ -586,7 +588,7 @@ class Ears:
     def burst_text(wake, audio: np.ndarray) -> str:
         segs, _ = wake.transcribe(
             audio,
-            language="en",
+            language=_stt_language(),
             beam_size=1,
             hotwords="Ultron",
             without_timestamps=True,
@@ -653,7 +655,7 @@ class Ears:
             # While Ultron talks (and for the room's echo just after) its own voice reaches the
             # mic, so only a much louder voice counts.
             echoing = mouth.speaking or time.time() - mouth.last_spoke < 0.6
-            loud = level > max(noise * (6 if echoing else 3), 500)
+            loud = level > max(noise * (6 if echoing else 3), 1000)
             if follow and loud:
                 self.app.set_state("hearing")
                 self._hear(stream, stt, [*pre, chunk], noise, wake_word=False)
@@ -720,7 +722,7 @@ class Ears:
             if not voiced and time.time() - start > 5:
                 self.app.set_state("idle")
                 if wake_word:
-                    self.app.mouth.say("Yes, sir?")
+                    self.app.mouth.say("Sim?")
                     self.app.conversing = True
                 return
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
@@ -730,9 +732,9 @@ class Ears:
         segs, _ = stt.transcribe(
             audio,
             language=_stt_language(),
-            beam_size=5,
+            beam_size=1,
             vad_filter=True,
-            initial_prompt=_STT_HINTS,
+            initial_prompt=(_STT_HINTS if _stt_language() == "en" else None),
             hotwords=os.environ.get("ULTRON_STT_HOTWORDS", "").strip() or None,
         )
         text = " ".join(seg.text for seg in segs).strip()
@@ -740,7 +742,7 @@ class Ears:
         log.info("Heard: %s", text[:200])
         if not text or _HALLUCINATION.match(text):
             if wake_word:
-                self.app.mouth.say("Yes, sir?")
+                self.app.mouth.say("Sim?")
                 self.app.conversing = True
             return
         if not voice_id.is_owner(audio):
@@ -765,6 +767,7 @@ EDGE = next(
     (
         p
         for p in (
+            Path(os.environ.get("ProgramFiles", "")) / "Google/Chrome/Application/chrome.exe",
             Path(os.environ.get("ProgramFiles(x86)", ""))
             / "Microsoft/Edge/Application/msedge.exe",
             Path(os.environ.get("ProgramFiles", ""))
@@ -823,7 +826,12 @@ def open_hud() -> None:
             time.sleep(1)
         if EDGE:  # fixed exe paths, arg lists, no shell (semgrep false positive)
             subprocess.Popen(
-                [str(EDGE), f"--app={url}", "--window-size=1280,820"],  # nosemgrep
+                [str(EDGE), f"--app={url}", "--start-maximized",
+                 f"--user-data-dir={Path.home() / 'ultron' / 'chrome-hud'}", "--autoplay-policy=no-user-gesture-required",
+                 # tela apagada ou janela coberta: o Chrome nao pode "dormir" nem parar de ouvir
+                 "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+                 "--disable-backgrounding-occluded-windows",
+                 "--no-first-run", "--no-default-browser-check", "--disable-features=Translate,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling"],  # nosemgrep
                 creationflags=NOWIN,
             )
         else:

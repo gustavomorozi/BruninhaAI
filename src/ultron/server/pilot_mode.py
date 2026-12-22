@@ -337,7 +337,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
 
     run_tool = run_tool or ultron_brain._run_tool
     if not _RUN.acquire(blocking=False):
-        yield "I'm already driving. Press Esc twice to stop me first."
+        yield "Já estou no controle. Aperte Esc duas vezes para me parar primeiro."
         return
     stop = _Stop()
     STATE.update(step=0, since=time.time(), took=0.0)
@@ -351,7 +351,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
             y=y,
             state="thinking",
             verb="",
-            label="reading the screen",
+            label="lendo a tela",
             step=0,
             typed="",
             target=None,
@@ -379,7 +379,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
             STATE["step"] = 1
             _cursor(state="flying", verb="open", label=first[1][:40], step=1)
             result = _do(conv, "open", {"text": first[1]}, said, stop, run_tool, "")
-            ok = not re.match(r"I couldn't|That isn't|Nothing to", result)
+            ok = not re.match(r"I couldn't|That isn't|Nothing to|Não (encontrei|consegui)|Isso não é|Nada para", result)
             done_lines.append(f'open "{first[1]}" -> {result[:160]}')
             if result.startswith("Prepared but NOT done"):
                 yield finish(
@@ -392,8 +392,8 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 return
             opened = _opened_name(first[1]) if ok else ""
         for _ in range(ROUNDS):
-            _status("looking")
-            _cursor(state="thinking", verb="", label="looking", typed="")
+            _status("olhando")
+            _cursor(state="thinking", verb="", label="olhando", typed="")
             screen, opened = _screen(conv, run_tool, opened), ""
             # Act in the window just read, even if another one jumps in front meanwhile.
             m = _WINDOW.search(screen)
@@ -459,22 +459,22 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 return
             if not acted:  # the model wrote no command: say so, never a bare "Done."
                 last = done_lines[-1].split(" -> ", 1)[-1] if done_lines else ""
-                failed = re.match(r"I couldn't|I can't|That isn't", last)
+                failed = re.match(r"I couldn't|I can't|That isn't|Não (encontrei|consegui)|Isso não é", last)
                 yield finish(
                     last
                     if failed
-                    else "I couldn't work out what to do next, so I stopped.",
+                    else "Não consegui descobrir o que fazer em seguida, então parei.",
                     "stopped",
                 )
                 return
         yield finish(
-            "I stopped after several steps; tell me if there's more to do.", "done"
+            "Parei depois de vários passos; me diga se ainda há algo a fazer.", "done"
         )
     except Exception as exc:
         logger.warning("Pilot run failed: %s", exc)
         _cursor(state="error")
         yield finish(
-            "Pilot mode hit a problem talking to my brain. Try again in a moment.",
+            "O modo Piloto teve um problema para falar com meu cérebro. Tente de novo em instantes.",
             "error",
         )
     finally:

@@ -1,3 +1,5 @@
+import { NOME } from './marca';
+
 export type AutoStartMicInput = {
   autoListen: boolean;
   tourOpen: boolean;
@@ -30,8 +32,8 @@ export function shouldAutoStartMic({
 export function transcriptStandbyHint(autoListen: boolean, wakeWord: boolean): string {
   if (autoListen) {
     return wakeWord
-      ? 'Hands-free is on — say “Ultron”, then speak. You can also press Space or type below.'
-      : 'Hands-free is on — speak anytime without pressing Space. You can also type below.';
+      ? `Mãos livres ligado — diga “${NOME}” e depois fale. Você também pode apertar Espaço ou digitar abaixo.`
+      : 'Mãos livres ligado — fale quando quiser, sem apertar Espaço. Você também pode digitar abaixo.';
   }
-  return 'Press Space, tap the core, or enable Hands-free to speak. You can also type below.';
+  return 'Aperte Espaço, toque no núcleo ou ligue o modo Mãos livres para falar. Você também pode digitar abaixo.';
 }

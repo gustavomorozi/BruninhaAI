@@ -10,6 +10,7 @@ import { initApiBase } from './lib/api';
 import { onPhone } from './lib/phone';
 import { initAnalytics } from './lib/analytics';
 import './index.css';
+import { PRODUTO } from './lib/marca';
 
 function applyTheme() {
   try {
@@ -36,7 +37,9 @@ initApiBase().finally(() => {
   // a slow/failed identity fetch never delays UI render.
   void initAnalytics();
 
-  createRoot(document.getElementById('root')!).render(
+  document.title = PRODUTO;
+
+createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
         <BrowserRouter>

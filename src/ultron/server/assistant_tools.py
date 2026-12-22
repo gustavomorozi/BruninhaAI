@@ -36,6 +36,7 @@ from urllib.parse import quote
 
 import httpx
 import tomllib
+import unicodedata
 
 from ultron.core.paths import get_config_dir
 from ultron.core.utils import open_path
@@ -54,6 +55,12 @@ VISION_KEEP: Any = os.environ.get("ULTRON_VISION_KEEP", "-1")
 VISION_KEEP = (
     int(VISION_KEEP) if VISION_KEEP.lstrip("-").isdigit() else VISION_KEEP
 )  # Ollama wants -1 as a number
+
+
+def _pt(pt: str, en: str) -> str:
+    """A spoken line: Portuguese when ULTRON_REPLY_LANGUAGE asks for it."""
+    lang = os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower()
+    return pt if "portuguese" in lang else en
 
 
 def _fn(
@@ -224,12 +231,15 @@ def is_own_echo(heard: str) -> bool:
     """Heard text that is Ultron's own words from the last 20 s coming back. An echo
     repeats them in order, so a heard word counts only inside a run of 3+ words Ultron
     also said in a row (first 4 letters is enough: recognizers mishear a little).
-    Echo = 4+ words, 70% in such runs. The user reusing a few of its words is not."""
-    h = re.findall(r"[a-z0-9']+", heard.lower())
-    p = re.findall(
-        r"[a-z0-9']+", " ".join(t for at, t in _SAID if time.time() - at < 20).lower()
-    )
-    if len(h) < 4:
+    Echo = 6+ words, 85% in such runs (short commands repeat the last answer). The user reusing a few of its words is not."""
+    def words(text: str) -> list[str]:  # accents off: "n\u00e3o" is one word
+        text = unicodedata.normalize("NFD", text.lower())
+        text = "".join(c for c in text if not unicodedata.combining(c))
+        return re.findall(r"[a-z0-9']+", text)
+
+    h = words(heard)
+    p = words(" ".join(t for at, t in _SAID if time.time() - at < 20))
+    if len(h) < 6:
         return False
 
     def same(a: str, b: str) -> bool:
@@ -243,7 +253,7 @@ def is_own_echo(heard: str) -> bool:
                 k += 1
             if k >= 3:
                 cut[i : i + k] = [True] * k
-    return sum(cut) >= 0.7 * len(h)
+    return sum(cut) >= 0.85 * len(h)
 
 
 def pop_events() -> list[dict[str, Any]]:
@@ -275,13 +285,13 @@ def _parse_when(at: str | None, in_minutes: Any) -> datetime | None:
 
 def _nice(dt: datetime) -> str:
     day = (
-        "today"
+        _pt("hoje", "today")
         if dt.date() == date.today()
-        else "tomorrow"
+        else _pt("amanhã", "tomorrow")
         if dt.date() == date.today() + timedelta(1)
-        else f"{dt:%a %d %b}"
+        else _pt(f"em {dt:%d/%m}", f"{dt:%a %d %b}")
     )
-    return f"{dt:%I:%M %p}".lstrip("0") + f" {day}"
+    return _pt(f"{dt:%H:%M}", f"{dt:%I:%M %p}".lstrip("0")) + f" {day}"
 
 
 def _telegram(text: str) -> None:
@@ -331,8 +341,8 @@ def _scheduler() -> None:
                     "UPDATE reminders SET done=1 WHERE id=?", [(r[0],) for r in due]
                 )
             for _id, text in due:
-                push_event("reminder", f"Reminder: {text}")
-                _telegram(f"⏰ Reminder: {text}")
+                push_event("reminder", _pt(f"Lembrete: {text}", f"Reminder: {text}"))
+                _telegram(_pt(f"⏰ Lembrete: {text}", f"⏰ Reminder: {text}"))
             now = datetime.now()
             today = now.strftime("%Y-%m-%d")
             # ponytail: one brief per day, between the set time and noon (PC may boot late).
@@ -462,7 +472,10 @@ def read_screen(question: str) -> str:
                 {
                     "role": "user",
                     "content": (question or "Describe what is on this screen.")
-                    + " Answer briefly in plain English.",
+                    + _pt(
+                        " Responda em poucas palavras, em português do Brasil.",
+                        " Answer briefly in plain English.",
+                    ),
                     "images": [base64.b64encode(buf.getvalue()).decode()],
                 }
             ],
@@ -630,7 +643,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             con.execute(
                 "DELETE FROM memory WHERE id <= (SELECT MAX(id) - 200 FROM memory)"
             )
-        return f"Remembered: {fact}"
+        return _pt(f"Anotado: {fact}", f"Remembered: {fact}")
 
     if name == "forget":
         words = str(args.get("fact", "")).strip()
@@ -640,7 +653,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             n = con.execute(
                 "DELETE FROM memory WHERE fact LIKE ?", (f"%{words}%",)
             ).rowcount
-        return f"Forgot {n} thing(s)." if n else "I had nothing like that saved."
+        return _pt(f"Esqueci {n} item(ns).", f"Forgot {n} thing(s).") if n else _pt("Eu não tinha nada parecido guardado.", "I had nothing like that saved.")
 
     if name == "recall":
         return {"remembered": memory_facts(200)}
@@ -661,7 +674,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 "INSERT INTO reminders (due, text) VALUES (?,?)",
                 (when.timestamp(), text),
             )
-        return f"Reminder set for {_nice(when)}: {text}"
+        return _pt(f"Lembrete marcado para {_nice(when)}: {text}", f"Reminder set for {_nice(when)}: {text}")
 
     if name == "list_reminders":
         with _lock, db() as con:
@@ -687,7 +700,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                     "UPDATE reminders SET done=1 WHERE done=0 AND text LIKE ?",
                     (f"%{key}%",),
                 ).rowcount
-        return f"Cancelled {n} reminder(s)." if n else "No matching reminder."
+        return _pt(f"Cancelei {n} lembrete(s).", f"Cancelled {n} reminder(s).") if n else _pt("Não achei esse lembrete.", "No matching reminder.")
 
     if name == "calendar_events":
         return _untrusted(
@@ -707,7 +720,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             f"&text={quote(title)}&dates={start:{fmt}}/{end:{fmt}}"
         )
         webbrowser.open(url)
-        return f"I've opened '{title}' for {_nice(start)} in Google Calendar. Ask the user to click Save there."
+        return _pt(f"Abri '{title}' para {_nice(start)} no Google Agenda. Peça ao usuário para clicar em Salvar.", f"I've opened '{title}' for {_nice(start)} in Google Calendar. Ask the user to click Save there.")
 
     if name == "morning_brief":
         from ultron.server import ultron_brain
@@ -737,7 +750,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         brief["reminders_today"] = [
             r
             for r in run("list_reminders", {}, "")["reminders"]
-            if r["when"].endswith("today")
+            if r["when"].endswith(_pt("hoje", "today"))
         ]
         return _untrusted("weather, inbox, calendar and news", brief)
 
@@ -750,7 +763,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         # The local model's answer goes straight to the user; the cloud model never sees it.
         return {
             "final": read_screen(str(args.get("question", "")))
-            or "I couldn't make out the screen."
+            or _pt("Não consegui entender a tela.", "I couldn't make out the screen.")
         }
 
     if name == "media_control":
@@ -759,13 +772,20 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             level = max(0, min(int(args.get("level") or 0), 100))
             _tap(_VK["volume_down"], 50)  # to 0, then up in 2% steps
             _tap(_VK["volume_up"], round(level / 2))
-            return f"Volume set to about {level}%."
+            return _pt(f"Volume em cerca de {level}%.", f"Volume set to about {level}%.")
         if action in ("volume_up", "volume_down"):
             _tap(_VK[action], 5)
-            return f"Volume {'up' if action.endswith('up') else 'down'} 10%."
+            return _pt(f"Volume {'aumentado' if action.endswith('up') else 'diminuído'} em 10%.", f"Volume {'up' if action.endswith('up') else 'down'} 10%.")
         if action in _VK:
             _tap(_VK[action])
-            return f"Done: {action.replace('_', ' ')}."
+            done = {
+                "play_pause": "Pronto.",
+                "next": "Próxima.",
+                "previous": "Anterior.",
+                "stop": "Parei.",
+                "mute": "Pronto, alternei o som.",
+            }.get(action, "Pronto.")
+            return _pt(done, f"Done: {action.replace('_', ' ')}.")
         return f"Unknown media action {action}."
 
     if name == "set_brightness":
@@ -784,9 +804,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         return (
-            f"Brightness set to {level}%."
+            _pt(f"Brilho em {level}%.", f"Brightness set to {level}%.")
             if r.returncode == 0
-            else "This screen doesn't allow brightness control."
+            else _pt("Esta tela não permite controlar o brilho.", "This screen doesn't allow brightness control.")
         )
 
     if name == "find_files":
@@ -828,7 +848,10 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             if dest is None:
                 return f"I can only move files into {', '.join(_FOLDERS)}."
             return {
-                "confirm": f"I'm about to move {p.name} to {dest}. Say yes to move it, or cancel.",
+                "confirm": _pt(
+f"Vou mover o arquivo {p.name} para {dest}. Diga sim, move, para mover, ou cancela.",
+f"I'm about to move {p.name} to {dest}. Say yes to move it, or cancel.",
+),
                 "action": "move_file",
                 "args": {"path": str(p), "to": dest},
             }
@@ -837,12 +860,15 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             and os.access(p, os.X_OK)  # `open` runs any executable-bit file
         ):
             return {
-                "confirm": f"{p.name} is a program or script; opening it runs it. Say yes to run it, or cancel.",
+                "confirm": _pt(
+f"Vou abrir o arquivo {p.name}, que é um programa ou script e será executado. Diga sim, abre, ou sim, executa, ou cancela.",
+f"{p.name} is a program or script; opening it runs it. Say yes to run it, or cancel.",
+),
                 "action": "open_file",
                 "args": {"path": str(p)},
             }
         open_path(str(p))  # a non-executable file the user searched for
-        return f"Opened {p.name}."
+        return _pt(f"Abri {p.name}.", f"Opened {p.name}.")
 
     if name == "read_clipboard":
         if not _asked(said, r"\b(clipboard|copied|copy|paste)\b"):
@@ -852,7 +878,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
 
     if name == "lock_pc":
         ctypes.windll.user32.LockWorkStation()
-        return "PC locked."
+        return _pt("Computador bloqueado.", "PC locked.")
 
     if name == "power":
         action = str(args.get("action", "")).lower().strip()
@@ -862,9 +888,16 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             "reboot": "restart",
         }.get(action, action)
         if action not in ("sleep", "restart", "shut down"):
-            return "I can sleep, restart or shut down the PC."
+            return _pt("Posso suspender, reiniciar ou desligar o computador.", "I can sleep, restart or shut down the PC.")
         return {
-            "confirm": f"I'm about to {action} the PC. Unsaved work may be lost. Say yes to {action}, or cancel.",
+            "confirm": _pt(
+{
+                "sleep": "Vou suspender o computador. Trabalho não salvo pode ser perdido. Diga sim, suspende, para suspender, ou cancela.",
+                "restart": "Vou reiniciar o computador. Trabalho não salvo pode ser perdido. Diga sim, reinicia, para reiniciar, ou cancela.",
+                "shut down": "Vou desligar o computador. Trabalho não salvo pode ser perdido. Diga sim, desliga, para desligar, ou cancela.",
+            }[action],
+f"I'm about to {action} the PC. Unsaved work may be lost. Say yes to {action}, or cancel.",
+),
             "action": "power",
             "args": {"action": action},
         }
@@ -876,14 +909,14 @@ def execute(action: str, args: dict[str, Any]) -> str:
     """Run an action the user approved."""
     if action == "open_file":
         open_path(args["path"])  # approved by the user
-        return f"Opened {Path(args['path']).name}."
+        return _pt(f"Abri {Path(args['path']).name}.", f"Opened {Path(args['path']).name}.")
     if action == "move_file":
         src = Path(args["path"])
         dest = _HOME / args["to"] / src.name
         if dest.exists():
-            return f"{dest.name} already exists in {args['to']}; I didn't overwrite it."
+            return _pt(f"{dest.name} já existe em {args['to']}; não sobrescrevi.", f"{dest.name} already exists in {args['to']}; I didn't overwrite it.")
         shutil.move(str(src), str(dest))
-        return f"Moved {src.name} to {args['to']}."
+        return _pt(f"Movi {src.name} para {args['to']}.", f"Moved {src.name} to {args['to']}.")
     if action == "power":
         cmd = {
             "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
@@ -892,9 +925,9 @@ def execute(action: str, args: dict[str, Any]) -> str:
         }[args["action"]]
         subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return (
-            f"Okay, {args['action']} in 5 seconds."
+            _pt(f"Certo, vou {'reiniciar' if args['action'] == 'restart' else 'desligar'} em 5 segundos.", f"Okay, {args['action']} in 5 seconds.")
             if args["action"] != "sleep"
-            else "Going to sleep."
+            else _pt("Suspendendo o computador.", "Going to sleep.")
         )
     return f"Unknown action {action}"
 

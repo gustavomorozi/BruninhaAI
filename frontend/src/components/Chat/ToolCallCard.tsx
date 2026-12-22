@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import type { ToolCallInfo } from '../../types';
 import { serializeToolCallArguments } from '../../lib/tool-call';
+import { toolLabel } from '../../lib/toolLabels';
 
 interface Props {
   toolCall: ToolCallInfo;
@@ -69,7 +70,7 @@ export function ToolCallCard({ toolCall }: Props) {
         <span
           style={{ color: 'var(--color-text)', fontWeight: 500, flexShrink: 0 }}
         >
-          {toolCall.tool}
+          {toolLabel(toolCall.tool)}
         </span>
         {preview && !expanded && (
           <span
@@ -110,7 +111,7 @@ export function ToolCallCard({ toolCall }: Props) {
                   marginBottom: 3,
                 }}
               >
-                args
+                argumentos
               </div>
               <pre
                 className="p-1.5 rounded overflow-auto"
@@ -139,7 +140,7 @@ export function ToolCallCard({ toolCall }: Props) {
                   marginBottom: 3,
                 }}
               >
-                result
+                resultado
               </div>
               <pre
                 className="p-1.5 rounded overflow-auto"

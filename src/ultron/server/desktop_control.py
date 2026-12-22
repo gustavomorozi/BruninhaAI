@@ -17,6 +17,7 @@ import ctypes
 import ctypes.wintypes as w
 import functools
 import math
+import os
 import re
 import time
 from typing import Any, NamedTuple
@@ -788,12 +789,12 @@ def _point(win: Any, app: str, args: dict[str, Any]) -> Any:
     """Find a described target by sight and click it, like Open Skydive's point command."""
     target = str(args.get("target", "")).strip()[:200]
     if not target:
-        return "Say what to click."
+        return _pt("Diga onde clicar.", "Say what to click.")
     if any(e.password for e in _snapshot(win, fresh=True)):
-        return "A password field is on screen, so I won't send a picture of it. Click it yourself."
+        return _pt("Há um campo de senha na tela, então não vou enviar uma imagem dela. Clique você mesmo.", "A password field is on screen, so I won't send a picture of it. Click it yourself.")
     at = _locate(win, target)
     if at is None:
-        return f"I looked but couldn't see “{target}” in {win.Name}."
+        return _pt(f"Procurei mas não vi “{target}” em {win.Name}.", f"I looked but couldn't see “{target}” in {win.Name}.")
     payload = {
         "name": target,
         "app": app,
@@ -803,8 +804,12 @@ def _point(win: Any, app: str, args: dict[str, Any]) -> Any:
     }
     if _RISKY.search(target):
         return {
-            "confirm": f"I'm about to click “{target}” in {win.Name}. That may delete, send, buy, "
+            "confirm": _pt(
+f"Vou clicar em “{target}” em {win.Name}. "
+            "Isso pode apagar, enviar, comprar, instalar ou mudar algo. Diga sim, clica, para clicar, ou cancela.",
+f"I'm about to click “{target}” in {win.Name}. That may delete, send, buy, "
             "install or change something. Say yes to click it, or cancel.",
+),
             "action": "click",
             "args": payload,
         }
@@ -885,6 +890,12 @@ def _enter_sends(win: Any) -> str:
     return f"the “{send[:40]}” button" if send else ""
 
 
+def _pt(pt: str, en: str) -> str:
+    """A spoken line: Portuguese when ULTRON_REPLY_LANGUAGE asks for it."""
+    lang = os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower()
+    return pt if "portuguese" in lang else en
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     import uiautomation as auto
 
@@ -894,8 +905,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             combo = str(args.get("keys", "")).strip().lower().replace(" ", "")
             if _risky_combo(combo):
                 return {
-                    "confirm": f"I'm about to press {combo} in {app or 'the active window'}. That can close or delete "
+                    "confirm": _pt(
+f"Vou apertar {combo} em {app or 'na janela ativa'}. "
+                    "Isso pode fechar ou apagar coisas. Diga sim, aperta, para apertar, ou cancela.",
+f"I'm about to press {combo} in {app or 'the active window'}. That can close or delete "
                     "things. Say yes to press it, or cancel.",
+),
                     "action": "keys",
                     "args": {"keys": combo, "app": app},
                 }
@@ -904,9 +919,13 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 why = _enter_sends(win) if win is not None else ""
                 if why:
                     return {
-                        "confirm": f"I'm about to press {combo} in {win.Name}. With {why} "
+                        "confirm": _pt(
+f"Vou apertar {combo} em {win.Name}. "
+                        "Isso pode enviar ou publicar o que está digitado. Diga sim, aperta, para apertar, ou cancela.",
+f"I'm about to press {combo} in {win.Name}. With {why} "
                         "there, that may send, post or submit what's typed. Say yes to "
                         "press it, or cancel.",
+),
                         "action": "keys",
                         "args": {"keys": combo, "app": app},
                     }
@@ -935,8 +954,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 ctrl = _find(win, target) if target else None
             if ctrl is None:
                 return (
-                    f"I couldn't find “{target}” in {win.Name}. Try desktop_elements to see "
-                    "what's there, or desktop_point to find it by sight."
+                    _pt(f"Não encontrei “{target}” em {win.Name}. Use desktop_elements para ver "
+                    "o que há, ou desktop_point para achar pela imagem.", f"I couldn't find “{target}” in {win.Name}. Try desktop_elements to see "
+                    "what's there, or desktop_point to find it by sight.")
                 )
             payload = {
                 "name": ctrl.name,
@@ -947,8 +967,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             # A text box named "Post body" only takes typing; buttons and links act.
             if ctrl.type not in _TEXT_BOXES and _RISKY.search(ctrl.name or target):
                 return {
-                    "confirm": f"I'm about to click “{ctrl.name}” in {win.Name}. That may delete, send, buy, install "
+                    "confirm": _pt(
+f"Vou clicar em “{ctrl.name}” em {win.Name}. "
+                    "Isso pode apagar, enviar, comprar, instalar ou mudar algo. Diga sim, clica, para clicar, ou cancela.",
+f"I'm about to click “{ctrl.name}” in {win.Name}. That may delete, send, buy, install "
                     "or change something. Say yes to click it, or cancel.",
+),
                     "action": "click",
                     "args": payload,
                 }
@@ -964,7 +988,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 str(args.get("field", "") or "").strip(),
             )
             if re.search(r"pass(word|code)|\bpin\b|otp|cvv|card number", field, re.I):
-                return "I don't type passwords, PINs, codes or card numbers. Please type that yourself."
+                return _pt("Não digito senhas, PINs, códigos nem números de cartão. Digite você mesmo.", "I don't type passwords, PINs, codes or card numbers. Please type that yourself.")
             if args.get("id") is not None:
                 ctrl, why = _numbered(win, args["id"])
                 if ctrl is None:
@@ -974,17 +998,17 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 ctrl = _find(win, field)
             if field:
                 if ctrl is None:
-                    return f"I couldn't find a field called {field} in {win.Name}."
+                    return _pt(f"Não encontrei um campo chamado {field} em {win.Name}.", f"I couldn't find a field called {field} in {win.Name}.")
                 if ctrl.password:
-                    return "That's a password field, so I won't type into it. Please type it yourself."
+                    return _pt("Esse é um campo de senha, então não vou digitar nele. Digite você mesmo.", "That's a password field, so I won't type into it. Please type it yourself.")
                 focus(win.NativeWindowHandle)
                 aim(ctrl)
                 click_at(ctrl.x, ctrl.y)
             elif not focus(win.NativeWindowHandle):
-                return f"Windows wouldn't let me focus {win.Name}."
+                return _pt(f"O Windows não me deixou ativar {win.Name}.", f"Windows wouldn't let me focus {win.Name}.")
             focused = auto.GetFocusedControl()
             if focused is not None and getattr(focused, "IsPassword", False):
-                return "The focused field is a password field, so I won't type into it."
+                return _pt("O campo selecionado é de senha, então não vou digitar nele.", "The focused field is a password field, so I won't type into it.")
             if GLIDE and not field and focused is not None:  # Pilot: fly to the field
                 r = focused.BoundingRectangle
                 if r.right > r.left:
@@ -1003,7 +1027,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             # break lines with Shift+Enter (a new line in chats, X and comment boxes).
             newline = "shift+enter" if "\n" in text and _enter_sends(win) else "enter"
             type_text(text, newline=newline)
-            return f"Typed into {field or win.Name}."
+            return _pt(f"Digitei em {field or win.Name}.", f"Typed into {field or win.Name}.")
 
     return f"Unknown desktop tool {name}"
 
@@ -1015,20 +1039,25 @@ def execute(action: str, args: dict[str, Any]) -> str:
         win = _window(args.get("app", ""))
         if action == "keys":
             if win is not None and not focus(win.NativeWindowHandle):
-                return f"Windows wouldn't let me focus {win.Name}."
+                return _pt(f"O Windows não me deixou ativar {win.Name}.", f"Windows wouldn't let me focus {win.Name}.")
             press(args["keys"])
             return f"Pressed {args['keys']}" + (
                 f" in {win.Name}." if win is not None else "."
             )
         if action == "click":
             if win is None:
-                return "That window is gone."
+                return _pt("Essa janela não existe mais.", "That window is gone.")
             if args.get("at"):  # just checked: the very item asked for, not a namesake
                 ctrl = _El(args["name"], "", *args["at"], False)
             else:  # after a "yes": find it again, it may have moved
                 ctrl = _find(win, args["name"])
+            if ctrl is not None:  # a partial name or a number may land on the gate
+                from ultron.server import haiku_ha
+
+                if refused := haiku_ha.blocked_screen(ctrl.name):
+                    return refused
             if ctrl is None:
-                return f"“{args['name']}” is no longer there."
+                return _pt(f"“{args['name']}” não está mais lá.", f"“{args['name']}” is no longer there.")
             # Pilot mode (GLIDE) reads the screen again itself: no checking here,
             # which took ~0.8 s a click.
             before = [] if GLIDE else [e.name for e in _snapshot(win)]
@@ -1056,7 +1085,10 @@ def execute(action: str, args: dict[str, Any]) -> str:
                     "the user didn't ask for that, close it with desktop_keys esc."
                 )
             if GLIDE:
-                return f"Clicked “{ctrl.name}” in {win.Name}."
+                return _pt(
+                    f"Cliquei em “{ctrl.name}” em {win.Name}.",
+                    f"Clicked “{ctrl.name}” in {win.Name}.",
+                )
             return f"Clicked “{ctrl.name}” in {win.Name}" + (
                 "; the page changed. If that was all the user asked, stop and say so."
                 if changed

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { NOME } from '../lib/marca';
 
 // Vision mode: the webcam fills the HUD like a camera viewfinder. Asking a question
 // sends that moment's frame (never a video, never saved). While Ultron drives the PC
@@ -26,8 +27,8 @@ export const visionFrame: { grab: () => string | null } = { grab: () => null };
 // The two gestures. A gesture counts once it is seen in 4 of the last 6 frames with
 // score >= 0.6 from a hand close to the camera, then held for `hold` ms.
 const GESTURES: Record<string, { action: VisionGesture; label: string; done: string; hold: number; whenBusy: boolean }> = {
-  Open_Palm: { action: 'stop', label: '✋ Hold to stop', done: 'Stopped', hold: 600, whenBusy: true },
-  Pointing_Up: { action: 'ask', label: '☝ Hold to ask', done: 'Looking…', hold: 900, whenBusy: false },
+  Open_Palm: { action: 'stop', label: '✋ Segure para parar', done: 'Parado', hold: 600, whenBusy: true },
+  Pointing_Up: { action: 'ask', label: '☝ Segure para perguntar', done: 'Olhando…', hold: 900, whenBusy: false },
 };
 const TIPS = [4, 8, 12, 16, 20];
 
@@ -84,7 +85,7 @@ export function VisionMode({
         if (dead) s.getTracks().forEach((t) => t.stop());
         else setStream((mine = s));
       })
-      .catch((e: Error) => setError(`Camera unavailable: ${e.message}`));
+      .catch((e: Error) => setError(`Câmera indisponível: ${e.message}`));
     return () => {
       dead = true;
       mine?.getTracks().forEach((t) => t.stop());
@@ -130,7 +131,7 @@ export function VisionMode({
         const st = w.document.createElement('style');
         st.textContent = PIP_CSS;
         w.document.head.append(st);
-        w.document.title = 'Ultron vision';
+        w.document.title = `Visão da ${NOME}`;
         w.addEventListener('pagehide', () => {
           setPip(null);
           setFloat('none');
@@ -280,7 +281,7 @@ export function VisionMode({
       const Y = (y: number) => oy + y * v.videoHeight * k;
       const now = performance.now();
       const fresh = now - seenAt < 400;
-      const acc = getComputedStyle(c).getPropertyValue('--acc').trim() || '#ff2a2a';
+      const acc = getComputedStyle(c).getPropertyValue('--acc').trim() || '#ff5fb0';
 
       // Object: Lens-style corner brackets and a label.
       if (obj && fresh) {
@@ -363,7 +364,7 @@ export function VisionMode({
     };
   }, [track, stream]);
 
-  const trackLabel = !track ? 'Gestures off' : trackState === 'on' ? 'Gestures on' : trackState === 'failed' ? 'Gestures failed' : 'Gestures loading…';
+  const trackLabel = !track ? 'Gestos desativados' : trackState === 'on' ? 'Gestos ativados' : trackState === 'failed' ? 'Falha nos gestos' : 'Carregando gestos…';
 
   return (
     <>
@@ -373,7 +374,7 @@ export function VisionMode({
         style={float === 'page' ? { left: pos.x, top: pos.y } : undefined}
         onPointerDown={drag}
         role="region"
-        aria-label="Vision mode camera"
+        aria-label="Câmera do modo visão"
       >
         <video
           ref={(v) => {
@@ -386,41 +387,41 @@ export function VisionMode({
         />
         <canvas ref={canvasRef} className="jv-vis-marks" aria-hidden />
         <div className="jv-vis-badge">
-          <span /> VISION · {stream ? 'camera on' : error ? 'no camera' : 'starting camera'}
+          <span /> VISÃO · {stream ? 'câmera ligada' : error ? 'sem câmera' : 'iniciando câmera'}
         </div>
         <div className="jv-vis-bar">
           {float === 'none' ? (
-            <button onClick={() => void mini()} title="Float the camera over other apps while Ultron works">
+            <button onClick={() => void mini()} title={`Deixar a câmera flutuando sobre outros apps enquanto a ${NOME} trabalha`}>
               ⧉ Mini
             </button>
           ) : (
-            <button onClick={full}>⤢ Full screen</button>
+            <button onClick={full}>⤢ Tela cheia</button>
           )}
           {float === 'none' && (
-            <button onClick={() => setTrack((t) => !t)} aria-pressed={track} title="Hand gestures and object labels">
+            <button onClick={() => setTrack((t) => !t)} aria-pressed={track} title="Gestos com as mãos e rótulos de objetos">
               {trackLabel}
             </button>
           )}
-          <button onClick={onExit}>✕ Exit vision</button>
+          <button onClick={onExit}>✕ Sair da visão</button>
         </div>
         {float === 'none' && track && trackState === 'on' && (
           <div className="jv-vis-help" aria-hidden>
-            <span>✋ hold while I talk: stop</span>
-            <span>☝ hold: “what is this?”</span>
+            <span>✋ segure enquanto eu falo: parar</span>
+            <span>☝ segure: “o que é isto?”</span>
           </div>
         )}
         {error && <p className="jv-vis-err">{error}</p>}
       </div>
-      {track && <iframe ref={frameRef} src="/vision-tracker/index.html" sandbox="allow-scripts" title="Vision tracker" hidden />}
+      {track && <iframe ref={frameRef} src="/vision-tracker/index.html" sandbox="allow-scripts" title="Rastreador de visão" hidden />}
       {pip &&
         createPortal(
           <div className="pip">
             <video ref={attach} autoPlay muted playsInline />
             <div className="pip-badge">
-              <span /> ULTRON · VISION
+              <span /> {NOME.toUpperCase()} · VISÃO
             </div>
             <div className="pip-bar">
-              <button onClick={full}>⤢ Back</button>
+              <button onClick={full}>⤢ Voltar</button>
               <button onClick={onExit}>✕</button>
             </div>
           </div>,
@@ -459,12 +460,12 @@ const CSS = `
 @keyframes jvVisSpeak{0%,100%{box-shadow:inset 0 0 0 2px var(--acc),inset 0 0 60px rgba(255,42,42,.3)}50%{box-shadow:inset 0 0 0 4px var(--acc),inset 0 0 120px rgba(255,42,42,.5)}}
 .jv-vis-badge{position:absolute;left:50%;top:78px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;
   padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:600 11px/1 system-ui;letter-spacing:.14em}
-.jv-vis-badge span{width:8px;height:8px;border-radius:50%;background:#ff2a2a;box-shadow:0 0 10px #ff2a2a;animation:jvVisBlink 1.4s infinite}
+.jv-vis-badge span{width:8px;height:8px;border-radius:50%;background:#ff5fb0;box-shadow:0 0 10px #ff5fb0;animation:jvVisBlink 1.4s infinite}
 @keyframes jvVisBlink{50%{opacity:.35}}
 .jv-vis-bar{position:absolute;left:50%;top:112px;transform:translateX(-50%);z-index:3;display:flex;gap:8px}
 .jv-vis-bar button{padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(10,10,14,.7);
   color:#fff;font:600 13px system-ui;cursor:pointer;backdrop-filter:blur(6px)}
-.jv-vis-bar button:hover{border-color:var(--acc,#ff2a2a)}
+.jv-vis-bar button:hover{border-color:var(--acc,#ff5fb0)}
 .jv-vis-help{position:absolute;left:24px;bottom:24px;z-index:3;display:flex;flex-direction:column;gap:6px;animation:jvVisFade 10s forwards}
 .jv-vis-help span{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font:500 12px system-ui;width:max-content}
 @keyframes jvVisFade{0%,80%{opacity:1}100%{opacity:0}}
@@ -474,7 +475,7 @@ const CSS = `
 .jv-vis-app .jv-vis-badge{top:8px;font-size:9px}
 .jv-vis-app .jv-vis-bar{top:auto;bottom:8px}
 .jv-vis-app .jv-vis-bar button{padding:5px 10px;font-size:11px}
-.jv-vis-page{inset:auto;width:320px;height:200px;z-index:50;border-radius:14px;border:1px solid var(--acc,#ff2a2a);
+.jv-vis-page{inset:auto;width:320px;height:200px;z-index:50;border-radius:14px;border:1px solid var(--acc,#ff5fb0);
   box-shadow:0 10px 40px rgba(0,0,0,.6);cursor:grab;touch-action:none}
 .jv-vis-page::after{display:none}
 .jv-vis-page .jv-vis-badge{top:8px;font-size:9px}
@@ -488,7 +489,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:syste
 .pip video{object-fit:cover;transform:scaleX(-1)}
 .pip-badge{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
   background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:700;letter-spacing:.12em}
-.pip-badge span{width:7px;height:7px;border-radius:50%;background:#ff2a2a;box-shadow:0 0 8px #ff2a2a}
+.pip-badge span{width:7px;height:7px;border-radius:50%;background:#ff5fb0;box-shadow:0 0 8px #ff5fb0}
 .pip-bar{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
 .pip-bar button{padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(10,10,14,.75);color:#fff;font-size:12px;cursor:pointer}
 `;

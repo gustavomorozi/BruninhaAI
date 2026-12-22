@@ -131,3 +131,37 @@ learning.db
 minion_logs/
 *.oj-debug.json
 oj-debug.*.json
+
+# ---------------------------------------------------------------------------
+# BruninhaAI: nada pessoal entra no repositorio
+# ---------------------------------------------------------------------------
+cloud-keys.env*
+*.env
+.env*
+**/.env*
+!.env.example
+!**/.env.example
+*.key
+*.pem
+*.pfx
+*token*.txt
+*.wav
+*.mp3
+*.sqlite3
+*.bak
+*.bak_*
+*.orig
+# perfis de voz, clipes e modelos baixados
+voice_profile*
+owner_voice*
+ponte_det/
+satellite/models/
+satellite/sound/
+satellite/logs/
+*.onnx
+*.tflite
+*.gguf
+*.safetensors
+node_modules/
+graphify-out/
+install-manifest.json

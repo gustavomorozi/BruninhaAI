@@ -326,6 +326,12 @@ def _locate(page: Any, text: str) -> Any:
 # -- tools ------------------------------------------------------------------------
 
 
+def _pt(pt: str, en: str) -> str:
+    """A spoken line: Portuguese when ULTRON_REPLY_LANGUAGE asks for it."""
+    lang = os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower()
+    return pt if "portuguese" in lang else en
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     if name == "browser_open":
         raw = str(args.get("url", "")).strip()[:500]
@@ -335,7 +341,10 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "That isn't a web address I can open."
         if not _named_by_user(host, said):
             return {
-                "confirm": f"I'd like to open {host} in the Ultron browser. Say yes to open it, or cancel.",
+                "confirm": _pt(
+f"Vou abrir o site {host} no navegador do Ultron. Diga sim, abre, para abrir, ou cancela.",
+f"I'd like to open {host} in the Ultron browser. Say yes to open it, or cancel.",
+),
                 "action": "browser_goto",
                 "args": {"url": url},
             }
@@ -371,8 +380,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "What should I click?"
         if _RISKY_CLICK.search(target):
             return {
-                "confirm": f"I'm about to click “{target}” in the Ultron browser. That may buy, send, submit or "
+                "confirm": _pt(
+f"Vou clicar em “{target}” no navegador do Ultron. "
+                "Isso pode comprar, enviar ou mudar algo. Diga sim, clica, para clicar, ou cancela.",
+f"I'm about to click “{target}” in the Ultron browser. That may buy, send, submit or "
                 "change something. Say yes to click it, or cancel.",
+),
                 "action": "browser_click",
                 "args": {"text": target},
             }
@@ -444,7 +457,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
             page = w._page()
             page.goto(args["url"], wait_until="domcontentloaded", timeout=30000)
             page.bring_to_front()
-            return f"Opened {page.title() or urlparse(args['url']).hostname} in the Ultron browser."
+            return _pt(f"Abri {page.title() or urlparse(args['url']).hostname} no navegador do Ultron.", f"Opened {page.title() or urlparse(args['url']).hostname} in the Ultron browser.")
 
         return _w().call(go)
 
@@ -454,10 +467,10 @@ def execute(action: str, args: dict[str, Any]) -> str:
             page = w._page()
             loc = _locate(page, args["text"])
             if loc is None:
-                return f"I couldn't find “{args['text']}” on this page."
+                return _pt(f"Não encontrei “{args['text']}” nesta página.", f"I couldn't find “{args['text']}” on this page.")
             loc.click(timeout=10000)
             page.wait_for_load_state("domcontentloaded", timeout=15000)
-            return f"Clicked “{args['text']}”. Now on: {page.title()}."
+            return _pt(f"Cliquei em “{args['text']}”. Agora em: {page.title()}.", f"Clicked “{args['text']}”. Now on: {page.title()}.")
 
         return _w().call(click)
 
