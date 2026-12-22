@@ -7,6 +7,8 @@ results, and produces narrative answers with inline source citations.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from typing import Any, List, Optional
 
 from ultron.agents._stubs import AgentContext, AgentResult, ToolUsingAgent
@@ -43,7 +45,7 @@ def _build_system_prompt() -> str:
     date_str = now.strftime("%A, %B %d, %Y")
     time_str = now.strftime("%I:%M %p")
 
-    return f"""\
+    return brand.say(f"""\
 /no_think
 You are Ultron, a personal AI assistant with access to the user's private \
 knowledge base — emails, text messages, meeting notes, documents, and notes. \
@@ -148,7 +150,7 @@ abbreviations, related terms.
 - Use simple markdown: **bold** for emphasis, bullet lists with -, \
 short paragraphs. Avoid LaTeX, complex tables, and deeply nested \
 formatting. Keep it readable in both web and messaging apps.
-- If nothing found, say so honestly and suggest alternatives."""
+- If nothing found, say so honestly and suggest alternatives.""")
 
 
 # Backward-compatible constant (static snapshot, prefer _build_system_prompt())

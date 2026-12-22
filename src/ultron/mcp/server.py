@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -254,7 +256,7 @@ class MCPServer:
                 "serverInfo": {
                     "name": self.SERVER_NAME,
                     "version": self.SERVER_VERSION,
-                    "title": "Ultron Tool Server",
+                    "title": brand.label("Ultron Tool Server"),
                 },
             },
             id=req.id,

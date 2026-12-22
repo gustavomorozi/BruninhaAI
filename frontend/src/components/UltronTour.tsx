@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, Square } from 'lucide-react';
 import { authHeaders } from '../lib/api';
-import { NOME } from '../lib/marca';
+import { falarNome, useMarca } from '../lib/marca';
 
 /** First-run tour of the Ultron window; step VOICE records the owner's voiceprint. */
 export const VOICE = 4;
@@ -11,7 +11,7 @@ type Clip = { blob: Blob; secs: number };
 type Voice = { lines: string[]; enrolled: boolean } | null;
 
 // What Ultron can do, grouped, with something to say for each (matches its tools).
-const SKILLS: Array<[string, string, string]> = [
+const skills = (NOME: string): Array<[string, string, string]> => [
   ['Dia a dia', 'Clima, busca na web, notícias, lembretes, seu Google Agenda, um resumo da manhã', `“${NOME}, me lembre às 6 de ligar para a mamãe”`],
   ['E-mail', 'Lê seus e-mails não lidos do Gmail e rascunha respostas; nada é enviado até você dizer sim', `“${NOME}, tem e-mail novo?”`],
   ['Seu PC', 'Abre e fecha apps e sites, encontra e move arquivos, controla música e volume, brilho, bloqueio, suspensão, apps de inicialização e limpa arquivos temporários', `“${NOME}, abra o Spotify e aumente o volume”`],
@@ -24,6 +24,7 @@ const SKILLS: Array<[string, string, string]> = [
 ];
 
 export function UltronTour({ start, onClose }: { start: number; onClose: () => void }) {
+  const { name: NOME } = useMarca();
   const [step, setStep] = useState(start);
   const [voice, setVoice] = useState<Voice>(null);
   useEffect(() => {
@@ -67,7 +68,7 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
           <>
             <h2>O que eu faço</h2>
             <dl className="jv-skills">
-              {SKILLS.map(([name, what, ex]) => (
+              {skills(NOME).map(([name, what, ex]) => (
                 <div key={name}>
                   <dt>{name}</dt>
                   <dd>{what}<small>{ex}</small></dd>
@@ -193,7 +194,7 @@ function VoiceSetup({ voice, setVoice }: { voice: Voice; setVoice: (v: Voice) =>
       <ol className="jv-voice">
         {(lines.length ? lines : ['…', '…', '…']).map((line, i) => (
           <li key={i} className={rec === i ? 'rec' : clips[i] ? 'ok' : i === next ? 'next' : ''}>
-            <span className="jv-voice-line">“{line}”</span>
+            <span className="jv-voice-line">“{falarNome(line)}”</span>
             <button
               className="jv-icon"
               onClick={() => void record(i)}

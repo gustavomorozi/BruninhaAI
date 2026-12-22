@@ -165,3 +165,4 @@ satellite/logs/
 node_modules/
 graphify-out/
 install-manifest.json
+*.tsbuildinfo

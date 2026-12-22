@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 import os
@@ -138,10 +140,10 @@ def _do_check() -> None:
                 "" if cmd == "ultron self-update" else "Or run: ultron self-update\n"
             )
             sys.stderr.write(
-                f"\033[33mA new version of Ultron is available "
+                brand.label(f"\033[33mA new version of Ultron is available "
                 f"(v{current} → v{latest})\n"
                 f"Update: {cmd}\n"
-                f"{alternative}\033[0m\n"
+                f"{alternative}\033[0m\n")
             )
     except InvalidVersion:
         pass

@@ -79,10 +79,10 @@ performance on physical Windows ARM hardware.
 
 ## Install
 
-In any PowerShell:
+In PowerShell, from the root of this repository:
 
 ```powershell
-irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 The installer will:
@@ -90,9 +90,8 @@ The installer will:
 1. Refuse non-Windows hosts and old Windows builds.
 2. Confirm Python 3.11 – 3.13.
 3. Confirm `git`.
-4. Install `uv` if absent (via the official `astral.sh/uv` PowerShell
-   installer).
-5. Clone the repo to `%LOCALAPPDATA%\Ultron\src`.
+4. Install `uv` if absent (fixed version, SHA-256 checked).
+5. Use this checkout.
 6. Run `uv sync --extra desktop --group desktop-native`.
 7. Prompt to register the scheduled-task service (skip with
    `-SkipService`).

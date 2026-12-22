@@ -170,5 +170,5 @@ class TestCorsPreflightWithApiKey:
         client = TestClient(app)
 
         resp = client.get("/v1/models", headers={"Origin": "https://evil.example"})
-        assert resp.status_code == 401
+        assert resp.status_code == 403  # origin_guard refuses it before auth
         assert "access-control-allow-origin" not in resp.headers

@@ -78,9 +78,11 @@ def test_system_prompt_has_no_think_directive() -> None:
     assert prompt.startswith("/no_think")
 
 
-def test_system_prompt_mentions_ultron() -> None:
-    """The agent identifies as Ultron."""
+def test_system_prompt_uses_the_chosen_name(monkeypatch) -> None:
+    """The agent identifies by the name the user chose, never by the original one."""
     from ultron.agents.deep_research import _build_system_prompt
 
+    monkeypatch.setenv("ASSISTANT_NAME", "Luna")
     prompt = _build_system_prompt()
-    assert "Ultron" in prompt
+    assert "Luna" in prompt
+    assert "Ultron" not in prompt

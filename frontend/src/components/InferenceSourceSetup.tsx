@@ -6,7 +6,7 @@ import {
   startBackend,
   type InferenceSource,
 } from '../lib/api';
-import { PRODUTO } from '../lib/marca';
+import { useMarca } from '../lib/marca';
 
 export type InferenceSetupStep = 'choose' | 'ollama' | 'custom';
 export type InferenceSetupAction = 'choose_ollama' | 'choose_custom' | 'back';
@@ -176,6 +176,7 @@ export function OllamaConsent({
   busy?: boolean;
   error?: string;
 }) {
+  const { product_name: PRODUTO } = useMarca();
   return (
     <SetupFrame>
       <BackButton onClick={onBack} disabled={busy} />
@@ -239,6 +240,7 @@ export function CustomEndpointSetup({
   busy?: boolean;
   error?: string;
 }) {
+  const { product_name: PRODUTO } = useMarca();
   const [host, setHost] = useState('http://localhost:1234/v1');
   const [model, setModel] = useState('');
   const [engine, setEngine] = useState('lmstudio');

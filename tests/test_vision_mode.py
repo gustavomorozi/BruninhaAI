@@ -106,6 +106,8 @@ def test_a_failed_vision_model_is_skipped_for_a_while(monkeypatch):
         tried.append(kw["json"]["model"])
         raise httpx.ReadTimeout("slow")
 
+    monkeypatch.setenv("VISION_ALLOW_CLOUD", "true")
+    monkeypatch.delenv("ULTRON_PROVIDER", raising=False)
     monkeypatch.setattr(vision_mode, "CLOUD", [("https://x", "K", "m1")])
     monkeypatch.setattr(cloud_router, "_load_keys", lambda: {"K": "k"})
     monkeypatch.setattr(vision_mode.httpx, "post", post)

@@ -510,7 +510,7 @@ class HAAssistApp:
         window_height = utils.get_env("WINDOW_HEIGHT", 400, int)
         
         port = getattr(self.animation_server, "port", DEFAULT_ANIMATION_PORT)
-        ui_style = "orbe" if str(utils.get_env("HA_UI_STYLE", "anel")).strip().lower() == "orbe" else "anel"
+        ui_style = "anel" if str(utils.get_env("HA_UI_STYLE", "orbe")).strip().lower() == "anel" else "orbe"
         ui_history = int(utils.get_env_bool("HA_UI_HISTORY", False))
         # Use a fragment so pywebview serves the same local file and assets.
         self.window = webview.create_window(
@@ -1258,7 +1258,8 @@ class HAAssistApp:
                 threading.Thread(target=self._check_updates_and_notify, daemon=True).start()
 
             if self.animations_enabled:
-                webview.start(debug=utils.get_env("DEBUG", False, bool))
+                webview.start(debug=utils.get_env("DEBUG", False, bool),
+                              http_port=self.animation_server.window_port)
             else:
                 logger.info("Running in headless mode (animations disabled)")
                 try:

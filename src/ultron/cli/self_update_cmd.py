@@ -14,6 +14,8 @@ available" hint in ``_version_check.py`` so both surfaces stay in sync.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import os
 import shlex
 import subprocess
@@ -54,7 +56,7 @@ def _update_git_checkout(repo_root: Path) -> int:
     # Version metadata is baked at install time, so an up-to-date checkout also
     # needs a rebuild after history repair. The Unix installer keeps its venv
     # beside src/, not inside it: target the running venv, never a new src/.venv.
-    click.echo("Rebuilding Ultron in the running Python environment...")
+    click.echo(brand.label("Rebuilding Ultron in the running Python environment..."))
     if sys.prefix != sys.base_prefix:
         result = subprocess.run(
             [
@@ -92,10 +94,10 @@ def _update_git_checkout(repo_root: Path) -> int:
 @click.command(
     "self-update",
     help=(
-        "Upgrade Ultron to the latest release. Detects how you "
+        brand.label("Upgrade Ultron to the latest release. Detects how you "
         "installed (pip, uv tool, editable git) and runs the right "
         "command. Use --check to only print the upgrade command "
-        "without running it."
+        "without running it.")
     ),
 )
 @click.option(
@@ -113,13 +115,13 @@ def self_update(check: bool, yes: bool) -> None:
     info = detect_install()
     current = ultron.__version__
 
-    click.echo(f"Current Ultron version: v{current}")
+    click.echo(brand.label(f"Current Ultron version: v{current}"))
     click.echo(f"Install method: {info.kind}")
     if info.kind == "editable-git":
         click.echo(f"Repository: {info.repo_root}")
         click.echo(
-            "Upgrade plan: restore release-tag history, git pull --ff-only, "
-            "then rebuild Ultron while preserving installed extras."
+            brand.label("Upgrade plan: restore release-tag history, git pull --ff-only, "
+            "then rebuild Ultron while preserving installed extras.")
         )
     else:
         click.echo(f"Upgrade command: {info.upgrade_command}")

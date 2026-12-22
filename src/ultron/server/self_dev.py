@@ -14,10 +14,13 @@ ponytail: one job at a time; a queue when anyone needs two.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import os
 import re
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -50,7 +53,7 @@ TOOLS = [
         "function": {
             "name": "self_dev",
             "description": (
-                "Change Ultron's own code (experimental). action=start with the "
+                brand.label("Change Ultron's own code (experimental). action=start with the "
                 "feature the user wants in Ultron itself: plans it, reads it out. "
                 "action=go only when the user just approved that plan. action=status "
                 "for progress of coding or self test, action=stop to cancel, "
@@ -59,7 +62,7 @@ TOOLS = [
                 "self-test report, action=list says what the self test checks, "
                 "action=syscheck scores the PC and Ultron's health, "
                 "action=apply merges a "
-                "finished change into the running code (only when the user says apply)."
+                "finished change into the running code (only when the user says apply).")
             ),
             "parameters": {
                 "type": "object",
@@ -143,6 +146,46 @@ def _git(*args: str, cwd: Path = REPO) -> str:
     return out.stdout
 
 
+# What programs need to run on Windows, and nothing else: an allow-list, because the
+# server's environment holds every key in cloud-keys.env under any name.
+_ENV_KEEP = {
+    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "OS",
+    "TEMP", "TMP", "LANG", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+}  # fmt: skip
+# The coding agent is a real program: it also needs its folders and to find Git's bash.
+_ENV_AGENT = {
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "HOME", "USERNAME", "APPDATA", "LOCALAPPDATA",
+    "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "CLAUDE_CODE_GIT_BASH_PATH",
+}  # fmt: skip
+
+
+def _clean_env(keep: set[str], **extra: str) -> dict[str, str]:
+    """The environment for code or an agent we don't trust: no keys, no tokens."""
+    return {k: v for k, v in os.environ.items() if k.upper() in keep} | extra
+
+
+def _run_tests(py_exe: str, wt: Path, tests: list[str]) -> subprocess.CompletedProcess:
+    """Run tests a model wrote: no keys in the environment, and an empty home, so the
+    usual places (~/.openjarvis/cloud-keys.env) aren't there either.
+
+    Not a sandbox: it still runs as the user and can open files by absolute path."""
+    with tempfile.TemporaryDirectory(
+        prefix="self-dev-", ignore_cleanup_errors=True
+    ) as home:
+        dirs = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "OPENJARVIS_HOME")
+        return subprocess.run(
+            [py_exe, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
+            cwd=wt,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=_clean_env(
+                _ENV_KEEP, PYTHONPATH=str(wt / "src"), **dict.fromkeys(dirs, home)
+            ),
+        )
+
+
 def _kill(proc: subprocess.Popen) -> None:
     """End the agent and everything it started (a test run it left behind, say)."""
     if proc.poll() is None:
@@ -157,7 +200,7 @@ def _claude(
     """One headless Claude Code run inside the job's worktree, on an OmniRoute model."""
     wt = _job["dir"]
     env = {
-        **os.environ,
+        **_clean_env(_ENV_KEEP | _ENV_AGENT),  # the agent never sees the user's secrets
         "ANTHROPIC_BASE_URL": OMNIROUTE,
         "ANTHROPIC_AUTH_TOKEN": "omniroute",
         "ANTHROPIC_MODEL": model,
@@ -168,9 +211,6 @@ def _claude(
             wt / "src"
         ),  # tests import this checkout, not the running one
     }
-    for k in [k for k in env if k.endswith(("_API_KEY", "_TOKEN", "_PASSWORD"))]:
-        if k != "ANTHROPIC_AUTH_TOKEN":
-            env.pop(k)  # the agent never sees the user's secrets
     # Fixed argv, no shell: the prompt is one argument, never parsed by a shell.
     proc = subprocess.Popen(  # nosemgrep
         [  # nosemgrep
@@ -228,13 +268,7 @@ def _checks(wt: Path) -> tuple[bool, list[str]]:
             notes.append(f"ruff {cmd[0]}: {'pass' if not r.returncode else 'FAIL'}")
     tests = [f for f in py if f.startswith("tests/")]
     if tests:
-        r = subprocess.run(
-            [py_exe, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
-            cwd=wt,
-            capture_output=True,
-            text=True,
-            env={**os.environ, "PYTHONPATH": str(wt / "src")},
-        )
+        r = _run_tests(py_exe, wt, tests)
         ok &= r.returncode == 0
         tail = (r.stdout.strip().splitlines() or ["?"])[-1]
         notes.append(f"tests: {tail}")
@@ -247,10 +281,10 @@ def _checks(wt: Path) -> tuple[bool, list[str]]:
 
 def _plan() -> None:
     _job["plan"] = _claude(
-        "Plan this change to Ultron (this repository), do not edit anything: "
+        brand.label("Plan this change to Ultron (this repository), do not edit anything: "
         f"{_job['request']}\n\nRead the relevant code first. Reply with at most 6 "
         "short plain-English steps naming the files, then one line with the main risk. "
-        "No code blocks: this is read aloud.",
+        "No code blocks: this is read aloud."),
         PLANNER,
         tools="Read,Grep,Glob",
         allowed="Read,Grep,Glob",
@@ -268,11 +302,11 @@ def _review(wt: Path) -> str:
     _git("add", "-N", ".", cwd=wt)  # new files show up in the diff
     diff = _git("diff", cwd=wt)[:30000]
     return _claude(
-        f"Review this change to Ultron. The request was: {_job['request']}\n\n"
+        brand.label(f"Review this change to Ultron. The request was: {_job['request']}\n\n"
         "Check it for bugs, security problems (AGENTS.md) and over-engineering "
         "(ponytail-review). Read the code around it if you need to. Reply with "
         "APPROVE on the first line if it is ready, otherwise CHANGES on the first "
-        f"line, then at most 5 numbered fixes.\n\n{diff}",
+        f"line, then at most 5 numbered fixes.\n\n{diff}"),
         REVIEWER,
         tools="Read,Grep,Glob",
         allowed="Read,Grep,Glob",
@@ -288,11 +322,11 @@ def _build() -> None:
     for round_ in range(2):  # code, review, one round of fixes, review again
         _job["state"] = "coding"
         _job["agent"] = _claude(
-            f"{task}\n\nAdd or update one small test as tests/test_<name>.py. Run "
+            brand.label(f"{task}\n\nAdd or update one small test as tests/test_<name>.py. Run "
             f"it with: {py_exe} -m pytest -q -p no:cacheprovider <test file> "
             "(PYTHONPATH already points here; never edit sys.path). Run only that "
             "test file, never the whole suite: Ultron runs the rest of the checks "
-            "itself. Finish with a 3-line summary.",
+            "itself. Finish with a 3-line summary."),
             CODER,
             tools="Read,Edit,Write,Grep,Glob,Bash",
             allowed=(
@@ -404,7 +438,9 @@ def apply(said: str) -> str:
     )
     _job["state"] = "applied"
     _save()
-    return _pt("Aplicado. Diga reinicia o ultron para carregar.", "Applied to my running code. Say restart yourself to load it.")
+    from ultron.server import brand
+
+    return _pt(f"Aplicado. Diga reinicia {brand.name()} para carregar.", "Applied to my running code. Say restart yourself to load it.")
 
 
 def stop() -> str:

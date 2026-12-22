@@ -22,6 +22,8 @@ from ultron.engine._base import (
     InferenceEngine,
     messages_to_dicts,
 )
+from ultron.engine._guarded import guarded
+from ultron.engine._safe_http import check_endpoint, client_kwargs
 from ultron.engine._stubs import StreamChunk
 
 logger = logging.getLogger(__name__)
@@ -429,19 +431,48 @@ class CloudEngine(InferenceEngine):
         self._thought_sigs: Dict[str, bytes] = {}
         self._init_clients()
 
+    @staticmethod
+    def _harden(client: Any, provider: str) -> Any:
+        """The same SDK client over an HTTP client that only talks to the provider's own
+        host. The SDKs follow redirects by default, which would carry the key along."""
+        return client.with_options(
+            http_client=httpx.Client(timeout=600.0, **client_kwargs(provider))
+        )
+
+    def _guard_provider(self, model: str) -> str:
+        """Who will answer, or "local" (nothing sent) when its client is missing."""
+        if _is_codex_model(model):
+            return "codex" if self._codex_client else "local"
+        client = self._client_for_model(model) or self._openai_client
+        if client is None:
+            return "local"
+        for name, matches in (
+            ("openrouter", _is_openrouter_model),
+            ("atlascloud", _is_atlascloud_model),
+            ("minimax", _is_minimax_model),
+            ("deepseek", _is_deepseek_model),
+            ("anthropic", _is_anthropic_model),
+            ("google", _is_google_model),
+        ):
+            if matches(model):
+                return name
+        return "openai"
+
     def _init_clients(self) -> None:
         if os.environ.get("OPENAI_API_KEY"):
             try:
                 import openai
 
-                self._openai_client = openai.OpenAI()
+                self._openai_client = self._harden(openai.OpenAI(), "openai")
             except ImportError:
                 pass
         if os.environ.get("ANTHROPIC_API_KEY"):
             try:
                 import anthropic
 
-                self._anthropic_client = anthropic.Anthropic()
+                self._anthropic_client = self._harden(
+                    anthropic.Anthropic(), "anthropic"
+                )
             except ImportError:
                 pass
         gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get(
@@ -451,7 +482,14 @@ class CloudEngine(InferenceEngine):
             try:
                 from google import genai
 
-                self._google_client = genai.Client(api_key=gemini_key)
+                self._google_client = genai.Client(
+                    api_key=gemini_key,
+                    http_options={
+                        "base_url": "https://generativelanguage.googleapis.com",
+                        "client_args": client_kwargs("google"),
+                        "async_client_args": client_kwargs("google", is_async=True),
+                    },
+                )
             except ImportError:
                 pass
         openrouter_key = os.environ.get("OPENROUTER_API_KEY")
@@ -459,9 +497,12 @@ class CloudEngine(InferenceEngine):
             try:
                 import openai
 
-                self._openrouter_client = openai.OpenAI(
-                    base_url="https://openrouter.ai/api/v1",
-                    api_key=openrouter_key,
+                self._openrouter_client = self._harden(
+                    openai.OpenAI(
+                        base_url="https://openrouter.ai/api/v1",
+                        api_key=openrouter_key,
+                    ),
+                    "openrouter",
                 )
             except ImportError:
                 pass
@@ -470,9 +511,12 @@ class CloudEngine(InferenceEngine):
             try:
                 import openai
 
-                self._atlascloud_client = openai.OpenAI(
-                    base_url="https://api.atlascloud.ai/v1",
-                    api_key=atlascloud_key,
+                self._atlascloud_client = self._harden(
+                    openai.OpenAI(
+                        base_url="https://api.atlascloud.ai/v1",
+                        api_key=atlascloud_key,
+                    ),
+                    "atlascloud",
                 )
             except ImportError:
                 pass
@@ -481,9 +525,12 @@ class CloudEngine(InferenceEngine):
             try:
                 import openai
 
-                self._minimax_client = openai.OpenAI(
-                    base_url="https://api.minimax.io/v1",
-                    api_key=minimax_key,
+                self._minimax_client = self._harden(
+                    openai.OpenAI(
+                        base_url="https://api.minimax.io/v1",
+                        api_key=minimax_key,
+                    ),
+                    "minimax",
                 )
             except ImportError:
                 pass
@@ -492,9 +539,12 @@ class CloudEngine(InferenceEngine):
             try:
                 import openai
 
-                self._deepseek_client = openai.OpenAI(
-                    base_url="https://api.deepseek.com/v1",
-                    api_key=deepseek_key,
+                self._deepseek_client = self._harden(
+                    openai.OpenAI(
+                        base_url="https://api.deepseek.com/v1",
+                        api_key=deepseek_key,
+                    ),
+                    "deepseek",
                 )
             except ImportError:
                 pass
@@ -624,6 +674,7 @@ class CloudEngine(InferenceEngine):
         }
 
         t0 = time.monotonic()
+        check_endpoint("codex", self._codex_client["url"])
         resp = httpx.post(
             self._codex_client["url"],
             json=body,
@@ -1270,6 +1321,7 @@ class CloudEngine(InferenceEngine):
             ]
         return result
 
+    @guarded
     def generate(
         self,
         messages: Sequence[Message],
@@ -1301,6 +1353,7 @@ class CloudEngine(InferenceEngine):
             return self._generate_google(messages, **kw)
         return self._generate_openai(messages, **kw)
 
+    @guarded
     async def stream(
         self,
         messages: Sequence[Message],
@@ -1372,7 +1425,9 @@ class CloudEngine(InferenceEngine):
             "OpenAI-Beta": "responses=experimental",
         }
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(
+            **client_kwargs("codex", is_async=True)
+        ) as client:
             async with client.stream(
                 "POST",
                 self._codex_client["url"],
@@ -1978,6 +2033,7 @@ class CloudEngine(InferenceEngine):
                         tool_results=tool_results or None,
                     )
 
+    @guarded
     async def stream_full(
         self,
         messages: Sequence[Message],

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import os
 import sys
@@ -805,11 +807,11 @@ def serve(
     )
 
     console.print(
-        f"[green]Starting Ultron API server[/green]\n"
+        brand.label(f"[green]Starting Ultron API server[/green]\n"
         f"  Engine: [cyan]{engine_name}[/cyan]\n"
         f"  Model:  [cyan]{model_name}[/cyan]\n"
         f"  Agent:  [cyan]{agent_key or 'none'}[/cyan]\n"
-        f"  URL:    [cyan]http://{bind_host}:{bind_port}[/cyan]"
+        f"  URL:    [cyan]http://{bind_host}:{bind_port}[/cyan]")
     )
 
     # Warn about wildcard CORS on non-loopback

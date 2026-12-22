@@ -5,9 +5,10 @@ import { Sidebar } from './Sidebar/Sidebar';
 import { SystemPulse } from './SystemPulse';
 import { useAppStore } from '../lib/store';
 import { checkHealth } from '../lib/api';
-import { PRODUTO } from '../lib/marca';
+import { useMarca } from '../lib/marca';
 
 export function Layout() {
+  const { product_name: PRODUTO } = useMarca();
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
 
@@ -46,9 +47,19 @@ export function Layout() {
             style={{ background: 'var(--color-error)' }}
           />
           <span>Não foi possível conectar ao backend do {PRODUTO}</span>
+          <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+            Para iniciar o servidor, rode <code>ultron serve</code>.
+          </span>
+          <button
+            onClick={() => window.location.reload()}
+            className="text-sm underline cursor-pointer ml-auto shrink-0"
+            style={{ color: 'var(--color-accent)' }}
+          >
+            Tentar de novo
+          </button>
           <button
             onClick={() => navigate('/settings')}
-            className="text-sm underline cursor-pointer ml-auto shrink-0"
+            className="text-sm underline cursor-pointer shrink-0"
             style={{ color: 'var(--color-accent)' }}
           >
             Alterar URL

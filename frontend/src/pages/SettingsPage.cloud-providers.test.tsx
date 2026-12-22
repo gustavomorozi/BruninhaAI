@@ -9,9 +9,9 @@ describe('desktop cloud provider settings', () => {
     const html = renderToStaticMarkup(<SettingsPage />);
 
     expect(html).toContain('Atlas Cloud');
-    const atlasKeyInput = html.match(/<input[^>]*placeholder="Atlas Cloud API key"[^>]*>/)?.[0];
+    const atlasKeyInput = html.match(/<input[^>]*placeholder="Chave de API do Atlas Cloud"[^>]*>/)?.[0];
     expect(atlasKeyInput).toBeDefined();
     expect(atlasKeyInput).not.toContain('disabled');
     vi.unstubAllGlobals();
-  });
+  }, 30_000); // o primeiro import da página passa de 5 s com a suíte toda rodando
 });

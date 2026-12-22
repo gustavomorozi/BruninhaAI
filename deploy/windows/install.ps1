@@ -13,7 +13,7 @@
       2. Check Python 3.11 - 3.13 on PATH (3.14 has no numpy wheels yet,
          see #432).
       3. Check git on PATH.
-      4. Install uv (https://astral.sh/uv) if absent.
+      4. Install uv (fixed version, checksum verified) if absent.
       5. Clone the Ultron repository to $env:LOCALAPPDATA\Ultron
          (override with $env:OPENJARVIS_HOME).
       5b. Check for MSVC build tools and explain how to install them if absent - the mandatory
@@ -23,21 +23,19 @@
       7. Optionally register the scheduled-task service (see
          deploy/windows/ultron-service.ps1).
 
-    Usage (one-liner):
-      irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
+    Usage: run the install.ps1 at the root of this repository, which calls
+    this file. Never pipe a downloaded script into Invoke-Expression: nothing
+    checks what arrives.
 
-    Usage (file invocation, supports flags):
-      irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 -OutFile install.ps1
-      .\install.ps1 -SkipService
+    What this file downloads itself (uv, Ollama) has a fixed version and a
+    fixed SHA-256; a file that doesn't match is deleted and never run.
 
     Flags (when running the file directly):
       -SkipService    Don't prompt for / install the scheduled task.
       -Service        Install the scheduled task without prompting.
       -Force          Re-run all steps even if already done.
 
-    Under `irm | iex` the param block is unreachable (Invoke-Expression
-    can't pass named args into a piped script string), so the same knobs
-    are honored via env vars when the corresponding flag is absent:
+    The same knobs are honored via env vars when the flag is absent:
       $env:OPENJARVIS_SKIP_SERVICE = '1'
       $env:OPENJARVIS_SERVICE      = '1'
       $env:OPENJARVIS_FORCE        = '1'
@@ -59,8 +57,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Env-var fallback for the `irm | iex` path, where the param block is
-# unreachable (see header comment). Any explicit -switch wins; env vars
+# Env-var fallback (see header comment). Any explicit -switch wins; env vars
 # only fill in the gaps.
 if (-not $SkipService -and $env:OPENJARVIS_SKIP_SERVICE) { $SkipService = $true }
 if (-not $Service     -and $env:OPENJARVIS_SERVICE)      { $Service     = $true }
@@ -77,7 +74,7 @@ function Write-Fail  ($msg) {
     Write-Host "[fail]  $msg" -ForegroundColor Red
     # A terminating error aborts this installer while returning control to an
     # existing interactive PowerShell. `exit` would close the entire host when
-    # the documented `irm ... | iex` command is run in a terminal (#868).
+    # this file is run from one (#868).
     throw [System.InvalidOperationException]::new([string] $msg)
 }
 
@@ -102,6 +99,53 @@ function Update-PathFromRegistry {
     $userPath    = [System.Environment]::GetEnvironmentVariable('Path', 'User')
     $combined    = "$machinePath;$userPath"
     $env:Path = [System.Environment]::ExpandEnvironmentVariables($combined)
+}
+
+# Fixed versions of what is downloaded and run. To update one, change the version and
+# the SHA-256 together; both come from the release page of the project on GitHub.
+$UvVersion = '0.14.0'
+$UvSha256 = @{
+    'x86_64'  = '4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f'
+    'aarch64' = '8499027486706f43a068b484e8ff22cc2eafe84d9207da46de848832544ff404'
+}
+$OllamaVersion = '0.40.25'
+$OllamaSha256 = '60604424688d1f4faf091db6fc83b7c995124f2f5880ef49385108cd8fad2489'
+
+# Download to $OutFile and check it. Any failure deletes the file and throws, so an
+# incomplete or changed file is never run.
+function Save-VerifiedFile {
+    param([string] $Uri, [string] $Sha256, [string] $OutFile)
+    # SilentlyContinue is load-bearing in PS 5.1: the default progress bar slows
+    # Invoke-WebRequest down 30x on large downloads. Local to this function.
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing
+        $got = (Get-FileHash -LiteralPath $OutFile -Algorithm SHA256).Hash
+        if ($got -ne $Sha256) { throw "checksum mismatch for $Uri (expected $Sha256, got $got)" }
+    } catch {
+        Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue
+        throw
+    }
+}
+
+# Put the pinned uv.exe and uvx.exe in $BinDir.
+function Install-PinnedUv {
+    param([string] $BinDir)
+    $arch = if ("$env:PROCESSOR_ARCHITEW6432$env:PROCESSOR_ARCHITECTURE" -match 'ARM64') { 'aarch64' } else { 'x86_64' }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ("uv-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $work | Out-Null
+    try {
+        $zip = Join-Path $work 'uv.zip'
+        Save-VerifiedFile -Sha256 $UvSha256[$arch] -OutFile $zip `
+            -Uri "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-$arch-pc-windows-msvc.zip"
+        Expand-Archive -LiteralPath $zip -DestinationPath $work
+        New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+        foreach ($exe in 'uv.exe', 'uvx.exe') {
+            Copy-Item -LiteralPath (Join-Path $work $exe) -Destination $BinDir -Force
+        }
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # Bootstrap a tool by winget id. Returns the resolved command source on
@@ -243,20 +287,25 @@ Write-Ok "git ($gitExe)"
 Write-Info "Checking uv..."
 $uvExe = (Get-Command uv -ErrorAction SilentlyContinue).Source
 if (-not $uvExe) {
-    Write-Info "Installing uv via astral.sh/uv (official PowerShell installer)..."
+    Write-Info "Installing uv $UvVersion (checksum verified)..."
+    $uvDir = Join-Path $env:USERPROFILE '.local\bin'
     try {
-        Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1' -UseBasicParsing | Invoke-Expression
+        Install-PinnedUv -BinDir $uvDir
     } catch {
         Write-Fail "uv install failed: $($_.Exception.Message)"
     }
-    # The astral installer puts uv at %USERPROFILE%\.local\bin\uv.exe and
-    # adds that dir to the User PATH. The current process's PATH isn't
-    # refreshed automatically - prepend the install dir so the rest of
-    # this script picks it up.
-    $uvDir = Join-Path $env:USERPROFILE '.local\bin'
-    if (Test-Path (Join-Path $uvDir 'uv.exe')) {
-        $env:Path = "$uvDir;$env:Path"
-    }
+    # This process doesn't see changes to the User PATH, so prepend it here too.
+    $env:Path = "$uvDir;$env:Path"
+    # Raw registry value: GetEnvironmentVariable would expand %VAR% entries and
+    # writing that back would freeze them.
+    $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        $raw = [string] $envKey.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        $entries = $raw -split ';' | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') }
+        if ($entries -notcontains $uvDir) {
+            $envKey.SetValue('Path', (@($uvDir, $raw) | Where-Object { $_ }) -join ';', 'ExpandString')
+        }
+    } finally { $envKey.Dispose() }
     $uvExe = (Get-Command uv -ErrorAction SilentlyContinue).Source
     if (-not $uvExe) {
         Write-Fail "uv installed but isn't on PATH. Re-open a fresh PowerShell and re-run."
@@ -275,19 +324,31 @@ $installRoot = if ($env:OPENJARVIS_HOME) {
 }
 $srcDir = Join-Path $installRoot 'src'
 
-Write-Info "Install root: $installRoot"
-
-if (-not (Test-Path $installRoot)) {
-    New-Item -ItemType Directory -Path $installRoot | Out-Null
+# BruninhaAI: the root install.ps1 already runs from a checkout and sets this,
+# so nothing is cloned and the shim, PATH, service and Ollama steps are not run.
+$inPlace = [bool] $env:OPENJARVIS_SOURCE_DIR
+if ($inPlace) {
+    $srcDir = $env:OPENJARVIS_SOURCE_DIR
+    if (-not (Test-Path -LiteralPath (Join-Path $srcDir 'pyproject.toml'))) {
+        Write-Fail "OPENJARVIS_SOURCE_DIR has no pyproject.toml: $srcDir"
+    }
 }
+
+Write-Info "Install root: $(if ($inPlace) { $srcDir } else { $installRoot })"
 
 $repoUrl = if ($env:OPENJARVIS_REPO_URL) {
     $env:OPENJARVIS_REPO_URL
-} else {
-    'https://github.com/codeWithNitish01/OpenUltron.git'
+} elseif (-not $inPlace) {
+    Write-Fail 'Run the install.ps1 at the root of this repository instead of this file.'
 }
 
-if (Test-Path (Join-Path $srcDir '.git')) {
+if (-not $inPlace -and -not (Test-Path $installRoot)) {
+    New-Item -ItemType Directory -Path $installRoot | Out-Null
+}
+
+if ($inPlace) {
+    Write-Ok "Using the checkout at $srcDir"
+} elseif (Test-Path (Join-Path $srcDir '.git')) {
     if ($Force) {
         Write-Info "Force: pulling latest from $repoUrl..."
         & $gitExe -C $srcDir pull --ff-only
@@ -391,6 +452,8 @@ try {
 }
 Write-Ok "Dependencies installed"
 
+if ($inPlace -and -not $env:OPENJARVIS_WITH_OLLAMA) { return }
+
 # ---------------------------------------------------------------------------
 # 7. Ollama - install + start + wait for daemon
 # ---------------------------------------------------------------------------
@@ -398,24 +461,13 @@ Write-Ok "Dependencies installed"
 Write-Info "Checking Ollama..."
 $ollamaExe = (Get-Command ollama -ErrorAction SilentlyContinue).Source
 if (-not $ollamaExe) {
-    Write-Info "  Ollama not on PATH - downloading the official installer (~150 MB)..."
-    $ollamaSetup = Join-Path $env:TEMP 'OllamaSetup.exe'
-    # SilentlyContinue is load-bearing in PS 5.1: the default progress
-    # bar renderer slows Invoke-WebRequest down 30x on large downloads
-    # (a known PS5.1 issue), turning a 30s download into 15+ minutes.
-    $prevProgress = $ProgressPreference
-    $ProgressPreference = 'SilentlyContinue'
+    Write-Info "  Ollama not on PATH - downloading version $OllamaVersion (~2 GB, checksum verified)..."
+    $ollamaSetup = Join-Path ([IO.Path]::GetTempPath()) ("OllamaSetup-" + [guid]::NewGuid().ToString('N') + '.exe')
     try {
-        Invoke-WebRequest `
-            -Uri 'https://ollama.com/download/OllamaSetup.exe' `
-            -OutFile $ollamaSetup `
-            -UseBasicParsing
+        Save-VerifiedFile -Sha256 $OllamaSha256 -OutFile $ollamaSetup `
+            -Uri "https://github.com/ollama/ollama/releases/download/v$OllamaVersion/OllamaSetup.exe"
     } catch {
-        Remove-Item $ollamaSetup -ErrorAction SilentlyContinue  # clean up partial download
-        $ProgressPreference = $prevProgress
         Write-Fail "Ollama download failed: $($_.Exception.Message)`nInstall manually from https://ollama.com, then re-run."
-    } finally {
-        $ProgressPreference = $prevProgress
     }
     # OllamaSetup.exe is built with NSIS, whose silent-install flag is
     # /S (uppercase). The Inno-Setup-style /silent would open the GUI
@@ -477,6 +529,8 @@ if ($ollamaReady) {
     Write-Warn2 "Skipping model pull - daemon wasn't ready."
 }
 
+if ($inPlace) { return }
+
 # ---------------------------------------------------------------------------
 # 9. ultron.cmd shim - so bare `ultron` works in any new PowerShell
 # ---------------------------------------------------------------------------
@@ -491,7 +545,7 @@ if (-not (Test-Path $binDir)) {
 # %~dp0 in a .cmd file resolves to the directory containing the script,
 # so the shim is self-locating - moving %LOCALAPPDATA%\Ultron won't
 # break it as long as the user moves the whole tree. `uv` is resolved
-# from PATH at runtime (astral installer adds it to User PATH); avoids
+# from PATH at runtime (step 4 adds it to the User PATH); avoids
 # pinning to the install-time uv.exe path which can shift on uv updates.
 $shimContent = @"
 @echo off
@@ -559,7 +613,7 @@ if ($Service) {
     # AND stdin isn't piped. [Environment]::UserInteractive is the
     # canonical PowerShell idiom for "is this a user session" (false for
     # services, scheduled tasks, etc); we additionally guard against the
-    # `irm | iex` case where stdin is redirected.
+    # case where stdin is redirected.
     $isInteractive = [Environment]::UserInteractive `
         -and -not [System.Console]::IsInputRedirected
     if ($isInteractive) {

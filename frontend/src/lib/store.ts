@@ -292,7 +292,8 @@ export const useAppStore = create<AppState>((set, get) => {
     settings: loadSettings(),
 
     commandPaletteOpen: false,
-    sidebarOpen: true,
+    // Em tela estreita ele cobre a página: começa fechado.
+    sidebarOpen: typeof window === 'undefined' || !window.matchMedia?.('(max-width: 767px)').matches,
     systemPanelOpen: true,
 
     optInEnabled: localStorage.getItem(OPTIN_KEY) === 'true',

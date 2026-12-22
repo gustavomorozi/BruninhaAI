@@ -1,6 +1,38 @@
 import { describe, expect, it } from 'vitest';
 
-import { shouldAutoStartMic, transcriptStandbyHint } from './handsFree';
+import { shouldAutoStartMic, shouldRetryMic, transcriptStandbyHint } from './handsFree';
+
+describe('shouldRetryMic', () => {
+  const caido = {
+    autoListen: true,
+    tourOpen: false,
+    onPhone: false,
+    mutedByUser: false,
+    denied: false,
+    needsNotice: false,
+    trackLive: false,
+    sinceLastTryMs: 12000,
+  };
+
+  it('tenta de novo quando não há trilha viva', () => {
+    expect(shouldRetryMic(caido)).toBe(true);
+  });
+
+  it('espera 12 s entre tentativas', () => {
+    expect(shouldRetryMic({ ...caido, sinceLastTryMs: 11999 })).toBe(false);
+  });
+
+  it.each(['tourOpen', 'onPhone', 'mutedByUser', 'denied', 'needsNotice', 'trackLive'] as const)(
+    'não tenta com %s',
+    (campo) => {
+      expect(shouldRetryMic({ ...caido, [campo]: true })).toBe(false);
+    },
+  );
+
+  it('não tenta com mãos livres desligado', () => {
+    expect(shouldRetryMic({ ...caido, autoListen: false })).toBe(false);
+  });
+});
 
 describe('shouldAutoStartMic', () => {
   const ready = {
@@ -49,9 +81,9 @@ describe('transcriptStandbyHint', () => {
     expect(hint).toContain('sem apertar Espaço');
   });
 
-  it('reminds the user to say Ultron when wake word is also enabled', () => {
+  it('reminds the user to say Bruninha when wake word is also enabled', () => {
     const hint = transcriptStandbyHint(true, true);
     expect(hint).toContain('Mãos livres ligado');
-    expect(hint).toContain('Ultron');
+    expect(hint).toContain('Bruninha');
   });
 });

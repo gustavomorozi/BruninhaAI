@@ -7,6 +7,10 @@ search:
 
 # Installation
 
+!!! warning "Página herdada do OpenUltron"
+    Os comandos `curl | bash` desta página instalam o **OpenUltron**, o projeto original, de outra pessoa,
+    e não o BruninhaAI. Para o BruninhaAI, no Windows, siga o [README](https://github.com/gustavomorozi/BruninhaAI#readme).
+
 Ultron runs entirely on your hardware. Choose the interface that fits your workflow.
 
 !!! tip "PC Voice Assistant & Agent-Driven Setup"

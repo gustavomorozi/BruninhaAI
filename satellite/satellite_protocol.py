@@ -64,6 +64,7 @@ from aioesphomeapi.model import (
 from google.protobuf import message
 
 import ai_errors
+import lock_guard
 import utils
 from esphome_server import ESPhomeAPIServer
 from media_ducking import media_ducker
@@ -672,6 +673,12 @@ class VoiceSatelliteProtocol(ESPhomeAPIServer):
                 _LOGGER.info("Palavra 'stop' no texto (%r): cancelando o pedido", data.get("text"))
                 self.cancel_interaction()
                 return
+            if (event_type == VoiceAssistantEventType.VOICE_ASSISTANT_STT_END
+                    and lock_guard.blocked(str(data.get("text", "")))):
+                # Best effort: in this mode Home Assistant may already be acting on the text.
+                _LOGGER.warning("Lock guard: cancelling the request")
+                self.cancel_interaction()
+                return
             if event_type == VoiceAssistantEventType.VOICE_ASSISTANT_STT_END:
                 stt_text = str(data.get("text", "")).strip()
                 if stt_text and self._animation_server and utils.get_env("HA_RESPONSE_TEXT_ENABLED", "true").lower() in ("true", "1", "yes"):
@@ -1194,9 +1201,10 @@ class SatelliteServer:
 
     async def start(self) -> None:
         loop = asyncio.get_running_loop()
+        host = utils.shared_config.bind_address(utils.get_env("SATELLITE_BIND_ADDRESS"))
         self._server = await loop.create_server(
             self._make_protocol,
-            host="0.0.0.0",
+            host=host,
             port=self._port,
         )
         _LOGGER.info(
@@ -1205,6 +1213,11 @@ class SatelliteServer:
             self._device_name,
             self._mac_address,
         )
+        if host.startswith("127.") or host == "::1":
+            _LOGGER.warning(
+                "ESPHome satellite is reachable only from this PC. For a Home Assistant on "
+                "another machine set SATELLITE_BIND_ADDRESS (see satellite/README.md)")
+            return
         await self._register_mdns()
 
     async def _register_mdns(self) -> None:

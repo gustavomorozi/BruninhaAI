@@ -127,7 +127,7 @@
   "WebSocket port for browser-based animations. Change if port conflicts occur.": "Porta WebSocket das animações no navegador. Mude se houver conflito de portas.",
   "WebSocket: GLaSSIST connects to HA (standard mode).\nESPHome Satellite: HA discovers GLaSSIST as a smart speaker device — enables timers, conversation mode.": "WebSocket: o GLaSSIST se conecta ao HA (modo padrão).\nSatélite ESPHome: o HA descobre o GLaSSIST como um alto-falante inteligente — habilita timers e modo de conversa.",
   "Works in both WebSocket and ESPHome mode. Workaround for integrations that don't send continue_conversation=1 (e.g. Claude/Anthropic).": "Funciona nos modos WebSocket e ESPHome. Alternativa para integrações que não enviam continue_conversation=1 (por exemplo Claude/Anthropic).",
-  "e.g., homeassistant.local:8123 or 192.168.1.100:8123": "ex.: homeassistant.local:8123 ou 192.168.1.100:8123",
+  "e.g., homeassistant.local:8123": "ex.: homeassistant.local:8123",
   "e.g., media_player.living_room,media_player.bedroom": "ex.: media_player.sala,media_player.quarto",
   "☕ Buy me a coffee": "☕ Me pague um café",
   "☕ Support the Project": "☕ Apoie o projeto",

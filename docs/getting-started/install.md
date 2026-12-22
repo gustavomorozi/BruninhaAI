@@ -1,5 +1,9 @@
 # Installation
 
+!!! warning "Página herdada do OpenUltron"
+    Os comandos `curl | bash` desta página instalam o **OpenUltron**, o projeto original, de outra pessoa,
+    e não o BruninhaAI. Para o BruninhaAI, no Windows, siga o [README](https://github.com/gustavomorozi/BruninhaAI#readme).
+
 ## Platform-specific guides
 
 | Platform | One-liner | Detailed guide |
@@ -7,7 +11,7 @@
 | **macOS** | `curl -fsSL https://codeWithNitish01.github.io/OpenUltron/install.sh \| bash` | [macOS install](macos.md) |
 | **Linux** | `curl -fsSL https://codeWithNitish01.github.io/OpenUltron/install.sh \| bash` | [Linux install](linux.md) |
 | **WSL2 on Windows** | `curl -fsSL https://codeWithNitish01.github.io/OpenUltron/install.sh \| bash` (run inside Ubuntu) | [WSL2 install](wsl2.md) |
-| **Native Windows** | `irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 \| iex` | [Native Windows install](windows-native.md) |
+| **Native Windows** | `powershell -ExecutionPolicy Bypass -File .\install.ps1` (from the root of this repository) | [Native Windows install](windows-native.md) |
 | **Desktop GUI** | Download from the [latest release](https://github.com/codeWithNitish01/OpenUltron/releases) | — |
 
 The bash and PowerShell installers do the same thing on their respective hosts. The rest of this page documents the bash installer in detail; the [native Windows guide](windows-native.md) is the equivalent reference for PowerShell.

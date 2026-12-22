@@ -80,7 +80,7 @@ If you want faster cloud responses with automatic local Ollama fallback:
 1. Install OmniRoute and bind it to loopback only (`127.0.0.1:20128`):
 
    ```bash
-   npm install -g omniroute
+   npm install -g omniroute@3.8.55
    OMNIROUTE_SERVER_HOST=127.0.0.1 omniroute --no-open
    ```
 

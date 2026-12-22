@@ -1,5 +1,9 @@
 # Desktop auto-update
 
+> **Inherited from OpenUltron; not used by BruninhaAI.** The updater is off here
+> (`plugins.updater.active` is `false`) and this repository has no desktop release
+> workflow. The text below describes the original project's process, for reference.
+
 The Ultron desktop app ships with [Tauri's updater
 plugin](https://v2.tauri.app/plugin/updater/), which checks for new
 versions on launch and every 30 minutes. When a newer signed build is
@@ -36,8 +40,8 @@ so an ARM64 app cannot be offered an x64 package by the release manifest.
 
 ## How releases reach the update endpoint
 
-The `Desktop Build & Release` GitHub Action
-([`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml))
+In OpenUltron, the `Desktop Build & Release` GitHub Action
+(`.github/workflows/desktop.yml`, not included in this repository)
 builds signed binaries plus a `latest.json` manifest with the
 `tauri-action` step (`includeUpdaterJson: true` generates the manifest
 automatically). Where it publishes depends on the trigger.

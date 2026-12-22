@@ -222,6 +222,7 @@ class TestMemoryRustMissing:
 
     def test_index_surfaces_actionable_detail(self, monkeypatch, tmp_path):
         (tmp_path / "note.txt").write_text("hello world some content here")
+        monkeypatch.setenv("OPENJARVIS_WORKSPACE", str(tmp_path))
         client = self._client(monkeypatch)
         resp = client.post("/v1/memory/index", json={"path": str(tmp_path)})
         assert resp.status_code == 503

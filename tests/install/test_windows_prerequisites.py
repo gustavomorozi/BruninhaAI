@@ -205,3 +205,71 @@ def test_vswhere_must_find_an_actual_linker_file(tmp_path):
     assert "-find" in result["arguments"]
     assert "Microsoft.VisualStudio.Component.VC.Tools.x86.x64" in result["arguments"]
     assert _run_case(tmp_path, "vswhere-missing-linker")["present"] is False
+
+
+# The download helpers, run for real against a local folder in place of GitHub.
+_DOWNLOAD_HARNESS = r"""
+param([string]$Installer, [string]$Case, [string]$Source)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$tokens = $null
+$errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile(
+    $Installer, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw ($errors | Out-String) }
+$ast.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -in @('Save-VerifiedFile', 'Install-PinnedUv')
+}, $true) | ForEach-Object { Invoke-Expression $_.Extent.Text }
+function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    $global:Asked = $Uri
+    if ($Case -eq 'network') { 'partial' | Set-Content $OutFile; throw 'connection lost' }
+    Copy-Item -LiteralPath (Join-Path $Source 'uv.zip') -Destination $OutFile
+}
+'fake' | Set-Content (Join-Path $Source 'uv.exe')
+'fake' | Set-Content (Join-Path $Source 'uvx.exe')
+Compress-Archive -Path (Join-Path $Source '*.exe') -DestinationPath (Join-Path $Source 'uv.zip')
+$hash = (Get-FileHash (Join-Path $Source 'uv.zip') -Algorithm SHA256).Hash.ToLower()
+if ($Case -eq 'tampered') { $hash = '0' * 64 }
+$UvVersion = '9.9.9'
+$UvSha256 = @{ 'x86_64' = $hash; 'aarch64' = $hash }
+$failed = ''
+try { Install-PinnedUv -BinDir (Join-Path $Source 'bin') } catch { $failed = $_.Exception.Message }
+$single = Join-Path $Source 'single.exe'
+try { Save-VerifiedFile -Uri 'https://x.invalid/a' -Sha256 $hash -OutFile $single } catch { }
+@{
+    failed = $failed; asked = $global:Asked
+    installed = (Test-Path (Join-Path $Source 'bin\uv.exe')) -and (Test-Path (Join-Path $Source 'bin\uvx.exe'))
+    kept = Test-Path $single
+} | ConvertTo-Json -Compress
+"""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows paths")
+@pytest.mark.parametrize("case", ["good", "tampered", "network"])
+def test_downloads_are_verified_before_use(tmp_path: Path, case: str) -> None:
+    harness = tmp_path / "harness.ps1"
+    harness.write_text(_DOWNLOAD_HARNESS, encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    done = subprocess.run(
+        [_POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"]
+        + ["-File", str(harness), str(_INSTALLER), case, str(work)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    result = json.loads(done.stdout.strip().splitlines()[-1])
+    assert result["installed"] is result["kept"] is (case == "good")
+    if case == "tampered":
+        assert "checksum mismatch" in result["failed"]
+
+
+def test_no_downloaded_script_is_executed() -> None:
+    text = _INSTALLER.read_text(encoding="utf-8")
+    code = text.split("#>", 1)[1]
+    assert "Invoke-Expression" not in code and "| iex" not in text
+    assert "install.ps1 | iex" not in text and "OpenUltron.git" not in text

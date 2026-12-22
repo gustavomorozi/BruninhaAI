@@ -14,6 +14,8 @@ See spec §7.4 and §7.6.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import subprocess
 from dataclasses import dataclass
@@ -88,9 +90,9 @@ class CheckpointStore:
                 pass
             else:
                 raise ConfigurationError(
-                    f"CheckpointStore root ({self._root}) is inside the "
+                    brand.label(f"CheckpointStore root ({self._root}) is inside the "
                     f"Ultron source tree ({source_root}). Refusing to "
-                    "initialize a checkpoint repo there."
+                    "initialize a checkpoint repo there.")
                 )
 
         self._root.mkdir(parents=True, exist_ok=True)
@@ -101,7 +103,7 @@ class CheckpointStore:
         if not (self._root / ".git").exists():
             self._git("init", "-q")
             self._git("config", "user.email", "spec-search@openjarvis.local")
-            self._git("config", "user.name", "Ultron Spec Search")
+            self._git("config", "user.name", brand.label("Ultron Spec Search"))
 
         # Stage whatever tracked paths currently exist (it's OK if some
         # don't yet — the user may not have agents or tools dirs at first

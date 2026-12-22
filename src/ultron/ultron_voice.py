@@ -85,6 +85,10 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
     import edge_tts
     import soundfile as sf
 
+    from ultron.server import brand
+
+    text = brand.say(text)  # last step before the voice
+
     async def grab() -> bytes:
         buf = b""
         async for chunk in edge_tts.Communicate(
@@ -97,7 +101,11 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
                 buf += chunk["data"]
         return buf
 
-    data, sr = sf.read(io.BytesIO(asyncio.run(grab())), dtype="float32")
+    try:
+        got = asyncio.run(grab())
+    except edge_tts.exceptions.NoAudioReceived:  # comes and goes: the next try usually works
+        got = b""
+    data, sr = sf.read(io.BytesIO(got or asyncio.run(grab())), dtype="float32")
     return fx(data, sr), sr
 
 
@@ -112,6 +120,8 @@ def wav_bytes(
 
 
 if __name__ == "__main__":
+    from ultron.server import brand
+
     import sys
 
     sr = 24000
@@ -131,7 +141,7 @@ if __name__ == "__main__":
     print("ultron fx ok")
     if len(sys.argv) > 1:  # python -m ultron.ultron_voice out.wav "text"
         a, r = synth(
-            sys.argv[2] if len(sys.argv) > 2 else "I am Ultron. How can I help, sir?"
+            sys.argv[2] if len(sys.argv) > 2 else f"I am {brand.name()}. How can I help, sir?"
         )
         open(sys.argv[1], "wb").write(wav_bytes(a, r))
         print("wrote", sys.argv[1])

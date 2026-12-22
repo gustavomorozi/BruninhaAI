@@ -1,23 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import {
-  Palette,
-  Globe,
-  Cpu,
-  Database,
-  Info,
-  Check,
-  Sun,
-  Moon,
-  Monitor,
-  Download,
-  Upload,
-  Trash2,
-  Mic,
-  Key,
-  Search,
-  Brain,
-  RefreshCw,
-} from 'lucide-react';
+import { Brain, Check, RefreshCw } from 'lucide-react';
 import { useAppStore, type ThemeMode } from '../lib/store';
 import { authHeaders } from '../lib/api';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
@@ -38,7 +20,10 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
-import { PRODUTO } from '../lib/marca';
+import { getMarca, useMarca } from '../lib/marca';
+import { definirLeve, modoLeve } from '../lib/leve';
+import { Central } from '../components/ajustes/Central';
+import { BotaoApagar, Chave, Linha } from '../components/ajustes/pecas';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -220,14 +205,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function SettingRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between py-3" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
-      <div className="min-w-0">
+    <div role="group" aria-label={label || undefined} className="flex flex-wrap items-center justify-between gap-2 py-3" style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+      <div className="min-w-0 flex-1 basis-48">
         <div className="text-sm" style={{ color: 'var(--color-text)' }}>{label}</div>
         {description && (
           <div className="text-xs mt-0.5 break-words" style={{ color: 'var(--color-text-tertiary)' }}>{description}</div>
         )}
       </div>
-      <div>{children}</div>
+      <div className="max-w-full">{children}</div>
     </div>
   );
 }
@@ -262,7 +247,7 @@ export function MemoryStatusRow({
 
   return (
     <SettingRow label="Status da memória" description={description}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Brain size={14} style={{ color: stats && stats.backend !== 'none' ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
         <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-text-secondary)' }}>
           {label}
@@ -282,13 +267,9 @@ export function MemoryStatusRow({
   );
 }
 
-const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Claro', icon: Sun },
-  { value: 'dark', label: 'Escuro', icon: Moon },
-  { value: 'system', label: 'Sistema', icon: Monitor },
-];
-
 export function SettingsPage() {
+  const { product_name: PRODUTO } = useMarca();
+  const [leve, setLeve] = useState(modoLeve);
   const settings = useAppStore((s) => s.settings);
   const timeZones = useMemo(listTimeZones, []);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -428,7 +409,7 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `openjarvis-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `${getMarca().product_name.toLowerCase().replace(/\s+/g, '-')}-export-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -456,22 +437,15 @@ export function SettingsPage() {
     input.click();
   };
 
-  const [confirmClear, setConfirmClear] = useState(false);
-  const handleClear = () => {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      setTimeout(() => setConfirmClear(false), 3000);
-      return;
-    }
+  const handleClear = async () => {
     localStorage.removeItem('openjarvis-conversations');
     useAppStore.getState().loadConversations();
-    setConfirmClear(false);
     showSaved();
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-10">
-      <div className="max-w-2xl mx-auto">
+    <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-6">
+      <div className="max-w-5xl mx-auto">
         <header className="mb-6">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -486,557 +460,492 @@ export function SettingsPage() {
               </span>
             )}
           </div>
-          <p className="text-sm mt-2 max-w-2xl" style={{ color: 'var(--color-text-secondary)' }}>
-            Preferências do app — aparência, padrões do modelo, atalhos de teclado e gerenciamento de dados.
+          <p className="text-sm mt-2" style={{ color: 'var(--color-text-secondary)' }}>
+            Tudo já vem com um padrão bom. Mude só o que quiser.
           </p>
         </header>
 
-        <div className="flex flex-col gap-4">
-          {/* Appearance */}
-          <Section title="Aparência">
-            <SettingRow label={`Visual do ${PRODUTO}`} description={`A esfera ou o holograma 3D humanoide (modo Sentinela). Exibido na janela do ${PRODUTO}. Você também pode dizer “mude para o humanoide” ou “volte para a esfera”.`}>
-              <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
-                {[['orb', 'Esfera'], ['humanoid', 'Humanoide']].map(([value, label]) => (
-                  <button
-                    key={value}
-                    onClick={() => switchAvatar(value)}
-                    className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
-                    style={{
-                      background: avatar === value ? 'var(--color-surface)' : 'transparent',
-                      color: avatar === value ? 'var(--color-text)' : 'var(--color-text-tertiary)',
-                      boxShadow: avatar === value ? 'var(--shadow-sm)' : 'none',
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </SettingRow>
-            <SettingRow label="Tema" description={`Escolha a aparência do ${PRODUTO}`}>
-              <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
-                {themeOptions.map((opt) => {
-                  const isActive = settings.theme === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      onClick={() => { updateSettings({ theme: opt.value }); showSaved(); }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
-                      style={{
-                        background: isActive ? 'var(--color-surface)' : 'transparent',
-                        color: isActive ? 'var(--color-text)' : 'var(--color-text-tertiary)',
-                        boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
-                      }}
-                    >
-                      <opt.icon size={14} />
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </SettingRow>
-            <SettingRow label="Tamanho da fonte">
-              <select
-                value={settings.fontSize}
-                onChange={(e) => { updateSettings({ fontSize: e.target.value as any }); showSaved(); }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <option value="small">Pequena</option>
-                <option value="default">Padrão</option>
-                <option value="large">Grande</option>
-              </select>
-            </SettingRow>
-            <SettingRow
-              label="Fuso horário"
-              description={`Datas e horas nas respostas usam este fuso. Agora: ${resolveTimeZone(settings.timeZone)} (${utcOffsetLabel(resolveTimeZone(settings.timeZone))})`}
-            >
-              <select
-                aria-label="Fuso horário"
-                value={settings.timeZone}
-                onChange={(e) => { updateSettings({ timeZone: e.target.value }); showSaved(); }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer max-w-[14rem]"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <option value="">Automático ({deviceTimeZone()})</option>
-                {timeZones.map((zone) => (
-                  <option key={zone} value={zone}>{zone}</option>
-                ))}
-              </select>
-            </SettingRow>
-          </Section>
-
-          {/* Connection */}
-          <Section title="Conexão">
-            <SettingRow label="Status do servidor" description={serverInfo ? `${serverInfo.engine} / ${serverInfo.model}` : 'Não conectado'}>
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ background: healthy === true ? 'var(--color-success)' : healthy === false ? 'var(--color-error)' : 'var(--color-text-tertiary)' }}
-                />
-                <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-                  {healthy === true ? 'Conectado' : healthy === false ? 'Desconectado' : 'Verificando...'}
-                </span>
-              </div>
-            </SettingRow>
-            <SettingRow label="API URL" description="Defina se o backend roda em outra porta ou host">
-              <input
-                type="text"
-                value={settings.apiUrl}
-                onChange={(e) => { updateSettings({ apiUrl: e.target.value }); showSaved(); }}
-                placeholder="http://localhost:8000"
-                className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              />
-            </SettingRow>
-            <SettingRow label="Chave de API" description="Necessária apenas se o servidor foi iniciado com uma chave de API">
-              <input
-                type="password"
-                value={settings.apiKey}
-                onChange={(e) => { updateSettings({ apiKey: e.target.value }); showSaved(); }}
-                placeholder="OPENJARVIS_API_KEY"
-                autoComplete="off"
-                className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              />
-            </SettingRow>
-          </Section>
-
-          {/* Inference source */}
-          <Section title="Fonte de inferência">
-            <SettingRow label="Fonte" description="Onde o app executa os modelos. Vale após reiniciar.">
-              <select
-                value={srcKind}
-                onChange={(e) => { setSrcKind(e.target.value as InferenceSource['kind']); setSrcMsg(''); }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
-              >
-                <option value="ollama">Ollama embutido (padrão)</option>
-                <option value="custom">Servidor personalizado compatível com OpenAI</option>
-              </select>
-            </SettingRow>
-            {srcKind === 'custom' && (
+        <Central
+          extras={{
+            aparencia: (
               <>
-                <SettingRow label="URL do servidor" description="ex.: LM Studio: http://localhost:1234/v1">
-                  <input type="text" value={customHost} onChange={(e) => { setCustomHost(e.target.value); setSrcMsg(''); }} placeholder="http://localhost:1234/v1"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-                </SettingRow>
-                <SettingRow label="Modelo" description="ID do modelo servido pelo seu endpoint">
-                  <input type="text" value={customModel} onChange={(e) => { setCustomModel(e.target.value); setSrcMsg(''); }} placeholder="qwen2.5-7b-instruct"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-                </SettingRow>
-                <SettingRow label="Tipo de servidor" description="Motor compatível com OpenAI">
-                  <select value={customEngine} onChange={(e) => { setCustomEngine(e.target.value); setSrcMsg(''); }}
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-                    <option value="lmstudio">LM Studio</option>
-                    <option value="vllm">vLLM</option>
-                    <option value="sglang">SGLang</option>
-                    <option value="llamacpp">llama.cpp</option>
-                    <option value="mlx">MLX</option>
+                <Linha rotulo="Visual" ajuda="A esfera ou o humanoide 3D. Você também pode dizer “mude para o humanoide”.">
+                  <select aria-label="Visual" value={avatar} onChange={(e) => switchAvatar(e.target.value)}>
+                    <option value="orb">Esfera</option>
+                    <option value="humanoid">Humanoide</option>
                   </select>
-                </SettingRow>
-                <SettingRow label="Chave de API (opcional)" description="Só se o seu servidor exigir uma">
-                  <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder="deixe em branco se não houver"
-                    className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
-                    style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
-                </SettingRow>
+                </Linha>
+                <Linha rotulo="Modo leve" ajuda="Para computador fraco: menos efeitos e sem humanoide.">
+                  <Chave
+                    rotulo="Modo leve"
+                    ligada={leve}
+                    mudar={(v) => {
+                      definirLeve(v);
+                      setLeve(v);
+                    }}
+                  />
+                </Linha>
+                <Linha rotulo="Tema" ajuda="Das telas de chat e configurações. A tela de voz é sempre escura.">
+                  <select aria-label="Tema" value={settings.theme} onChange={(e) => { updateSettings({ theme: e.target.value as ThemeMode }); showSaved(); }}>
+                    <option value="system">Igual ao Windows</option>
+                    <option value="light">Claro</option>
+                    <option value="dark">Escuro</option>
+                  </select>
+                </Linha>
+                <Linha rotulo="Tamanho da letra">
+                  <select aria-label="Tamanho da letra" value={settings.fontSize} onChange={(e) => { updateSettings({ fontSize: e.target.value as typeof settings.fontSize }); showSaved(); }}>
+                    <option value="small">Pequena</option>
+                    <option value="default">Padrão</option>
+                    <option value="large">Grande</option>
+                  </select>
+                </Linha>
               </>
-            )}
-            <SettingRow label="" description={srcMsg}>
-              <button onClick={saveSource}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
-                style={{ background: 'var(--color-accent, var(--color-bg-tertiary))', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
-                Salvar fonte de inferência
-              </button>
-            </SettingRow>
-          </Section>
+            ),
+            privacidade: (
+              <Linha rotulo="Chat escrito" ajuda={`${conversations.length} conversas guardadas neste navegador.`} larga>
+                <div className="cfg-botoes">
+                  <button type="button" onClick={handleExport}>Exportar conversas</button>
+                  <button type="button" onClick={handleImport}>Importar conversas</button>
+                  <BotaoApagar rotulo="Apagar conversas" apagar={handleClear} />
+                </div>
+              </Linha>
+            ),
+            avancado: (
+              <details className="cfg-mais">
+                <summary>Ajustes técnicos</summary>
+                <div className="flex flex-col gap-4">
+                  <Section title="Data e hora">
+                    <SettingRow
+                      label="Fuso horário"
+                      description={`Datas e horas nas respostas usam este fuso. Agora: ${resolveTimeZone(settings.timeZone)} (${utcOffsetLabel(resolveTimeZone(settings.timeZone))})`}
+                    >
+                      <select
+                        aria-label="Fuso horário"
+                        value={settings.timeZone}
+                        onChange={(e) => { updateSettings({ timeZone: e.target.value }); showSaved(); }}
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer max-w-[14rem]"
+                        style={{
+                          background: 'var(--color-bg-secondary)',
+                          color: 'var(--color-text)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      >
+                        <option value="">Automático ({deviceTimeZone()})</option>
+                        {timeZones.map((zone) => (
+                          <option key={zone} value={zone}>{zone}</option>
+                        ))}
+                      </select>
+                    </SettingRow>
+                  </Section>
 
-          {/* Models */}
-          <Section title="Modelos">
-            <SettingRow label="Modelos locais (Ollama)" description="Modelos disponíveis para inferência local">
-              <OllamaModelList />
-            </SettingRow>
-            <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-              Execute <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;nome-do-modelo&gt;</code> no terminal para adicionar mais modelos
-            </div>
-            <SettingRow label="Provedores na nuvem" description="Ponto verde significa que a chave de API está configurada">
-              <div className="flex flex-wrap gap-3">
-                <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
-                <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
-                <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
-                <CloudProviderStatus label="OpenRouter" keyName="OPENROUTER_API_KEY" />
-                <CloudProviderStatus label="Atlas Cloud" keyName="ATLASCLOUD_API_KEY" />
-              </div>
-            </SettingRow>
-          </Section>
+                  {/* Connection */}
+                  <Section title="Conexão">
+                    <SettingRow label="Status do servidor" description={serverInfo ? `${serverInfo.engine} / ${serverInfo.model}` : 'Não conectado'}>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ background: healthy === true ? 'var(--color-success)' : healthy === false ? 'var(--color-error)' : 'var(--color-text-tertiary)' }}
+                        />
+                        <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                          {healthy === true ? 'Conectado' : healthy === false ? 'Desconectado' : 'Verificando...'}
+                        </span>
+                      </div>
+                    </SettingRow>
+                    <SettingRow label="API URL" description="Defina se o backend roda em outra porta ou host">
+                      <input
+                        type="text"
+                        value={settings.apiUrl}
+                        onChange={(e) => { updateSettings({ apiUrl: e.target.value }); showSaved(); }}
+                        placeholder="http://localhost:8000"
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{
+                          background: 'var(--color-bg-secondary)',
+                          color: 'var(--color-text)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      />
+                    </SettingRow>
+                    <SettingRow label="Chave de API" description="Necessária apenas se o servidor foi iniciado com uma chave de API">
+                      <input
+                        type="password"
+                        value={settings.apiKey}
+                        onChange={(e) => { updateSettings({ apiKey: e.target.value }); showSaved(); }}
+                        placeholder="OPENJARVIS_API_KEY"
+                        autoComplete="off"
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{
+                          background: 'var(--color-bg-secondary)',
+                          color: 'var(--color-text)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      />
+                    </SettingRow>
+                  </Section>
 
-          {/* API Keys */}
-          <Section title="Chaves de API">
-            <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
-              <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
-            </SettingRow>
-            <SettingRow label="Anthropic" description="Claude models">
-              <ApiKeyInput keyName="ANTHROPIC_API_KEY" placeholder="sk-ant-..." />
-            </SettingRow>
-            <SettingRow label="Google" description="Gemini models">
-              <ApiKeyInput keyName="GEMINI_API_KEY" placeholder="AI..." />
-            </SettingRow>
-            <SettingRow label="OpenRouter" description="Roteamento entre vários provedores">
-              <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
-            </SettingRow>
-            <SettingRow label="Atlas Cloud" description="Modelos roteados pelo Atlas Cloud">
-              <ApiKeyInput keyName="ATLASCLOUD_API_KEY" placeholder="Chave de API do Atlas Cloud" />
-            </SettingRow>
-          </Section>
+                  {/* Inference source */}
+                  <Section title="Fonte de inferência">
+                    <SettingRow label="Fonte" description="Onde o app executa os modelos. Vale após reiniciar.">
+                      <select
+                        value={srcKind}
+                        onChange={(e) => { setSrcKind(e.target.value as InferenceSource['kind']); setSrcMsg(''); }}
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                        style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+                      >
+                        <option value="ollama">Ollama embutido (padrão)</option>
+                        <option value="custom">Servidor personalizado compatível com OpenAI</option>
+                      </select>
+                    </SettingRow>
+                    {srcKind === 'custom' && (
+                      <>
+                        <SettingRow label="URL do servidor" description="ex.: LM Studio: http://localhost:1234/v1">
+                          <input type="text" value={customHost} onChange={(e) => { setCustomHost(e.target.value); setSrcMsg(''); }} placeholder="http://localhost:1234/v1"
+                            className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                            style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                        </SettingRow>
+                        <SettingRow label="Modelo" description="ID do modelo servido pelo seu endpoint">
+                          <input type="text" value={customModel} onChange={(e) => { setCustomModel(e.target.value); setSrcMsg(''); }} placeholder="qwen2.5-7b-instruct"
+                            className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                            style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                        </SettingRow>
+                        <SettingRow label="Tipo de servidor" description="Motor compatível com OpenAI">
+                          <select value={customEngine} onChange={(e) => { setCustomEngine(e.target.value); setSrcMsg(''); }}
+                            className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                            style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                            <option value="lmstudio">LM Studio</option>
+                            <option value="vllm">vLLM</option>
+                            <option value="sglang">SGLang</option>
+                            <option value="llamacpp">llama.cpp</option>
+                            <option value="mlx">MLX</option>
+                          </select>
+                        </SettingRow>
+                        <SettingRow label="Chave de API (opcional)" description="Só se o seu servidor exigir uma">
+                          <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder="deixe em branco se não houver"
+                            className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
+                            style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+                        </SettingRow>
+                      </>
+                    )}
+                    <SettingRow label="" description={srcMsg}>
+                      <button onClick={saveSource}
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
+                        style={{ background: 'var(--color-accent, var(--color-bg-tertiary))', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                        Salvar fonte de inferência
+                      </button>
+                    </SettingRow>
+                  </Section>
 
-          {/* Tools */}
-          <Section title="Ferramentas">
-            <SettingRow label="Busca na web" description="Chave Tavily para a ferramenta de busca na web">
-              <ApiKeyInput keyName="TAVILY_API_KEY" placeholder="tvly-..." toolName="web_search" />
-            </SettingRow>
-          </Section>
+                  {/* Models */}
+                  <Section title="Modelos">
+                    <SettingRow label="Modelos locais (Ollama)" description="Modelos disponíveis para inferência local">
+                      <OllamaModelList />
+                    </SettingRow>
+                    <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
+                      Execute <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;nome-do-modelo&gt;</code> no terminal para adicionar mais modelos
+                    </div>
+                    <SettingRow label="Provedores na nuvem" description="Ponto verde significa que a chave de API está configurada">
+                      <div className="flex flex-wrap gap-3">
+                        <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
+                        <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
+                        <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
+                        <CloudProviderStatus label="OpenRouter" keyName="OPENROUTER_API_KEY" />
+                        <CloudProviderStatus label="Atlas Cloud" keyName="ATLASCLOUD_API_KEY" />
+                      </div>
+                    </SettingRow>
+                  </Section>
 
-          {/* Memory */}
-          <Section title="Memória">
-            <MemoryStatusRow status={memoryStatus} onRetry={() => { void refreshMemoryStatus(); }} />
-            <SettingRow label="Usar contexto da memória" description="Injeta automaticamente memórias relevantes nas conversas">
-              <button
-                onClick={() => {
-                  const next = !memoryEnabled;
-                  setMemoryEnabled(next);
-                  try { localStorage.setItem('openjarvis-memory-enabled', String(next)); } catch {}
-                  showSaved();
-                }}
-                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-                style={{
-                  background: memoryEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-                }}
-              >
-                <span
-                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
-                  style={{
-                    transform: memoryEnabled ? 'translateX(20px)' : 'translateX(0)',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  }}
-                />
-              </button>
-            </SettingRow>
-            <SettingRow label="Backend de memória" description="Qual mecanismo de recuperação usar">
-              <select
-                value={memoryBackend}
-                onChange={(e) => {
-                  setMemoryBackend(e.target.value);
-                  try { localStorage.setItem('openjarvis-memory-backend', e.target.value); } catch {}
-                  showSaved();
-                }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <option value="sqlite">sqlite</option>
-                <option value="faiss">faiss</option>
-                <option value="bm25">bm25</option>
-                <option value="colbert">colbert</option>
-                <option value="hybrid">hybrid</option>
-              </select>
-            </SettingRow>
-            <SettingRow label="Resultados a injetar" description={`${memoryTopK}`}>
-              <input
-                type="range"
-                min="1"
-                max="20"
-                step="1"
-                value={memoryTopK}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value);
-                  setMemoryTopK(v);
-                  try { localStorage.setItem('openjarvis-memory-top-k', String(v)); } catch {}
-                  showSaved();
-                }}
-                className="w-32 cursor-pointer accent-[var(--color-accent)]"
-              />
-            </SettingRow>
-            <SettingRow label="Pontuação mínima de relevância" description={`${memoryMinScore}`}>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={memoryMinScore}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  setMemoryMinScore(v);
-                  try { localStorage.setItem('openjarvis-memory-min-score', String(v)); } catch {}
-                  showSaved();
-                }}
-                className="w-32 cursor-pointer accent-[var(--color-accent)]"
-              />
-            </SettingRow>
-            <SettingRow label="Máx. de tokens de contexto" description={`${memoryMaxTokens}`}>
-              <input
-                type="range"
-                min="256"
-                max="8192"
-                step="256"
-                value={memoryMaxTokens}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value);
-                  setMemoryMaxTokens(v);
-                  try { localStorage.setItem('openjarvis-memory-max-tokens', String(v)); } catch {}
-                  showSaved();
-                }}
-                className="w-32 cursor-pointer accent-[var(--color-accent)]"
-              />
-            </SettingRow>
-          </Section>
+                  {/* API Keys */}
+                  <Section title="Chaves de API">
+                    <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
+                      <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
+                    </SettingRow>
+                    <SettingRow label="Anthropic" description="Claude models">
+                      <ApiKeyInput keyName="ANTHROPIC_API_KEY" placeholder="sk-ant-..." />
+                    </SettingRow>
+                    <SettingRow label="Google" description="Gemini models">
+                      <ApiKeyInput keyName="GEMINI_API_KEY" placeholder="AI..." />
+                    </SettingRow>
+                    <SettingRow label="OpenRouter" description="Roteamento entre vários provedores">
+                      <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
+                    </SettingRow>
+                    <SettingRow label="Atlas Cloud" description="Modelos roteados pelo Atlas Cloud">
+                      <ApiKeyInput keyName="ATLASCLOUD_API_KEY" placeholder="Chave de API do Atlas Cloud" />
+                    </SettingRow>
+                  </Section>
 
-          {/* Model defaults */}
-          <Section title="Padrões do modelo">
-            <SettingRow label="Temperatura" description={`${settings.temperature}`}>
-              <input
-                type="range"
-                min="0"
-                max="2"
-                step="0.1"
-                value={settings.temperature}
-                onChange={(e) => { updateSettings({ temperature: parseFloat(e.target.value) }); showSaved(); }}
-                className="w-32 cursor-pointer accent-[var(--color-accent)]"
-              />
-            </SettingRow>
-            <SettingRow label="Máx. de tokens" description={`${settings.maxTokens}`}>
-              <input
-                type="range"
-                min="256"
-                max="32768"
-                step="256"
-                value={settings.maxTokens}
-                onChange={(e) => { updateSettings({ maxTokens: parseInt(e.target.value) }); showSaved(); }}
-                className="w-32 cursor-pointer accent-[var(--color-accent)]"
-              />
-            </SettingRow>
-          </Section>
+                  {/* Tools */}
+                  <Section title="Ferramentas">
+                    <SettingRow label="Busca na web" description="Chave Tavily para a ferramenta de busca na web">
+                      <ApiKeyInput keyName="TAVILY_API_KEY" placeholder="tvly-..." toolName="web_search" />
+                    </SettingRow>
+                  </Section>
 
-          {/* Speech */}
-          <Section title="Voz">
-            <SettingRow label="Voz para texto" description="Ativa a entrada pelo microfone para ditado por voz">
-              <button
-                onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
-                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-                style={{
-                  background: settings.speechEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-                }}
-              >
-                <span
-                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
-                  style={{
-                    transform: settings.speechEnabled ? 'translateX(20px)' : 'translateX(0)',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  }}
-                />
-              </button>
-            </SettingRow>
-            <SettingRow label="Texto para voz" description="Mostra um botão de leitura em voz alta nas respostas do assistente">
-              <button
-                onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}
-                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-                style={{
-                  background: settings.voiceOutputEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-                }}
-              >
-                <span
-                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
-                  style={{
-                    transform: settings.voiceOutputEnabled ? 'translateX(20px)' : 'translateX(0)',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  }}
-                />
-              </button>
-            </SettingRow>
-            <SettingRow label="Falar respostas automaticamente" description="Lê cada resposta do assistente em voz alta assim que terminar">
-              <button
-                onClick={() => { updateSettings({ voiceAutoplay: !settings.voiceAutoplay }); showSaved(); }}
-                disabled={!settings.voiceOutputEnabled}
-                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
-                style={{
-                  background: settings.voiceAutoplay && settings.voiceOutputEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
-                  opacity: settings.voiceOutputEnabled ? 1 : 0.4,
-                  cursor: settings.voiceOutputEnabled ? 'pointer' : 'default',
-                }}
-              >
-                <span
-                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
-                  style={{
-                    transform: settings.voiceAutoplay && settings.voiceOutputEnabled ? 'translateX(20px)' : 'translateX(0)',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  }}
-                />
-              </button>
-            </SettingRow>
-            <SettingRow label="Voz" description="Backend e voz usados nas respostas faladas">
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{
-                    background: ttsBackend?.available ? 'var(--color-success)' : 'var(--color-text-tertiary)',
-                  }}
-                />
-                <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-                  {ttsBackend === null ? 'Verificando...'
-                    : ttsBackend.available ? `${ttsBackend.backend}${ttsBackend.voice_id ? ` / ${ttsBackend.voice_id}` : ''}`
-                    : 'Não configurado'}
-                </span>
-              </div>
-            </SettingRow>
-            <SettingRow label="Status do backend" description="Requer Whisper, Deepgram ou outro backend de voz">
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{
-                    background: speechBackendAvailable === true ? 'var(--color-success)'
-                      : speechBackendAvailable === false ? 'var(--color-text-tertiary)'
-                      : 'var(--color-text-tertiary)',
-                  }}
-                />
-                <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-                  {speechBackendAvailable === null ? 'Verificando...'
-                    : speechBackendAvailable ? 'Disponível'
-                    : 'Não configurado'}
-                </span>
-              </div>
-            </SettingRow>
-            {!speechBackendAvailable && speechBackendAvailable !== null && (
-              <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-                Configure um backend de voz para usar a entrada por voz.
-                Veja a <a href="https://codeWithNitish01.github.io/OpenUltron/user-guide/tools/" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>documentação</a> para mais detalhes.
-              </div>
-            )}
-          </Section>
+                  {/* Memory */}
+                  <Section title="Memória">
+                    <MemoryStatusRow status={memoryStatus} onRetry={() => { void refreshMemoryStatus(); }} />
+                    <SettingRow label="Usar contexto da memória" description="Injeta automaticamente memórias relevantes nas conversas">
+                      <button
+                        onClick={() => {
+                          const next = !memoryEnabled;
+                          setMemoryEnabled(next);
+                          try { localStorage.setItem('openjarvis-memory-enabled', String(next)); } catch {}
+                          showSaved();
+                        }}
+                        className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                        style={{
+                          background: memoryEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                        }}
+                      >
+                        <span
+                          className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                          style={{
+                            transform: memoryEnabled ? 'translateX(20px)' : 'translateX(0)',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                          }}
+                        />
+                      </button>
+                    </SettingRow>
+                    <SettingRow label="Backend de memória" description="Qual mecanismo de recuperação usar">
+                      <select
+                        value={memoryBackend}
+                        onChange={(e) => {
+                          setMemoryBackend(e.target.value);
+                          try { localStorage.setItem('openjarvis-memory-backend', e.target.value); } catch {}
+                          showSaved();
+                        }}
+                        className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
+                        style={{
+                          background: 'var(--color-bg-secondary)',
+                          color: 'var(--color-text)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      >
+                        <option value="sqlite">sqlite</option>
+                        <option value="faiss">faiss</option>
+                        <option value="bm25">bm25</option>
+                        <option value="colbert">colbert</option>
+                        <option value="hybrid">hybrid</option>
+                      </select>
+                    </SettingRow>
+                    <SettingRow label="Resultados a injetar" description={`${memoryTopK}`}>
+                      <input
+                        type="range"
+                        min="1"
+                        max="20"
+                        step="1"
+                        value={memoryTopK}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value);
+                          setMemoryTopK(v);
+                          try { localStorage.setItem('openjarvis-memory-top-k', String(v)); } catch {}
+                          showSaved();
+                        }}
+                        className="w-32 cursor-pointer accent-[var(--color-accent)]"
+                      />
+                    </SettingRow>
+                    <SettingRow label="Pontuação mínima de relevância" description={`${memoryMinScore}`}>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={memoryMinScore}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          setMemoryMinScore(v);
+                          try { localStorage.setItem('openjarvis-memory-min-score', String(v)); } catch {}
+                          showSaved();
+                        }}
+                        className="w-32 cursor-pointer accent-[var(--color-accent)]"
+                      />
+                    </SettingRow>
+                    <SettingRow label="Máx. de tokens de contexto" description={`${memoryMaxTokens}`}>
+                      <input
+                        type="range"
+                        min="256"
+                        max="8192"
+                        step="256"
+                        value={memoryMaxTokens}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value);
+                          setMemoryMaxTokens(v);
+                          try { localStorage.setItem('openjarvis-memory-max-tokens', String(v)); } catch {}
+                          showSaved();
+                        }}
+                        className="w-32 cursor-pointer accent-[var(--color-accent)]"
+                      />
+                    </SettingRow>
+                  </Section>
 
-          {/* Data */}
-          <Section title="Dados">
-            <SettingRow label="Conversas" description={`${conversations.length} armazenadas localmente`}>
-              <div className="flex gap-2">
-                <button
-                  onClick={handleExport}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
-                >
-                  <Download size={12} /> Exportar
-                </button>
-                <button
-                  onClick={handleImport}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-bg-secondary)')}
-                >
-                  <Upload size={12} /> Importar
-                </button>
-              </div>
-            </SettingRow>
-            <SettingRow label="Apagar todos os dados" description="Exclui permanentemente todas as conversas">
-              <button
-                onClick={handleClear}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                style={{
-                  color: confirmClear ? 'white' : 'var(--color-error)',
-                  background: confirmClear ? 'var(--color-error)' : 'transparent',
-                  border: '1px solid var(--color-error)',
-                }}
-                onMouseEnter={(e) => { if (!confirmClear) e.currentTarget.style.background = 'rgba(220,38,38,0.1)'; }}
-                onMouseLeave={(e) => { if (!confirmClear) e.currentTarget.style.background = 'transparent'; }}
-              >
-                <Trash2 size={12} /> {confirmClear ? 'Clique novamente para confirmar' : 'Apagar'}
-              </button>
-            </SettingRow>
-          </Section>
+                  {/* Model defaults */}
+                  <Section title="Padrões do modelo">
+                    <SettingRow label="Temperatura" description={`${settings.temperature}`}>
+                      <input
+                        type="range"
+                        min="0"
+                        max="2"
+                        step="0.1"
+                        value={settings.temperature}
+                        onChange={(e) => { updateSettings({ temperature: parseFloat(e.target.value) }); showSaved(); }}
+                        className="w-32 cursor-pointer accent-[var(--color-accent)]"
+                      />
+                    </SettingRow>
+                    <SettingRow label="Máx. de tokens" description={`${settings.maxTokens}`}>
+                      <input
+                        type="range"
+                        min="256"
+                        max="32768"
+                        step="256"
+                        value={settings.maxTokens}
+                        onChange={(e) => { updateSettings({ maxTokens: parseInt(e.target.value) }); showSaved(); }}
+                        className="w-32 cursor-pointer accent-[var(--color-accent)]"
+                      />
+                    </SettingRow>
+                  </Section>
 
-          {/* Updates */}
-          <Section title="Atualizações">
-            <SettingRow label="Atualização automática" description="Verifica novas versões do app de desktop automaticamente a cada 30 minutos">
-              <button
-                onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
-                className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors"
-                style={{ background: autoUpdateEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)' }}
-              >
-                <span
-                  className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
-                  style={{
-                    background: 'white',
-                    transform: autoUpdateEnabled ? 'translateX(18px)' : 'translateX(2px)',
-                  }}
-                />
-              </button>
-            </SettingRow>
-            <SettingRow label="Buscar atualizações" description="Verifica manualmente agora se há uma nova versão">
-              <button
-                onClick={handleCheckNow}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
-                style={{ background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)', color: 'var(--color-text)', cursor: 'pointer' }}
-                disabled={updateCheckState === 'checking'}
-              >
-                <RefreshCw size={12} className={updateCheckState === 'checking' ? 'animate-spin' : ''} />
-                {updateCheckState === 'checking' && 'Verificando...'}
-                {updateCheckState === 'available' && 'Atualização disponível — veja o aviso acima'}
-                {updateCheckState === 'latest' && 'Já está atualizado'}
-                {updateCheckState === 'idle' && 'Verificar agora'}
-              </button>
-            </SettingRow>
-          </Section>
+                  {/* Speech */}
+                  <Section title="Voz no chat escrito">
+                    <SettingRow label="Voz para texto" description="Ativa a entrada pelo microfone para ditado por voz">
+                      <button
+                        onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
+                        className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                        style={{
+                          background: settings.speechEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                        }}
+                      >
+                        <span
+                          className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                          style={{
+                            transform: settings.speechEnabled ? 'translateX(20px)' : 'translateX(0)',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                          }}
+                        />
+                      </button>
+                    </SettingRow>
+                    <SettingRow label="Texto para voz" description="Mostra um botão de leitura em voz alta nas respostas do assistente">
+                      <button
+                        onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}
+                        className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                        style={{
+                          background: settings.voiceOutputEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                        }}
+                      >
+                        <span
+                          className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                          style={{
+                            transform: settings.voiceOutputEnabled ? 'translateX(20px)' : 'translateX(0)',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                          }}
+                        />
+                      </button>
+                    </SettingRow>
+                    <SettingRow label="Falar respostas automaticamente" description="Lê cada resposta do assistente em voz alta assim que terminar">
+                      <button
+                        onClick={() => { updateSettings({ voiceAutoplay: !settings.voiceAutoplay }); showSaved(); }}
+                        disabled={!settings.voiceOutputEnabled}
+                        className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                        style={{
+                          background: settings.voiceAutoplay && settings.voiceOutputEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                          opacity: settings.voiceOutputEnabled ? 1 : 0.4,
+                          cursor: settings.voiceOutputEnabled ? 'pointer' : 'default',
+                        }}
+                      >
+                        <span
+                          className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                          style={{
+                            transform: settings.voiceAutoplay && settings.voiceOutputEnabled ? 'translateX(20px)' : 'translateX(0)',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                          }}
+                        />
+                      </button>
+                    </SettingRow>
+                    <SettingRow label="Voz" description="Backend e voz usados nas respostas faladas">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{
+                            background: ttsBackend?.available ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+                          }}
+                        />
+                        <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                          {ttsBackend === null ? 'Verificando...'
+                            : ttsBackend.available ? `${ttsBackend.backend}${ttsBackend.voice_id ? ` / ${ttsBackend.voice_id}` : ''}`
+                            : 'Não configurado'}
+                        </span>
+                      </div>
+                    </SettingRow>
+                    <SettingRow label="Status do backend" description="Requer Whisper, Deepgram ou outro backend de voz">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{
+                            background: speechBackendAvailable === true ? 'var(--color-success)'
+                              : speechBackendAvailable === false ? 'var(--color-text-tertiary)'
+                              : 'var(--color-text-tertiary)',
+                          }}
+                        />
+                        <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                          {speechBackendAvailable === null ? 'Verificando...'
+                            : speechBackendAvailable ? 'Disponível'
+                            : 'Não configurado'}
+                        </span>
+                      </div>
+                    </SettingRow>
+                    {!speechBackendAvailable && speechBackendAvailable !== null && (
+                      <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
+                        Configure um backend de voz para usar a entrada por voz.
+                      </div>
+                    )}
+                  </Section>
 
-          {/* About */}
-          <Section title="Sobre">
-            <div className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-              <p className="mb-2">
-                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>{PRODUTO}</span> — Abstrações de programação para IA no próprio dispositivo.
-              </p>
-              <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
-                Parte do Intelligence Per Watt, uma iniciativa de pesquisa do Stanford SAIL.
-              </p>
-              <div className="flex gap-3 mt-3 text-xs">
-                <a
-                  href="https://openjarvis.stanford.edu/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: 'var(--color-accent)' }}
-                >
-                  Site do projeto
-                </a>
-                <a
-                  href="https://codeWithNitish01.github.io/OpenUltron/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: 'var(--color-accent)' }}
-                >
-                  Documentação
-                </a>
-              </div>
-            </div>
-          </Section>
-        </div>
+                  {/* Updates */}
+                  <Section title="Atualizações">
+                    <SettingRow label="Atualização automática" description="Verifica novas versões do app de desktop automaticamente a cada 30 minutos">
+                      <button
+                        onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
+                        className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors"
+                        style={{ background: autoUpdateEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)' }}
+                      >
+                        <span
+                          className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
+                          style={{
+                            background: 'white',
+                            transform: autoUpdateEnabled ? 'translateX(18px)' : 'translateX(2px)',
+                          }}
+                        />
+                      </button>
+                    </SettingRow>
+                    <SettingRow label="Buscar atualizações" description="Verifica manualmente agora se há uma nova versão">
+                      <button
+                        onClick={handleCheckNow}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                        style={{ background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)', color: 'var(--color-text)', cursor: 'pointer' }}
+                        disabled={updateCheckState === 'checking'}
+                      >
+                        <RefreshCw size={12} className={updateCheckState === 'checking' ? 'animate-spin' : ''} />
+                        {updateCheckState === 'checking' && 'Verificando...'}
+                        {updateCheckState === 'available' && 'Atualização disponível — veja o aviso acima'}
+                        {updateCheckState === 'latest' && 'Já está atualizado'}
+                        {updateCheckState === 'idle' && 'Verificar agora'}
+                      </button>
+                    </SettingRow>
+                  </Section>
+
+                  {/* About */}
+                  <Section title="Sobre">
+                    <div className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+                      <p className="mb-2">
+                        <span className="font-semibold" style={{ color: 'var(--color-text)' }}>{PRODUTO}</span> — Abstrações de programação para IA no próprio dispositivo.
+                      </p>
+                      <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                        Baseado no OpenUltron (Apache-2.0) e no GLaSSIST (MIT).
+                      </p>
+                    </div>
+                  </Section>
+                </div>
+              </details>
+            ),
+          }}
+        />
       </div>
     </div>
   );

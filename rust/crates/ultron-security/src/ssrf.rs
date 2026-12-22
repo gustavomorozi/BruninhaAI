@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn test_ipv4_mapped_ipv6_rfc1918_is_private() {
-        for s in ["::ffff:10.0.0.1", "::ffff:172.16.0.1", "::ffff:192.168.1.1"] {
+        for s in ["::ffff:10.0.0.1", "::ffff:172.16.0.1", "::ffff:192.168.1.1"] {  // fixo-ok: teste
             let v6: Ipv6Addr = s.parse().unwrap();
             assert!(is_private_ip(&IpAddr::V6(v6)), "{s} should be private");
         }
@@ -319,9 +319,9 @@ mod tests {
     #[test]
     fn test_check_ssrf_blocks_ipv4_mapped_rfc1918_url() {
         for url in [
-            "http://[::ffff:10.0.0.1]/",
-            "http://[::ffff:192.168.1.1]/",
-            "http://[::ffff:172.16.0.1]/",
+            "http://[::ffff:10.0.0.1]/",  // fixo-ok: teste
+            "http://[::ffff:192.168.1.1]/",  // fixo-ok: teste
+            "http://[::ffff:172.16.0.1]/",  // fixo-ok: teste
         ] {
             let result = check_ssrf(url);
             assert!(result.is_some(), "{url} must be blocked");

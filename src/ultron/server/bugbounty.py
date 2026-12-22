@@ -22,6 +22,8 @@ ponytail: findings and scope live as JSON under ~/.openjarvis/bugbounty/.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 import os
@@ -306,7 +308,7 @@ def _probe(url: str) -> dict[str, Any] | None:
             url,
             timeout=15,
             follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (Ultron bug-bounty recon)"},
+            headers={"User-Agent": brand.label("Mozilla/5.0 (Ultron bug-bounty recon)")},
         )
     except Exception:
         return None
@@ -425,7 +427,7 @@ def _report(data: dict[str, Any]) -> Path:
     lines = [
         f"# Bug-bounty report: {data['program']}",
         "",
-        f"_Generated {datetime.now():%Y-%m-%d %H:%M} by Ultron — authorized testing only._",
+        brand.label(f"_Generated {datetime.now():%Y-%m-%d %H:%M} by Ultron — authorized testing only._"),
         "",
         "## Scope",
         f"- In scope: {', '.join(data.get('in_scope', [])) or '(none)'}",

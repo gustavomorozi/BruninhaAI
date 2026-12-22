@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from ultron.server import brand
+
 import sys
 from pathlib import Path
 
-SYSTEMD_TEMPLATE = """\
+SYSTEMD_TEMPLATE = brand.label("""\
 [Unit]
 Description=Ultron Gateway Daemon
 After=network.target
@@ -16,7 +18,7 @@ RestartSec=5
 
 [Install]
 WantedBy=default.target
-"""
+""")
 
 LAUNCHD_TEMPLATE = """\
 <?xml version="1.0" encoding="UTF-8"?>

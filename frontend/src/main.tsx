@@ -6,11 +6,14 @@ import { BrowserRouter } from 'react-router';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
 import { UltronPage } from './pages/UltronPage';
-import { initApiBase } from './lib/api';
-import { onPhone } from './lib/phone';
+import { apiFetch, authHeaders, initApiBase } from './lib/api';
+import { hub, onPhone } from './lib/phone';
 import { initAnalytics } from './lib/analytics';
 import './index.css';
-import { PRODUTO } from './lib/marca';
+import { aoMudarMarca, getMarca } from './lib/marca';
+import { ligarMarcaECor } from './lib/corServidor';
+import { aplicarLeve } from './lib/leve';
+import { aplicarTema } from './lib/tema';
 
 function applyTheme() {
   try {
@@ -28,6 +31,8 @@ function applyTheme() {
 }
 
 applyTheme();
+aplicarLeve();
+aplicarTema();
 
 // Fetch the API base URL from the Tauri backend before rendering.
 // This ensures ULTRON_PORT is defined in one place (the Rust backend).
@@ -37,9 +42,20 @@ initApiBase().finally(() => {
   // a slow/failed identity fetch never delays UI render.
   void initAnalytics();
 
-  document.title = PRODUTO;
+  const titular = () => {
+    document.title = getMarca().product_name;
+  };
+  titular();
+  aoMudarMarca(titular);
+  void ligarMarcaECor(
+    () => (onPhone() ? fetch(`${hub()}/v1/assistant/brand`, { headers: authHeaders() }) : apiFetch('/v1/assistant/brand')),
+    async (corpo) => {
+      if (onPhone()) return; // a bandeja e a bolinha são do PC
+      await apiFetch('/v1/assistant/brand', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: corpo });
+    },
+  );
 
-createRoot(document.getElementById('root')!).render(
+  createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
         <BrowserRouter>

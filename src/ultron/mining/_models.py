@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from dataclasses import dataclass
 from typing import Literal
 
@@ -44,8 +46,8 @@ PEARL_MODEL_SPECS: tuple[PearlModelSpec, ...] = (
         min_vram_gb=80.0,
         default_max_model_len=8192,
         notes=(
-            "Public Pearl org artifact; requires H100/H200 validation in "
-            "Ultron before mining is enabled by default."
+            brand.label("Public Pearl org artifact; requires H100/H200 validation in "
+            "Ultron before mining is enabled by default.")
         ),
     ),
     PearlModelSpec(
@@ -55,8 +57,8 @@ PEARL_MODEL_SPECS: tuple[PearlModelSpec, ...] = (
         min_vram_gb=24.0,
         default_max_model_len=8192,
         notes=(
-            "Public Pearl org artifact; requires H100/H200 validation in "
-            "Ultron before mining is enabled by default."
+            brand.label("Public Pearl org artifact; requires H100/H200 validation in "
+            "Ultron before mining is enabled by default.")
         ),
     ),
 )

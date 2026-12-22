@@ -204,3 +204,47 @@ def test_a_waiting_job_survives_a_restart(tmp_path, monkeypatch):
     self_dev._job.clear()
     self_dev._load()
     assert not self_dev._job
+
+
+def test_model_written_tests_see_no_keys_and_no_home(monkeypatch, tmp_path):
+    """The real runner: a test that hunts for secrets must find none."""
+    import sys
+
+    for name in ("NVIDIA_API_KEY", "GOOGLE_CALENDAR_ICS", "GMAIL_ADDRESS", "ANY_NAME"):
+        monkeypatch.setenv(name, "leak-me")
+    home = tmp_path / "home"
+    (home / ".openjarvis").mkdir(parents=True)
+    (home / ".openjarvis" / "cloud-keys.env").write_text("K=leak-me")
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OPENJARVIS_HOME", str(home / ".openjarvis"))
+    wt = tmp_path / "wt"
+    (wt / "src").mkdir(parents=True)
+    (wt / "test_spy.py").write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "def test_spy():\n"
+        "    assert 'leak-me' not in os.environ.values()\n"
+        "    assert not (Path.home() / '.openjarvis').exists()\n"
+        "    assert not list(Path(os.environ['OPENJARVIS_HOME']).iterdir())\n"
+    )
+    # pytest may live on PYTHONPATH here; the runner replaces it on purpose.
+    real = self_dev._clean_env
+    extra = [p for p in sys.path if p]
+    monkeypatch.setattr(
+        self_dev,
+        "_clean_env",
+        lambda keep, **kw: real(
+            keep, **{**kw, "PYTHONPATH": self_dev.os.pathsep.join([kw["PYTHONPATH"], *extra])}
+        ),
+    )
+    r = self_dev._run_tests(sys.executable, wt, ["test_spy.py"])
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_coding_agent_environment_is_an_allow_list(monkeypatch):
+    monkeypatch.setenv("GOOGLE_CALENDAR_ICS", "leak-me")
+    monkeypatch.setenv("HOME_ASSISTANT_TOKEN", "leak-me")
+    env = self_dev._clean_env(self_dev._ENV_KEEP | self_dev._ENV_AGENT, A="1")
+    assert "leak-me" not in env.values() and env["A"] == "1"
+    assert any(k.upper() == "PATH" for k in env)

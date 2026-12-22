@@ -1,0 +1,61 @@
+name: Relatar um problema
+description: Algo não funcionou como deveria
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Este espaço é público. **Não cole** tokens, senhas, o conteúdo do `cloud-keys.env`,
+        o endereço da sua casa na internet nem gravações de voz.
+        Falha de segurança? Veja o [SECURITY.md](../blob/main/SECURITY.md) e não abra um relato aqui.
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu e o que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como repetir
+      placeholder: |
+        1. Abri a assistente
+        2. Falei "..."
+        3. Ela respondeu "..."
+    validations:
+      required: true
+  - type: dropdown
+    id: parte
+    attributes:
+      label: Onde acontece
+      options:
+        - Instalação ou desinstalação
+        - Ativação pelo nome ou microfone
+        - Voz ou resposta
+        - Home Assistant
+        - Controle do computador
+        - Tela
+        - Satélite
+        - Não sei
+    validations:
+      required: true
+  - type: input
+    id: versoes
+    attributes:
+      label: Versões
+      placeholder: Windows 11, Edge 143, Home Assistant 2026.12, commit abc1234
+    validations:
+      required: true
+  - type: textarea
+    id: registros
+    attributes:
+      label: Registros (opcional)
+      description: Leia antes de colar e apague nomes, endereços, e-mails e chaves.
+      render: text
+  - type: checkboxes
+    id: conferi
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Conferi que não há senhas, tokens nem dados pessoais neste relato.
+          required: true

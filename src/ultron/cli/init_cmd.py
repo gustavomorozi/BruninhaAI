@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from pathlib import Path
 from typing import Optional
 
@@ -265,7 +267,7 @@ def _do_download(engine: str, model: str, spec, console: Console) -> None:
 @click.option(
     "--host",
     default=None,
-    help="Remote engine host URL (e.g. http://192.168.1.50:11434).",
+    help="Remote engine host URL (e.g. http://server.local:11434).",
 )
 @click.option(
     "--digest",
@@ -522,7 +524,7 @@ sources = ["hackernews", "news_rss"]
     soul_path = DEFAULT_CONFIG_DIR / "SOUL.md"
     if not soul_path.exists():
         soul_path.write_text(
-            "# Agent Persona\n\nYou are Ultron, a helpful personal AI assistant.\n",
+            brand.say("# Agent Persona\n\nYou are Ultron, a helpful personal AI assistant.\n"),
             encoding="utf-8",
         )
 

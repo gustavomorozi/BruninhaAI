@@ -30,6 +30,7 @@ REVIEW.md's no-silent-failure discipline.
 
 from __future__ import annotations
 
+
 import os
 from pathlib import Path
 
@@ -71,8 +72,9 @@ def _reject_source_tree(path: Path) -> Path:
             pass  # Good — not inside the source tree.
         else:
             raise ConfigurationError(
-                f"Ultron home ({path}) is inside the source tree "
-                f"({source_root}). Ultron refuses to write runtime state "
+                # No brand name here: reading it needs this very directory.
+                f"The settings folder ({path}) is inside the source tree "
+                f"({source_root}). The assistant refuses to write runtime state "
                 "inside its own repo. Set OPENJARVIS_HOME (or XDG_DATA_HOME) "
                 "to a directory outside the repo (default: ~/.openjarvis)."
             )

@@ -1,16 +1,9 @@
-## What does this PR do?
+## O que muda e por quê
 
-<!-- Brief description of the change and its motivation -->
+## Como foi testado
 
-## How was this tested?
-
-<!-- Describe tests added or manual testing performed -->
-
-## Checklist
-
-- [ ] Tests pass (`uv run pytest tests/ -v`)
-- [ ] Linter passes (`uv run ruff check src/ tests/`)
-- [ ] Formatter passes (`uv run ruff format --check src/ tests/`)
-- [ ] New/changed public API has docstrings
-- [ ] Follows registry pattern (if adding new component)
-- [ ] Documentation updated (if applicable)
+- [ ] `python scripts/verifica_segredos.py` não encontrou nada
+- [ ] `python -m pytest tests/bruninha` passou
+- [ ] `npx tsc --noEmit` em `frontend` passou, se a tela mudou
+- [ ] Nenhum teste acionou portão, porta, cadeado ou outro aparelho real
+- [ ] Arquivo do OpenUltron ou do GLaSSIST alterado está citado no `CHANGES.md`

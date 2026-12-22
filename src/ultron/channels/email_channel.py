@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import os
 import smtplib
@@ -123,7 +125,7 @@ class EmailChannel(BaseChannel):
             msg["To"] = channel
             msg["Subject"] = (metadata or {}).get(
                 "subject",
-                "Message from Ultron",
+                brand.say("Message from Ultron"),
             )
             if conversation_id:
                 msg["In-Reply-To"] = conversation_id

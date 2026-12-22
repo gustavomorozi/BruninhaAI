@@ -13,6 +13,7 @@ from ultron.channels._stubs import ChannelMessage, ChannelStatus
 from ultron.channels.whatsapp_baileys import WhatsAppBaileysChannel
 from ultron.core.events import EventBus, EventType
 from ultron.core.registry import ChannelRegistry
+from ultron.server import brand
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +46,7 @@ class TestInit:
     def test_defaults(self):
         ch = WhatsAppBaileysChannel()
         assert ch._auth_dir == ""
-        assert ch._assistant_name == "Ultron"
+        assert ch._assistant_name == brand.label("Ultron")
         assert ch._assistant_has_own_number is False
         assert ch._status == ChannelStatus.DISCONNECTED
         assert ch._process is None

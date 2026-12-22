@@ -7,6 +7,8 @@ rewards guides the optimizer toward better configurations.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 import re
@@ -119,7 +121,7 @@ class LLMOptimizer:
     def _build_initial_prompt(self) -> str:
         """Construct the prompt for the initial config proposal."""
         lines: List[str] = []
-        lines.append("You are optimizing an Ultron AI system configuration.")
+        lines.append(brand.say("You are optimizing an Ultron AI system configuration."))
         lines.append("")
         lines.append(self.search_space.to_prompt_description())
         lines.append("## Objective")
@@ -150,7 +152,7 @@ class LLMOptimizer:
     ) -> str:
         """Construct the full prompt for propose_next."""
         lines: List[str] = []
-        lines.append("You are optimizing an Ultron AI system configuration.")
+        lines.append(brand.say("You are optimizing an Ultron AI system configuration."))
         lines.append("")
         lines.append(self.search_space.to_prompt_description())
 
@@ -194,7 +196,7 @@ class LLMOptimizer:
     ) -> str:
         """Construct the prompt for analyze_trial."""
         lines: List[str] = []
-        lines.append("Analyze this Ultron evaluation result.")
+        lines.append(brand.label("Analyze this Ultron evaluation result."))
         lines.append("")
 
         lines.append("## Configuration")
@@ -438,7 +440,7 @@ class LLMOptimizer:
     ) -> str:
         """Build prompt for primitive-targeted mutation."""
         lines: List[str] = []
-        lines.append("You are optimizing an Ultron AI system configuration.")
+        lines.append(brand.say("You are optimizing an Ultron AI system configuration."))
         lines.append("")
         lines.append(self.search_space.to_prompt_description())
 
@@ -475,7 +477,7 @@ class LLMOptimizer:
     ) -> str:
         """Build prompt for merging frontier configs."""
         lines: List[str] = []
-        lines.append("You are optimizing an Ultron AI system configuration.")
+        lines.append(brand.say("You are optimizing an Ultron AI system configuration."))
         lines.append("")
         lines.append(self.search_space.to_prompt_description())
 

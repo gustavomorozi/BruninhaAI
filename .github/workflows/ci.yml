@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Só leitura: nada aqui publica, implanta ou usa segredos.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  segredos:
+    name: Segredos e dados pessoais
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # o histórico inteiro também é verificado
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python scripts/verifica_segredos.py
+
+  python:
+    name: Python (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONPATH: src
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Compilar todos os arquivos Python
+        run: git ls-files -z '*.py' | xargs -0 -n 200 python -m py_compile
+      # Só o que estes testes importam, nas versões do uv.lock. A instalação completa
+      # (modelos, Rust) não é necessária: rede, áudio e programas são simulados.
+      - name: Instalar dependências dos testes
+        run: >
+          python -m pip install --only-binary :all:
+          pytest==9.2.0 fastapi==0.136.3 starlette==1.6.0 pydantic==2.14.3
+          httpx==0.28.1 uvicorn==0.54.0 python-multipart==0.0.32
+          click==8.5.1 rich==14.3.2 tomlkit==0.15.2 tzdata==2025.3 psutil==7.2.2
+          numpy==2.2.6 openai==2.54.0 pyyaml==6.0.3 requests==2.33.0
+      - name: Testes do BruninhaAI
+        # O controle da área de trabalho só existe no Windows (ctypes.windll ao importar).
+        run: >
+          python -m pytest -q tests/bruninha
+          ${{ runner.os != 'Windows' && '--ignore=tests/bruninha/test_clique_por_nome.py' || '' }}
+      - name: Testes do satélite
+        working-directory: satellite
+        run: |
+          python test_lock_guard.py
+          python test_shared_config.py
+
+  frontend:
+    name: Tipos do frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts --no-audit --no-fund --engine-strict=false
+      - run: npx --no-install tsc --noEmit -p tsconfig.json

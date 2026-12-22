@@ -10,7 +10,7 @@ import {
 import { useAppStore } from '../lib/store';
 import { isEmbedOnlyModel } from '../lib/model-capabilities';
 import { InferenceRecoveryButton, InferenceSourceSetup } from './InferenceSourceSetup';
-import { PRODUTO } from '../lib/marca';
+import { useMarca } from '../lib/marca';
 
 const STEPS = [
   { key: 'ollama_ready', label: 'Motor de inferência', icon: Cpu, detail: 'Iniciando o Ollama...' },
@@ -79,6 +79,7 @@ function StepRow({
 }
 
 export function SetupScreen({ onReady }: { onReady: () => void }) {
+  const { product_name: PRODUTO } = useMarca();
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [statusChecked, setStatusChecked] = useState(false);
   const [setupInitiated, setSetupInitiated] = useState(false);

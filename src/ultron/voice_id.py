@@ -1,9 +1,13 @@
-"""Voice identification: Ultron answers only its owner's voice.
+"""Voice identification: the assistant answers only its owner's voice.
 
-On first start (or "learn my voice") the owner talks three times; Ultron keeps
+Optional (ASSISTANT_ONLY_MY_VOICE). The owner reads three lines; the assistant keeps
 a voiceprint (the average speaker embedding) in ~/.openjarvis/voiceid/. After that
-every utterance is compared with it, and other voices (its own echo, the TV,
-other people) are ignored.
+every request is compared with it, and other voices (its own echo, the TV,
+other people) are refused.
+
+A voiceprint belongs to a microphone: one made in the window scored 0.02 to 0.10 on the
+same person heard by another mic. So each one is saved under the mic that recorded it.
+With the setting absent, an existing voiceprint keeps the check on.
 
 Model: WeSpeaker ResNet34 trained on VoxCeleb (CC BY 4.0), run with onnxruntime.
 Input is 80-band Kaldi-style log-mel filterbanks, computed here with numpy.
@@ -12,13 +16,16 @@ Without the model or a voiceprint, everyone is let through (the feature is off).
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
 from ultron.core.paths import get_config_dir
+from ultron.server import brand
 
 log = logging.getLogger("ultron.voice_id")
 DIR = get_config_dir() / "voiceid"
@@ -31,10 +38,15 @@ MIN_SECONDS = 0.8  # shorter clips ("yes", "stop") can't be judged: let them thr
 SR = 16000
 # Read-aloud lines for learning a voice, like phone assistants use.
 LINES = [
-    "Ultron, como está o tempo hoje?",
-    "Ultron, abra meu e-mail e leia a última mensagem.",
-    "Ultron, marque um timer de dez minutos e me lembre de me alongar.",
+    f"{brand.DEFAULT_NAME}, como está o tempo hoje?",
+    f"{brand.DEFAULT_NAME}, abra meu e-mail e leia a última mensagem.",
+    f"{brand.DEFAULT_NAME}, marque um timer de dez minutos e me lembre de me alongar.",
 ]
+
+
+def lines() -> list[str]:
+    """LINES with the chosen name. A voice print is of the voice, not the words."""
+    return [line.replace(brand.DEFAULT_NAME, brand.name()) for line in LINES]
 
 
 @lru_cache(maxsize=1)
@@ -75,8 +87,6 @@ SHA256 = "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068"
 
 def ensure_model() -> bool:
     """Ensure the cached model matches its pinned checksum, downloading if needed."""
-    import hashlib
-
     import httpx
 
     try:
@@ -108,7 +118,11 @@ def ensure_model() -> bool:
 def _session():
     import onnxruntime as ort
 
-    return ort.InferenceSession(str(MODEL), providers=["CPUExecutionProvider"])
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 2) // 2))
+    return ort.InferenceSession(
+        str(MODEL), options, providers=["CPUExecutionProvider"]
+    )
 
 
 def embed(audio: np.ndarray) -> np.ndarray:
@@ -117,29 +131,69 @@ def embed(audio: np.ndarray) -> np.ndarray:
     return out / np.linalg.norm(out)
 
 
-def enroll(clips: list[np.ndarray]) -> None:
-    """Save the owner's voiceprint: the average of a few clips of them talking."""
+def _print_of(mic: str = "") -> Path:
+    """The voiceprint file of a mic: "" is the assistant's window (the browser's mic)."""
+    if not mic:
+        return PRINT
+    return PRINT.with_name(f"owner-{hashlib.sha1(mic.encode()).hexdigest()[:10]}.npy")
+
+
+def _prints() -> list[Path]:
+    return sorted(PRINT.parent.glob("owner*.npy"))
+
+
+def enroll(clips: list[np.ndarray], mic: str = "") -> None:
+    """Save the owner's voiceprint for *mic*: the average of a few clips of them talking."""
     mean = np.mean([embed(c) for c in clips], axis=0)
-    DIR.mkdir(parents=True, exist_ok=True)
-    np.save(PRINT, mean / np.linalg.norm(mean))
-    _owner.cache_clear()
+    path = _print_of(mic)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.save(path, mean / np.linalg.norm(mean))
+    _load.cache_clear()
 
 
 def forget() -> bool:
-    """Delete the voiceprint (everyone is heard again). True if there was one."""
-    had = PRINT.exists()
-    PRINT.unlink(missing_ok=True)
-    _owner.cache_clear()
-    return had
+    """Delete every voiceprint (everyone is heard again). True if there was one."""
+    found = _prints()
+    for path in found:
+        path.unlink(missing_ok=True)
+    _load.cache_clear()
+    return bool(found)
 
 
-@lru_cache(maxsize=1)
-def _owner() -> np.ndarray | None:
-    return np.load(PRINT) if PRINT.exists() else None
+@lru_cache(maxsize=4)
+def _load(path: Path, _changed: int) -> np.ndarray:
+    return np.load(path)
+
+
+def _owner(mic: str = "") -> np.ndarray | None:
+    """The voiceprint made with *mic*; without one, any other, so a check that is on
+    never lets everybody in. Read again when the file changes (the window's server and
+    the tray app are two processes)."""
+    for path in (_print_of(mic), PRINT, *_prints()):
+        try:
+            return _load(path, path.stat().st_mtime_ns)
+        except OSError:
+            continue
+    return None
+
+
+_owner.cache_clear = _load.cache_clear
+
+
+def only_mine() -> bool:
+    """ASSISTANT_ONLY_MY_VOICE; when it was never set, on if a voiceprint exists."""
+    key = "ASSISTANT_ONLY_MY_VOICE"
+    value = (brand._from_file(key) or brand.setting(key)).lower()
+    return value in ("1", "true", "yes", "on", "sim") if value else bool(_prints())
+
+
+def learned_here(mic: str) -> bool:
+    """A voiceprint made with this very microphone exists."""
+    return _print_of(mic).exists()
 
 
 def active() -> bool:
-    return MODEL.exists() and _owner() is not None
+    return only_mine() and MODEL.exists() and _owner() is not None
 
 
 def _speech_seconds(audio: np.ndarray) -> float:
@@ -153,18 +207,18 @@ def _speech_seconds(audio: np.ndarray) -> float:
     return float((rms > 0.15 * rms.max()).sum() * 0.02) if rms.max() > 0 else 0.0
 
 
-def score(audio: np.ndarray) -> float | None:
+def score(audio: np.ndarray, mic: str = "") -> float | None:
     """Similarity to the owner (about -1..1), or None when it can't be judged."""
     if not active() or _speech_seconds(audio) < MIN_SECONDS:
         return None
-    return float(embed(audio) @ _owner())
+    return float(embed(audio) @ _owner(mic))
 
 
-def is_owner(audio: np.ndarray) -> bool:
+def is_owner(audio: np.ndarray, mic: str = "") -> bool:
     """True unless voice ID is on and this clearly isn't the owner speaking."""
     try:
-        s = score(audio)
-    except Exception as exc:  # a broken model must never make Ultron deaf
+        s = score(audio, mic)
+    except Exception as exc:  # a broken model must never make it deaf
         log.warning("Voice ID failed: %s", exc)
         return True
     if s is not None:

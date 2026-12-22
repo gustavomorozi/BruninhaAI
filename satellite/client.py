@@ -2,12 +2,20 @@
 Enhanced HomeAssistantClient with dynamic pipeline list support
 """
 import json
+import re
 import asyncio
 import time
 import websockets
+import lock_guard
 import utils
 
 logger = utils.setup_logger()
+
+# Replies that mention a gate, door, lock, garage or padlock.
+_LOCK_TOPIC = re.compile(
+    r"\b(?:port[aã]o\w*|port[aã]ozinho|port[oõ]es|port(?:a|inha)s?|fechaduras?|garage[mn]\w*|cadeados?|"
+    r"doors?|gates?|garages?|(?:pad)?locks?)\b", re.I)
+
 
 class HomeAssistantClient:
     """Enhanced Home Assistant client class with pipeline support."""
@@ -25,6 +33,8 @@ class HomeAssistantClient:
         
         self.websocket = None
         self.message_id = 1
+        self._intent_run_id = None
+        self._intent_params = {}
         self.stt_binary_handler_id = None
         self.connected = False
         self.audio_url = None
@@ -37,10 +47,7 @@ class HomeAssistantClient:
         
     async def connect(self):
         """Establish WebSocket connection with Home Assistant."""
-        if self.host.startswith(('localhost', '127.0.0.1', '192.168.', '10.', '172.')):
-            protocol = "ws"
-        else:
-            protocol = "wss"
+        protocol = "wss" if utils.shared_config.uses_tls(self.host) else "ws"
         uri = f"{protocol}://{self.host}/api/websocket"
         logger.info(f"Connecting to Home Assistant: {uri}")
         
@@ -212,6 +219,8 @@ class HomeAssistantClient:
     async def start_assist_pipeline(self, timeout_seconds=300):
         """Start Assist pipeline from STT to TTS stage with timeout."""
         logger.info("Starting Assist pipeline")
+        self.audio_url = None
+        self._intent_run_id = None
         
         if self.pipeline_id and not self.validate_pipeline_id(self.pipeline_id):
             logger.warning(f"Pipeline ID '{self.pipeline_id}' not available")
@@ -219,8 +228,10 @@ class HomeAssistantClient:
         
         pipeline_params = {
             "type": "assist_pipeline/run",
-            "start_stage": "stt", 
-            "end_stage": "tts",
+            "start_stage": "stt",
+            # Only the transcription: receive_response checks the text against
+            # lock_guard and only then runs intent and TTS.
+            "end_stage": "stt",
             "input": {
                 "sample_rate": self.sample_rate
             },
@@ -242,6 +253,9 @@ class HomeAssistantClient:
             logger.info(f"Using pipeline ID: {self.pipeline_id}")
         else:
             logger.info("Using default pipeline")
+
+        self._intent_params = {
+            **pipeline_params, "start_stage": "intent", "end_stage": "tts"}
             
         await self.websocket.send(json.dumps({
             "id": self.message_id,
@@ -359,6 +373,41 @@ class HomeAssistantClient:
                 
                 try:
                     response_json = json.loads(response)
+
+                    if (response_json.get('type') == 'event' and
+                            response_json.get('event', {}).get('type') == 'stt-end'):
+                        stt_text = ((response_json['event'].get('data') or {})
+                                    .get('stt_output') or {}).get('text') or ''
+                        context = getattr(self, '_conversation_context', None)
+                        if lock_guard.blocked(stt_text) or (context and lock_guard.blocked_prompt(
+                                context, getattr(self, '_original_question', ''))):
+                            logger.warning("Lock guard: request refused, not sent to the agent")
+                            self._conversation_context = None
+                            if context and self.conversation_manager:
+                                self.conversation_manager.cancel_conversation()
+                            self.audio_url = None
+                            return [{"type": "event", "event": {"type": "intent-end", "data": {
+                                "intent_output": {"response": {"speech": {"plain": {
+                                    "speech": lock_guard.REFUSAL}}}}}}}]
+                        if not context:
+                            results.append(response_json)
+                            self._intent_run_id = self.message_id
+                            self.message_id += 1
+                            await self.websocket.send(json.dumps({
+                                "id": self._intent_run_id,
+                                **self._intent_params,
+                                "input": {"text": stt_text},
+                            }))
+                            continue
+
+                    if self._intent_run_id is not None:
+                        if response_json.get('id') != self._intent_run_id:
+                            continue  # the end of the transcription run
+                        if response_json.get('type') == 'result':
+                            if response_json.get('success', True):
+                                continue
+                            response_json = {"type": "event", "event": {
+                                "type": "error", "data": response_json.get('error') or {}}}
                     
                     # Handle conversation context by calling conversation.process directly  
                     if (hasattr(self, '_conversation_context') and self._conversation_context and
@@ -578,7 +627,13 @@ class HomeAssistantClient:
                         event_data = response_json.get("event", {}).get("data", {}) or {}
                         conv_id = (event_data.get("conversation_id")
                                    or (event_data.get("intent_output") or {}).get("conversation_id"))
-                        if conv_id:
+                        said = ((((event_data.get("intent_output") or {}).get("response") or {})
+                                 .get("speech") or {}).get("plain") or {}).get("speech") or ""
+                        if _LOCK_TOPIC.search(said):
+                            # "Fecho o portão?" -> the next "sim" must not find that question.
+                            self._last_conversation_id = None
+                            logger.info("Conversation about a door or gate: history dropped")
+                        elif conv_id:
                             self._last_conversation_id = conv_id
                             self._last_conversation_ts = time.time()
                             logger.info(f"🔗 Captured conversation_id: {conv_id}")
@@ -712,88 +767,10 @@ class HomeAssistantClient:
             logger.error(f"Error sending TTS message: {e}")
             return False
     
-    async def process_voice_command_with_context(self, audio_data, context):
-        """Process voice command with context through HA pipeline."""
-        try:
-            logger.info(f"Processing voice command with context: {context}")
-            
-            # Start pipeline with context as prefix
-            pipeline_params = {
-                "type": "assist_pipeline/run", 
-                "start_stage": "stt",
-                "end_stage": "intent",
-                "input": {
-                    "sample_rate": self.sample_rate
-                },
-                "context": context  # Add context for HA to understand
-            }
-            
-            if self.pipeline_id:
-                pipeline_params["pipeline"] = self.pipeline_id
-            
-            # Send pipeline start message
-            await self.websocket.send(json.dumps({
-                "id": self.message_id,
-                **pipeline_params
-            }))
-            
-            pipeline_id = self.message_id
-            self.message_id += 1
-            
-            # Send audio data
-            await self.websocket.send(audio_data)
-            
-            # End audio stream
-            await self.websocket.send(json.dumps({
-                "id": self.message_id,
-                "type": "assist_pipeline/run",
-                "stage": "stt",
-                "event": "end"
-            }))
-            self.message_id += 1
-            
-            # Wait for pipeline results
-            while True:
-                response = await asyncio.wait_for(
-                    self.websocket.recv(), 
-                    timeout=30.0
-                )
-                
-                result = json.loads(response)
-                
-                # Check if this is our pipeline response
-                if result.get("id") == pipeline_id:
-                    if result.get("type") == "result":
-                        if result.get("success", False):
-                            logger.info(f"Pipeline processed successfully: {result}")
-                            return {"success": True, "result": result}
-                        else:
-                            error = result.get("error", {})
-                            logger.warning(f"Pipeline failed: {error}")
-                            return {"success": False, "error": error}
-                    
-                    # Handle intermediate events
-                    elif result.get("type") == "event":
-                        event_type = result.get("event", {}).get("type")
-                        if event_type == "intent-end":
-                            intent_output = result.get("event", {}).get("data", {})
-                            logger.info(f"Intent recognized: {intent_output}")
-                            
-                            # Check if HA executed an action
-                            if intent_output.get("intent", {}).get("name"):
-                                return {"success": True, "intent": intent_output}
-                        
-                        elif event_type in ["error", "run-end"]:
-                            break
-                
-        except Exception as e:
-            logger.error(f"Error processing voice command with context: {e}")
-            return {"success": False, "error": str(e)}
-    
     async def call_service(self, service_call):
         """Call a Home Assistant service."""
         try:
-            # Parse service call (e.g., "script.make_coffee" or "light.turn_on")
+            # Parse service call (e.g., "script.exemplo" or "light.turn_on")
             if '.' not in service_call:
                 logger.error(f"Invalid service call format: {service_call}")
                 return False

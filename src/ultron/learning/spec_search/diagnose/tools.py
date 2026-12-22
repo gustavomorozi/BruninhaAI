@@ -13,6 +13,8 @@ See spec §5.2.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 from typing import Any
 
@@ -418,7 +420,7 @@ def build_diagnostic_tools(
         ),
         DiagnosticTool(
             name="get_current_config",
-            description="Read the current Ultron config.toml.",
+            description=brand.label("Read the current Ultron config.toml."),
             parameters={"type": "object", "properties": {}},
             fn=_get_current_config,
         ),

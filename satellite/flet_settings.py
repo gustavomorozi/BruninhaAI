@@ -381,7 +381,7 @@ class FletSettingsApp:
             label="Home Assistant Server Address",
             value=current_settings['HA_HOST'],
             prefix_icon=ft.Icons.HOME,
-            helper_text="e.g., homeassistant.local:8123 or 192.168.1.100:8123",
+            helper_text="e.g., homeassistant.local:8123",
             expand=True
         )
         

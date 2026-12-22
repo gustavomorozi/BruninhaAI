@@ -7,6 +7,10 @@ search:
 
 # Quick Start
 
+!!! warning "Página herdada do OpenUltron"
+    Os comandos `curl | bash` desta página instalam o **OpenUltron**, o projeto original, de outra pessoa,
+    e não o BruninhaAI. Para o BruninhaAI, no Windows, siga o [README](https://github.com/gustavomorozi/BruninhaAI#readme).
+
 !!! tip "Running `ultron` commands"
     Every `ultron ...` example below assumes you have either activated the project venv
     (`source .venv/bin/activate`) or are prefixing each command with `uv run`. A bare

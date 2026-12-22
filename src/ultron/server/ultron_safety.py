@@ -51,6 +51,12 @@ _OTP = re.compile(
     r"(?i)\b(otp|one[- ]time|verification|security|login|sign[- ]?in|auth\w*|confirmation)\b"
     r"([^.\n\d]{0,40}?)\b(\d{4,8})\b"
 )
+# Portuguese typed without the accent: "e" for "é" (speech-to-text does it too).
+_SEM_ACENTO = re.compile(
+    r"(?i)\b((?:(?:senhas?|password|pin)(?:\s+d[aeo]\s+[\w-]+){0,2}|c[oó]digo(?:\s+de\s+\w+)?)\s+e\s+)"
+    r"(?!(?:o|a|os|as|um|uma|de|do|da|que|depois|muito|para|pra|"
+    r"n[aã]o|se|como|quando|meu|minha|seu|sua|eu|ele|ela|usu[aá]rio|login|e-?mail|nome|senha|c[oó]digo|chave)\b)(?![\[<])([^\s,;]+)"
+)
 _CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 
 
@@ -86,10 +92,15 @@ def _env_secrets() -> list[str]:
 def redact(text: str) -> str:
     if not text:
         return text
+    from ultron.server import model_guard
+
+    # Portuguese labels, CPF, Wi-Fi passwords and our keys in base64 or URLs.
+    text = model_guard.redact_secrets(text)
     for value in _env_secrets():
         text = text.replace(value, HIDDEN)
     for pat in _PATTERNS:
         text = pat.sub(HIDDEN, text)
+    text = _SEM_ACENTO.sub(lambda m: f"{m.group(1)}{HIDDEN}", text)
     text = _LABELLED.sub(lambda m: f"{m.group(1)}{m.group(2)}{HIDDEN}", text)
     text = _OTP.sub(lambda m: f"{m.group(1)}{m.group(2)}{HIDDEN}", text)
 
@@ -101,7 +112,9 @@ def redact(text: str) -> str:
 
 
 def looks_secret(text: str) -> bool:
-    return redact(text) != text
+    from ultron.server.model_guard import strip_invisible
+
+    return redact(text) != strip_invisible(text)
 
 
 # -- action log ----------------------------------------------------------------
@@ -160,6 +173,11 @@ if __name__ == "__main__":
         "my password: hunter2!": "hunter2",
         "card 4111 1111 1111 1111 exp": "4111",
         "env zzzz-my-own-key-value-123 here": "zzzz",
+        "Seu código de verificação é 482913": "482913",
+        "Código de acesso: 5521": "5521",
+        "senha: hunter2x": "hunter2x",
+        "Sua senha é Abacate99": "Abacate99",
+        "CPF 529.982.247-25": "529",
     }
     for raw, gone in cases.items():
         out = redact(raw)

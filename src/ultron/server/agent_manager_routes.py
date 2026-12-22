@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import contextvars
 import logging
 import re as _re
@@ -2543,9 +2545,9 @@ def create_agent_manager_router(
             payload: Dict[str, str] = {
                 "number": to_number,
                 "content": (
-                    "Hello from your Ultron agent! "
+                    brand.label("Hello from your Ultron agent! "
                     "Text this number anytime to search your "
-                    "personal data. Reply with any question to try it."
+                    "personal data. Reply with any question to try it.")
                 ),
             }
             if from_number:

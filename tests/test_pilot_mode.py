@@ -116,10 +116,13 @@ def test_one_run_at_a_time_and_idle_switch_off(monkeypatch):
     assert p._RUN.acquire(blocking=False)
     try:
         assert list(p.run("t", "anything", lambda *a: "")) == [
-            "I'm already driving. Press Esc twice to stop me first."
+            "Já estou no controle. Aperte Esc duas vezes para me parar primeiro."
         ]
     finally:
         p._RUN.release()
+    monkeypatch.delenv("ASSISTANT_PILOT", raising=False)
+    assert "Configurações" in p.set_on(True) and not p.active()
+    monkeypatch.setenv("ASSISTANT_PILOT", "1")
     p.set_on(True)
     assert p.active()
     p.STATE["at"] -= p.IDLE_S + 1

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import threading
 from functools import wraps
@@ -874,11 +876,11 @@ def create_connectors_router():
         _style = "font-family:system-ui;text-align:center;padding:60px"
         return HTMLResponse(
             content=(
-                f"<html><body style='{_style}'>"
+                brand.label(f"<html><body style='{_style}'>"
                 "<h2 style='color:#22c55e'>Connected!</h2>"
                 "<p>You can close this tab and return to Ultron.</p>"
                 "<script>setTimeout(()=>window.close(),2000)</script>"
-                "</body></html>"
+                "</body></html>")
             )
         )
 

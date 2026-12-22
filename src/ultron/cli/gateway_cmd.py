@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import subprocess
 from pathlib import Path
 
@@ -54,7 +56,7 @@ def start(install: bool) -> None:
                 check=False,
             )
     else:
-        click.echo("Starting Ultron gateway (foreground)...")
+        click.echo(brand.label("Starting Ultron gateway (foreground)..."))
         click.echo("Gateway started. Press Ctrl+C to stop.")
 
 

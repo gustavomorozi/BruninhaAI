@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { MarkdownImage } from '../components/Chat/MarkdownImage';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
 import { useAppStore } from '../lib/store';
@@ -68,7 +69,7 @@ import { listConnectors, connectSource } from '../lib/connectors-api';
 import type { ToolCallInfo } from '../types';
 import { ToolCallCard } from '../components/Chat/ToolCallCard';
 import { getAgentSchedule, normalizeAgentSchedule } from '../lib/agent-schedule';
-import { PRODUTO } from '../lib/marca';
+import { getMarca } from '../lib/marca';
 
 // ---------------------------------------------------------------------------
 // Status helpers
@@ -1914,7 +1915,7 @@ function InteractTab({ agentId, agentStatus, onRunStateChange }: { agentId: stri
                   Resultado
                 </div>
                 <div className="prose prose-sm prose-invert max-w-none">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{findings}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ img: MarkdownImage }}>{findings}</ReactMarkdown>
                 </div>
               </div>
             ) : (
@@ -2383,22 +2384,24 @@ const MESSAGING_CHANNELS: MessagingChannelConfig[] = [
     name: 'Slack',
     icon: '#',
     description: 'Mande mensagem direta ao seu agente em qualquer workspace do Slack',
-    setupSteps: [
-      '1. Acesse api.slack.com/apps → clique em "Create New App" → escolha "From an app manifest"',
-      '2. Selecione seu workspace. Quando pedir o formato do manifesto, escolha JSON. Depois cole o manifesto abaixo (clique em "Copiar" para copiá-lo):',
-      `COPYABLE:{"display_information":{"name":"${PRODUTO}"},"features":{"app_home":{"home_tab_enabled":true,"messages_tab_enabled":true,"messages_tab_read_only_enabled":false},"bot_user":{"display_name":"${PRODUTO}","always_online":true}},"oauth_config":{"scopes":{"bot":["chat:write","im:write","im:read","im:history","mpim:read","mpim:history","users:read","channels:read","channels:history","channels:join","groups:read","groups:history","app_mentions:read"]}},"settings":{"event_subscriptions":{"bot_events":["message.im"]},"socket_mode_enabled":true}}`,
-      '3. Clique em "Next" → revise o resumo → clique em "Create". Depois vá em "Install App" na barra lateral esquerda → clique em "Install to Workspace" → clique em "Allow"',
-      '4. Na barra lateral esquerda, clique em "OAuth & Permissions". Copie o "Bot User OAuth Token" (começa com xoxb-...)',
-      '5. Na barra lateral esquerda, clique em "Basic Information" → role até "App-Level Tokens" → clique em "Generate Token and Scopes" → dê o nome "socket" → clique em "Add Scope" → selecione "connections:write" → clique em "Generate" → copie o token (começa com xapp-...)',
-      `6. (Opcional) Ainda em "Basic Information", role até "Display Information" → envie o ícone do ${PRODUTO} como ícone do app`,
-      '7. Cole os dois tokens abaixo e clique em Conectar',
-    ],
+    get setupSteps() {
+      return [
+        '1. Acesse api.slack.com/apps → clique em "Create New App" → escolha "From an app manifest"',
+        '2. Selecione seu workspace. Quando pedir o formato do manifesto, escolha JSON. Depois cole o manifesto abaixo (clique em "Copiar" para copiá-lo):',
+        `COPYABLE:{"display_information":{"name":"${getMarca().product_name}"},"features":{"app_home":{"home_tab_enabled":true,"messages_tab_enabled":true,"messages_tab_read_only_enabled":false},"bot_user":{"display_name":"${getMarca().product_name}","always_online":true}},"oauth_config":{"scopes":{"bot":["chat:write","im:write","im:read","im:history","mpim:read","mpim:history","users:read","channels:read","channels:history","channels:join","groups:read","groups:history","app_mentions:read"]}},"settings":{"event_subscriptions":{"bot_events":["message.im"]},"socket_mode_enabled":true}}`,
+        '3. Clique em "Next" → revise o resumo → clique em "Create". Depois vá em "Install App" na barra lateral esquerda → clique em "Install to Workspace" → clique em "Allow"',
+        '4. Na barra lateral esquerda, clique em "OAuth & Permissions". Copie o "Bot User OAuth Token" (começa com xoxb-...)',
+        '5. Na barra lateral esquerda, clique em "Basic Information" → role até "App-Level Tokens" → clique em "Generate Token and Scopes" → dê o nome "socket" → clique em "Add Scope" → selecione "connections:write" → clique em "Generate" → copie o token (começa com xapp-...)',
+        `6. (Opcional) Ainda em "Basic Information", role até "Display Information" → envie o ícone do ${getMarca().product_name} como ícone do app`,
+        '7. Cole os dois tokens abaixo e clique em Conectar',
+      ];
+    },
     fields: [
       { key: 'bot_token', label: 'Bot Token', placeholder: 'xoxb-...', type: 'password', required: true },
       { key: 'app_token', label: 'App Token', placeholder: 'xapp-...', type: 'password', required: true },
     ],
     activeLabel: () => 'Conectado ao Slack',
-    howToUse: () => `Abra o Slack e mande uma mensagem direta para @${PRODUTO} para falar com seu agente.`,
+    howToUse: () => `Abra o Slack e mande uma mensagem direta para @${getMarca().product_name} para falar com seu agente.`,
   },
 ];
 

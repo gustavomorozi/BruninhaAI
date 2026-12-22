@@ -3648,10 +3648,10 @@ mod tests {
     fn spawn_error_names_the_binary_and_root() {
         let msg = format_uv_sync_spawn_error(
             Path::new("/repo"),
-            "C:\\Users\\me\\.local\\bin\\uv.exe",
+            "C:\\Users\\user\\.local\\bin\\uv.exe",
             "No such file or directory (os error 2)",
         );
-        assert!(msg.contains("C:\\Users\\me\\.local\\bin\\uv.exe"));
+        assert!(msg.contains("C:\\Users\\user\\.local\\bin\\uv.exe"));
         assert!(msg.contains("/repo"));
         assert!(msg.contains("No such file or directory"));
     }
@@ -3668,7 +3668,7 @@ mod tests {
     #[test]
     fn uv_sync_rust_failure_mentions_toolchain() {
         let msg = format_uv_sync_failure(
-            Path::new("C:\\Users\\me\\OpenUltron"),
+            Path::new("C:\\Users\\user\\OpenUltron"),
             Some(1),
             "maturin failed: linker `link.exe` not found while building openjarvis-rust",
         );
@@ -3681,7 +3681,7 @@ mod tests {
     #[test]
     fn extension_import_failure_names_verification_command() {
         let msg = format_extension_import_failure(
-            Path::new("C:\\Users\\me\\OpenUltron"),
+            Path::new("C:\\Users\\user\\OpenUltron"),
             "ModuleNotFoundError: No module named 'openjarvis_rust'",
         );
         assert!(msg.contains("openjarvis_rust"));

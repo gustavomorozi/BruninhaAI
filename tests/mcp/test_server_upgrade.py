@@ -8,6 +8,7 @@ from ultron.mcp.protocol import MCPRequest
 from ultron.mcp.server import MCPServer
 from ultron.tools.calculator import CalculatorTool
 from ultron.tools.think import ThinkTool
+from ultron.server import brand
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ class TestServerTitle:
         resp = server.handle(req)
         server_info = resp.result["serverInfo"]
         assert "title" in server_info
-        assert server_info["title"] == "Ultron Tool Server"
+        assert server_info["title"] == brand.label("Ultron Tool Server")
 
 
 class TestListChanged:

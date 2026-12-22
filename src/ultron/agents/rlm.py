@@ -8,6 +8,8 @@ context and makes recursive sub-LM calls via ``llm_query()``/``llm_batch()``.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import re
 from typing import Any, Dict, List, Optional
@@ -34,7 +36,7 @@ from ultron.tools._stubs import (
 # ---------------------------------------------------------------------------
 
 RLM_SYSTEM_PROMPT = (
-    "You are an AI assistant that solves problems by writing "
+    brand.say("You are an AI assistant that solves problems by writing "
     "Python code in a persistent REPL.\n\n"
     "## Available REPL Functions\n\n"
     "- `llm_query(prompt: str) -> str` — Call a sub-LM with a "
@@ -87,7 +89,7 @@ RLM_SYSTEM_PROMPT = (
     "- Store intermediate results in variables — the REPL "
     "persists state across turns.\n"
     "- Build up the answer incrementally across multiple code "
-    "blocks.\n"
+    "blocks.\n")
 )
 
 

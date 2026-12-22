@@ -1,0 +1,142 @@
+"""Avisos de escuta, fila de agentes, assistente "auto" e transcrição do HA. Tudo simulado."""
+
+from __future__ import annotations
+
+import io
+import wave
+
+import httpx
+import pytest
+
+from ultron.server import ha_assist
+from ultron.server import home_assistant_brain as cerebro
+
+from .conftest import Resposta, fala
+
+LOCAL = cerebro.LOCAL_AGENT
+NAO = fala(tipo="error")
+
+
+def _erro(status=429):
+    pedido = httpx.Request("POST", "http://ha.invalid")
+    return httpx.HTTPStatusError("x", request=pedido, response=httpx.Response(status, request=pedido))
+
+
+def _agentes(ha):
+    return [k["json"]["agent_id"] for _, k in ha.chamadas]
+
+
+@pytest.fixture
+def fila(ha, monkeypatch):
+    ha.configurar("conversation.um")
+    monkeypatch.setenv("HOME_ASSISTANT_FALLBACK_AGENTS", "conversation.dois, conversation.tres")
+    return ha
+
+
+def test_avisos_sem_ha_nao_fazem_nada(monkeypatch):
+    monkeypatch.setattr(cerebro.httpx, "post", lambda *a, **k: pytest.fail("chamou"))
+    cerebro.notify_listening(True)
+    cerebro.notify_listening(False, 12)
+    assert cerebro._EVENTS.empty()
+
+
+def test_avisos_em_ordem_com_nomes_configuraveis(ha, monkeypatch):
+    ha.configurar()
+    cerebro.notify_listening(True)
+    monkeypatch.setenv("HOME_ASSISTANT_EVENT_DONE", "evento_fim")
+    cerebro.notify_listening(False, 12)
+    cerebro._EVENTS.join()
+    assert [(u.rsplit("/", 1)[1], k["json"]) for u, k in ha.chamadas] == [
+        ("assistant_listening", {}), ("evento_fim", {"letras": 12})]
+
+
+def test_aviso_que_falha_nao_levanta(ha):
+    ha.configurar()
+    ha.respostas[:] = [RuntimeError("caiu")]
+    cerebro.notify_listening(True)
+    cerebro._EVENTS.join()
+
+
+@pytest.mark.parametrize("falha", [NAO, _erro()])
+def test_erro_ou_cota_passa_ao_proximo_e_pausa(fila, falha):
+    fila.respostas[:] = [NAO, falha, fala("resposta", "query_answer")]
+    assert cerebro.ask("c", "quem descobriu o brasil") == "resposta"
+    assert _agentes(fila) == [LOCAL, "conversation.um", "conversation.dois"]
+    fila.chamadas.clear()
+    fila.respostas[:] = [NAO, fala("outra", "query_answer")]
+    assert cerebro.ask("c", "quem descobriu o brasil") == "outra"
+    assert _agentes(fila) == [LOCAL, "conversation.dois"]  # o que falhou fica 5 min de fora
+
+
+def test_tempo_esgotado_nao_repete_em_outro(fila):
+    fila.respostas[:] = [NAO, httpx.ReadTimeout("x")]
+    assert cerebro.ask("c", "liga a luz da sala") == cerebro.NO_ANSWER
+    assert _agentes(fila) == [LOCAL, "conversation.um"]
+
+
+def test_fila_esgotada_pedido_da_casa_nao_vai_ao_modelo_comum(fila):
+    fila.respostas[:] = [NAO] * 4
+    assert cerebro.ask("c", "liga a luz da sala") == cerebro.NOT_UNDERSTOOD
+    cerebro._AGENT_DOWN.clear()
+    fila.respostas[:] = [NAO] * 4
+    assert cerebro.ask("c", "quem descobriu o brasil") is None
+
+
+def _pipeline(monkeypatch, agente="conversation.escolhido", stt="stt.faster_whisper"):
+    atual = {"agente": agente, "stt": stt}
+
+    def ws(url, token, tipos):
+        return [{"preferred_pipeline": "p", "pipelines": [
+            {"id": "p", "conversation_engine": atual["agente"], "stt_engine": atual["stt"],
+             "stt_language": "pt-BR"}]}]
+
+    monkeypatch.setattr(ha_assist, "_ws", ws)
+    return atual
+
+
+@pytest.mark.parametrize("valor", ["", "auto"])
+def test_auto_segue_o_pipeline_com_cache(ha, monkeypatch, valor):
+    ha.configurar(valor)
+    atual = _pipeline(monkeypatch)
+    assert ha_assist.agent() == "conversation.escolhido"
+    atual["agente"] = "conversation.novo"
+    assert ha_assist.agent() == "conversation.escolhido"  # 60 s de cache
+    ha_assist._CACHE.clear()
+    assert ha_assist.agent() == "conversation.novo"
+
+
+def test_sem_lista_usa_o_padrao_e_avisa(ha):
+    ha.configurar("auto")
+    assert ha_assist.agent() == LOCAL
+    assert ha_assist.engines()["conversation"]["warning"] == ha_assist.NO_LIST
+
+
+def test_valor_fixo_continua_valendo(ha, monkeypatch):
+    ha.configurar("conversation.fixo")
+    _pipeline(monkeypatch)
+    assert ha_assist.agent() == "conversation.fixo"
+
+
+def _wav():
+    saida = io.BytesIO()
+    with wave.open(saida, "wb") as w:
+        w.setframerate(16000)
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.writeframes(b"\0\0" * 1600)
+    return saida.getvalue()
+
+
+def test_stt_do_ha_e_reserva(ha, monkeypatch):
+    ha.configurar("auto")
+    _pipeline(monkeypatch)
+    ha.respostas[:] = [Resposta({"result": "success", "text": " oi "})]
+    assert ha_assist.transcribe(_wav()) == ("oi", "pt-BR")
+    url, pedido = ha.chamadas[0]
+    assert url.endswith("/api/stt/stt.faster_whisper") and "language=pt-BR" in pedido["headers"]["X-Speech-Content"]
+    for ruim in (Resposta({"result": "error"}), RuntimeError("caiu"), Resposta(status=500)):
+        ha.respostas[:] = [ruim]
+        assert ha_assist.transcribe(_wav()) is None
+    assert "segredo" not in str(ha_assist.engines())
+    monkeypatch.setenv("HOME_ASSISTANT_STT", "0")
+    assert ha_assist.transcribe(_wav()) is None

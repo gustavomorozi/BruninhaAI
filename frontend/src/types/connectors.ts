@@ -1,4 +1,4 @@
-import { PRODUTO } from '../lib/marca';
+import { getMarca } from '../lib/marca';
 export interface SetupStep {
   label: string;
   url?: string;
@@ -123,7 +123,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     unitLabel: 'e-mails',
     steps: [
       {
-        label: `Confirme que a verificação em duas etapas está ativada e gere uma Senha de app de 16 caracteres (E-mail / Outro / "${PRODUTO}"). Cole-a abaixo \u2014 os espaços não atrapalham, e use a senha de app, não a senha normal do Gmail.`,
+        get label() { return `Confirme que a verificação em duas etapas está ativada e gere uma Senha de app de 16 caracteres (E-mail / Outro / "${getMarca().product_name}"). Cole-a abaixo \u2014 os espaços não atrapalham, e use a senha de app, não a senha normal do Gmail.`; },
         url: 'https://myaccount.google.com/apppasswords',
         urlLabel: 'Como obter uma senha de app \u2192',
       },
@@ -194,7 +194,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     unitLabel: 'mensagens',
     steps: [
       {
-        label: `Acesse api.slack.com/apps e clique em "Create New App" → escolha "From scratch". Dê o nome "${PRODUTO}" e escolha o seu workspace`,
+        get label() { return `Acesse api.slack.com/apps e clique em "Create New App" → escolha "From scratch". Dê o nome "${getMarca().product_name}" e escolha o seu workspace`; },
         url: 'https://api.slack.com/apps',
         urlLabel: 'Abrir apps do Slack',
       },
@@ -211,8 +211,8 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Cole o token de usuário abaixo. A sincronização indexa todos os canais, canais privados, mensagens diretas e grupos a que você tem acesso — não precisa convidar nada para os canais',
       },
       {
-        label: `(Opcional) Defina o ícone do app: na barra lateral esquerda clique em "Basic Information" → role até "Display Information" → envie o logotipo do ${PRODUTO}`,
-        url: 'https://github.com/codeWithNitish01/OpenUltron/blob/main/assets/ultron-slack-icon.png',
+        get label() { return `(Opcional) Defina o ícone do app: na barra lateral esquerda clique em "Basic Information" → role até "Display Information" → envie o logotipo do ${getMarca().product_name}`; },
+        url: '/pwa-512x512.png',
         urlLabel: 'Baixar ícone',
       },
     ],
@@ -231,7 +231,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     unitLabel: 'páginas',
     steps: [
       {
-        label: `Acesse notion.so/profile/integrations → clique em "+ New integration". Dê o nome "${PRODUTO}", escolha o seu workspace e clique em Submit`,
+        get label() { return `Acesse notion.so/profile/integrations → clique em "+ New integration". Dê o nome "${getMarca().product_name}", escolha o seu workspace e clique em Submit`; },
         url: 'https://www.notion.so/profile/integrations',
         urlLabel: 'Abrir integrações do Notion',
       },
@@ -239,7 +239,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Copie o "Internal Integration Secret" (começa com ntn_) e cole abaixo',
       },
       {
-        label: `Para compartilhar TODAS as suas páginas de uma vez: abra qualquer página de nível superior → clique em "..." (canto superior direito) → "Connections" → "Add connections" → busque "${PRODUTO}" → clique nele. Isso compartilha a página e todas as subpáginas. Repita para cada página de nível superior, ou compartilhe o workspace inteiro fazendo isso em cada página raiz`,
+        get label() { return `Para compartilhar TODAS as suas páginas de uma vez: abra qualquer página de nível superior → clique em "..." (canto superior direito) → "Connections" → "Add connections" → busque "${getMarca().product_name}" → clique nele. Isso compartilha a página e todas as subpáginas. Repita para cada página de nível superior, ou compartilhe o workspace inteiro fazendo isso em cada página raiz`; },
       },
       {
         label: 'Dica: se você tem uma única página de nível superior que contém tudo, compartilhar só essa página compartilha todas as subpáginas automaticamente',
@@ -280,10 +280,10 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Abra o menu Apple () → Ajustes do Sistema → Privacidade e Segurança (na barra lateral esquerda) → role para baixo e clique em "Acesso Total ao Disco"',
       },
       {
-        label: 'Clique no botão "+" no fim da lista. Vá em Aplicativos → Utilitários → selecione "Terminal.app" (ou iTerm2/Warp, se usar). Se estiver usando o app de computador, adicione também o "Ultron.app" de Aplicativos',
+        get label() { return 'Clique no botão "+" no fim da lista. Vá em Aplicativos → Utilitários → selecione "Terminal.app" (ou iTerm2/Warp, se usar). Se estiver usando o app de computador, adicione também o "' + getMarca().product_name + '.app" de Aplicativos'; },
       },
       {
-        label: `Ligue o interruptor ao lado de cada app adicionado. Feche e reabra o terminal (ou reinicie o ${PRODUTO}). Os dados do iMessage serão detectados automaticamente — não precisa de credenciais`,
+        get label() { return `Ligue o interruptor ao lado de cada app adicionado. Feche e reabra o terminal (ou reinicie o ${getMarca().product_name}). Os dados do iMessage serão detectados automaticamente — não precisa de credenciais`; },
       },
     ],
   },
@@ -305,7 +305,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Ou abra o Finder → vá até a pasta do cofre (ela contém uma pasta oculta .obsidian). Clique com o botão direito na pasta → "Copiar como Caminho" para obter o caminho completo',
       },
       {
-        label: `Cole o caminho completo abaixo. O ${PRODUTO} indexará todos os arquivos .md do cofre`,
+        get label() { return `Cole o caminho completo abaixo. O ${getMarca().product_name} indexará todos os arquivos .md do cofre`; },
       },
     ],
     inputFields: [
@@ -323,7 +323,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     unitLabel: 'arquivos',
     steps: [
       {
-        label: `Acesse o Google Cloud Console → crie um projeto novo (ou escolha um existente). Pode ter qualquer nome (ex.: "${PRODUTO}")`,
+        get label() { return `Acesse o Google Cloud Console → crie um projeto novo (ou escolha um existente). Pode ter qualquer nome (ex.: "${getMarca().product_name}")`; },
         url: 'https://console.cloud.google.com/projectcreate',
         urlLabel: 'Criar projeto',
       },
@@ -333,7 +333,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         urlLabel: 'Ativar a API do Drive',
       },
       {
-        label: `Crie as credenciais OAuth: vá em Credentials (link abaixo) → clique em "+ Create Credentials" → escolha "OAuth client ID" → Application type: "Web application". Em "Authorized redirect URIs" adicione o callback deste servidor (ex.: http://localhost:1313/v1/connectors/gdrive/oauth/callback — use o host/porta em que o seu servidor ${PRODUTO} está rodando) → clique em "Create".`,
+        get label() { return `Crie as credenciais OAuth: vá em Credentials (link abaixo) → clique em "+ Create Credentials" → escolha "OAuth client ID" → Application type: "Web application". Em "Authorized redirect URIs" adicione o callback deste servidor (ex.: http://localhost:1313/v1/connectors/gdrive/oauth/callback — use o host/porta em que o seu servidor ${getMarca().product_name} está rodando) → clique em "Create".`; },
         url: 'https://console.cloud.google.com/apis/credentials',
         urlLabel: 'Abrir credenciais',
       },
@@ -429,10 +429,10 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Abra o menu Apple () → Ajustes do Sistema → Privacidade e Segurança (na barra lateral esquerda) → role para baixo e clique em "Acesso Total ao Disco"',
       },
       {
-        label: 'Clique no botão "+" no fim da lista. Vá em Aplicativos → Utilitários → selecione "Terminal.app" (ou iTerm2/Warp, se usar). Se estiver usando o app de computador, adicione também o "Ultron.app" de Aplicativos',
+        get label() { return 'Clique no botão "+" no fim da lista. Vá em Aplicativos → Utilitários → selecione "Terminal.app" (ou iTerm2/Warp, se usar). Se estiver usando o app de computador, adicione também o "' + getMarca().product_name + '.app" de Aplicativos'; },
       },
       {
-        label: `Ligue o interruptor ao lado de cada app adicionado. Feche e reabra o terminal (ou reinicie o ${PRODUTO}). O Apple Notes será detectado automaticamente — não precisa de credenciais`,
+        get label() { return `Ligue o interruptor ao lado de cada app adicionado. Feche e reabra o terminal (ou reinicie o ${getMarca().product_name}). O Apple Notes será detectado automaticamente — não precisa de credenciais`; },
       },
     ],
   },
@@ -450,10 +450,10 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Abra o menu Apple () → Ajustes do Sistema → Privacidade e Segurança (na barra lateral esquerda) → role para baixo e clique em "Acesso Total ao Disco"',
       },
       {
-        label: 'Clique no botão "+" no fim da lista. Vá em Aplicativos → Utilitários → selecione "Terminal.app" (ou iTerm2/Warp, se usar). Se estiver usando o app de computador, adicione também o "Ultron.app" de Aplicativos',
+        get label() { return 'Clique no botão "+" no fim da lista. Vá em Aplicativos → Utilitários → selecione "Terminal.app" (ou iTerm2/Warp, se usar). Se estiver usando o app de computador, adicione também o "' + getMarca().product_name + '.app" de Aplicativos'; },
       },
       {
-        label: `Ligue o interruptor ao lado de cada app adicionado. Feche e reabra o terminal (ou reinicie o ${PRODUTO}). O Apple Contacts será detectado automaticamente — não precisa de credenciais`,
+        get label() { return `Ligue o interruptor ao lado de cada app adicionado. Feche e reabra o terminal (ou reinicie o ${getMarca().product_name}). O Apple Contacts será detectado automaticamente — não precisa de credenciais`; },
       },
     ],
   },
@@ -468,7 +468,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     unitLabel: 'e-mails',
     steps: [
       {
-        label: `Acesse o Azure Portal → App Registrations → clique em "+ New registration". Dê o nome "${PRODUTO}", selecione "Accounts in this organizational directory only" e clique em Register`,
+        get label() { return `Acesse o Azure Portal → App Registrations → clique em "+ New registration". Dê o nome "${getMarca().product_name}", selecione "Accounts in this organizational directory only" e clique em Register`; },
         url: 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
         urlLabel: 'Abrir registros de apps do Azure',
       },
@@ -498,7 +498,7 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
     unitLabel: 'arquivos',
     steps: [
       {
-        label: `Acesse o Dropbox App Console e clique em "Create app". Escolha "Scoped access" → "Full Dropbox" → dê um nome (ex.: "${PRODUTO}") → clique em "Create app"`,
+        get label() { return `Acesse o Dropbox App Console e clique em "Create app". Escolha "Scoped access" → "Full Dropbox" → dê um nome (ex.: "${getMarca().product_name}") → clique em "Create app"`; },
         url: 'https://www.dropbox.com/developers/apps/create',
         urlLabel: 'Abrir o console de apps do Dropbox',
       },

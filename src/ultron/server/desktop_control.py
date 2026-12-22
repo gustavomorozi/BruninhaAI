@@ -13,6 +13,8 @@ Password fields (flagged by Windows itself) are never typed into.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import ctypes
 import ctypes.wintypes as w
 import functools
@@ -65,9 +67,9 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "desktop_point",
-            "description": "Last resort, by sight: when what you need isn't in desktop_elements (an icon "
+            "description": brand.label("Last resort, by sight: when what you need isn't in desktop_elements (an icon "
             "without a name, a picture, something only visible) or clicks there do nothing, describe "
-            "it and Ultron looks at the window and clicks it.",
+            "it and Ultron looks at the window and clicks it."),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -118,7 +120,8 @@ NAMES = {t["function"]["name"] for t in TOOLS}
 
 _RISKY = re.compile(
     r"\b(delete|remove|erase|format|uninstall|install|send|post|publish|submit|buy|pay|purchase|order|"
-    r"transfer|empty recycle|reset|sign out|log ?out|shut ?down|restart|turn off|allow|grant|accept|agree)\b"
+    r"transfer|empty recycle|reset|sign out|log ?out|shut ?down|restart|turn off|allow|grant|accept|agree|"
+    r"exclu(?:ir|a|i)|apag(?:ar|a|ue)|delet\w+|remov(?:er|a|e)|formatar|formate|desinstalar|instalar|enviar|envie|envia|publicar|publique|postar|poste|responder|comentar|compartilhar|comprar|compre|finalizar|pagar|pague|confirmar (?:o )?pedido|assinar|assine|transferir|transfira|esvaziar|redefinir|sair da conta|desligar|reiniciar|permitir|conceder|aceitar|concordar|doar|sacar|depositar|cancelar (?:a )?(?:assinatura|conta|pedido))\b"
     r"|^close( tab| window)?$",  # the browser's own Close shuts every tab
     re.I,
 )
@@ -132,14 +135,33 @@ _RISKY_KEYS = {
     "ctrl+shift+delete",
     "ctrl+alt+delete",
     "win+l",
+    "win+r",  # Run: a command line
+    "win+x",
+    "win",  # Start: what is typed next runs
 }
+# A terminal or the Run box runs what is typed: typing and Enter there always ask first.
+# Explorer's address bar (CabinetWClass) and the Start search run what is typed too.
+_SHELL_CLASSES = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "CabinetWClass", "SearchPane"}
+_SHELL_NAME = re.compile(
+    r"powershell|prompt de comando|command prompt|cmd\.exe|\bterminal\b|regedit|editor do registro|"
+    r"registry editor|^(executar|run|iniciar|start|pesquisa|pesquisar|search)$",
+    re.I,
+)
+_TYPED: dict[int, str] = {}  # window -> what was last typed into that terminal
+
+
+def _is_shell(win: Any) -> bool:
+    return getattr(win, "ClassName", "") in _SHELL_CLASSES or bool(
+        _SHELL_NAME.search(getattr(win, "Name", "") or "")
+    )
 # Enter in a message or post box sends it (Ctrl+Enter on X, Enter in chats and comment
 # boxes), so the "say yes before Send/Post" rule must cover the keys too, not only
 # clicks on a button named Send. Enter elsewhere (Calculator, a search box) stays free.
 _SUBMIT_KEYS = {"enter", "return", "ctrl+enter", "ctrl+return"}
 _OUTBOUND = re.compile(
     r"\b(send|post|publish|submit|reply|tweet|comment|share|buy|pay|purchase|"
-    r"place order|checkout|check out|transfer)\b",
+    r"place order|checkout|check out|transfer|"
+    r"enviar|envie|envia|publicar|publique|postar|poste|responder|tuitar|comentar|compartilhar|comprar|finalizar|pagar|confirmar (?:o )?pedido|transferir|assinar)\b",
     re.I,
 )
 _SEARCH_BOX = re.compile(r"search|address|find|filter|url|go to", re.I)
@@ -150,14 +172,18 @@ _KEY_ALIASES = {"control": "ctrl", "del": "delete"}
 _MODIFIERS = ("ctrl", "shift", "alt", "win")
 
 
+def _normal_combo(combo: str) -> str:
+    """Aliases and repeated keys folded: "win+Win+r" is the same press as "win+r"."""
+    keys = [k.strip() for k in combo.lower().split("+") if k.strip()]
+    return "+".join(dict.fromkeys(_KEY_ALIASES.get(k, k) for k in keys))
+
+
 def _risky_combo(combo: str) -> bool:
     """Is this a key combo that needs the user's yes? The combo is normalized
     first (aliases like 'control'/'del', modifier order, empty parts), because
     press() accepts 'f4+alt', 'control+w' or 'shift+del' just like the canonical
     spelling, and an exact string match let those skip the confirmation."""
-    keys = [
-        _KEY_ALIASES.get(k.strip(), k.strip()) for k in combo.split("+") if k.strip()
-    ]
+    keys = _normal_combo(combo).split("+")
     mods = sorted((k for k in keys if k in _MODIFIERS), key=_MODIFIERS.index)
     rest = [k for k in keys if k not in _MODIFIERS]
     return "+".join(mods + rest) in _RISKY_KEYS
@@ -196,6 +222,45 @@ _kernel32 = ctypes.windll.kernel32
 
 
 # -- real input --------------------------------------------------------------------
+
+
+def _refused(*names: str) -> str | None:
+    """A unica trava de tudo que clica, foca, digita ou aperta tecla: a recusa, ou None."""
+    from ultron.server import home_assistant_brain
+
+    return home_assistant_brain.blocked_screen(" | ".join(n for n in names if n))
+
+
+def _names_of(ctrl: Any) -> list[str]:
+    """[nome do controle, nome do pai]; "" no que nao se consegue ler."""
+    out = []
+    for get in (lambda: ctrl.Name, lambda: ctrl.GetParentControl().Name):
+        try:
+            out.append(str(get() or "").strip())
+        except Exception:  # noqa: BLE001 - controle sumiu ou nao ha pai
+            out.append("")
+    return out
+
+
+def _names_at(x: int, y: int) -> list[str]:
+    """Os nomes do que esta sob o ponto (UI Automation ElementFromPoint)."""
+    try:
+        import uiautomation as auto
+
+        return _names_of(auto.ControlFromPoint(int(x), int(y)))
+    except Exception:  # noqa: BLE001
+        return ["", ""]
+
+
+def _focus_refused() -> str | None:
+    """A recusa se o controle com o foco for do portao."""
+    try:
+        import uiautomation as auto
+
+        focused = auto.GetFocusedControl()
+    except Exception:  # noqa: BLE001
+        return None
+    return _refused(*_names_of(focused)) if focused is not None else None
 
 
 def focus(hwnd: int) -> bool:
@@ -310,7 +375,7 @@ def click_at(x: int, y: int, *, double: bool = False, right: bool = False) -> No
         time.sleep(0.05)
 
 
-def type_text(text: str, newline: str = "enter") -> None:
+def type_text(text: str, newline: str = "enter") -> str | None:
     """Type any Unicode text with real key events (no clipboard involved).
     *newline* is the key a line break becomes: shift+enter where Enter would send."""
 
@@ -329,7 +394,12 @@ def type_text(text: str, newline: str = "enter") -> None:
     class INPUT(ctypes.Structure):
         _fields_ = [("type", w.DWORD), ("u", _U)]
 
+    tabbed = False
     for ch in text:
+        tabbed = tabbed or ch == "\t"
+        # A tab may have moved the focus onto a button that Enter or Space presses.
+        if (ch == "\n" or (tabbed and ch == " ")) and (refused := _focus_refused()):
+            return refused
         if GLIDE:  # Pilot's chip shows the text as it goes in
             CURSOR.update(state="typing", typed=CURSOR["typed"] + ch)
         if ch == "\n":
@@ -365,6 +435,12 @@ def _window(app: str) -> Any:
     return auto.ControlFromHandle(hwnd) if hwnd else None
 
 
+def _own_titles() -> set[str]:
+    from ultron.server import brand
+
+    return {"Ultron", brand.name(), brand.product_name()}
+
+
 def _ours(hwnd: int) -> bool:
     """Ultron's own window: the HUD (titled "Ultron"), or the orb, pill and cursor
     (this process)."""
@@ -372,7 +448,7 @@ def _ours(hwnd: int) -> bool:
     _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     buf = ctypes.create_unicode_buffer(64)
     _user32.GetWindowTextW(hwnd, buf, 64)
-    return buf.value == "Ultron" or pid.value == _kernel32.GetCurrentProcessId()
+    return buf.value in _own_titles() or pid.value == _kernel32.GetCurrentProcessId()
 
 
 def _front() -> int:
@@ -421,7 +497,7 @@ def switch_to_tab(site: str) -> bool:
     for hwnd in _windows(_BROWSERS):
         win = auto.ControlFromHandle(hwnd)
         for e in _snapshot(win, fresh=True):
-            if e.type == "TabItem" and name in e.name.lower():
+            if e.type == "TabItem" and name in e.name.lower() and not _refused(e.name):
                 focus(hwnd)
                 click_at(e.x, e.y)
                 return True
@@ -507,7 +583,7 @@ def _find_hwnd(want: str, alias: str, min_rank: int = 1) -> int | None:
             except psutil.Error:
                 exes[pid.value] = ""
         exe = exes[pid.value]
-        if buf.value == "Ultron" or _automated(pid.value):
+        if buf.value in _own_titles() or _automated(pid.value):
             return True  # Ultron's own HUD window or its own browser, never "the user's Edge"
         # UWP apps (Calculator, Settings) live in an ApplicationFrameHost window
         # titled with the app's name, so the title match covers them.
@@ -792,9 +868,28 @@ def _point(win: Any, app: str, args: dict[str, Any]) -> Any:
         return _pt("Diga onde clicar.", "Say what to click.")
     if any(e.password for e in _snapshot(win, fresh=True)):
         return _pt("Há um campo de senha na tela, então não vou enviar uma imagem dela. Clique você mesmo.", "A password field is on screen, so I won't send a picture of it. Click it yourself.")
+    from ultron.server import vision_mode
+
+    if not vision_mode.cloud_allowed():  # the screen goes to no outside model without consent
+        return _pt(
+            "Para achar pela imagem eu precisaria mandar a tela a um modelo de fora, e isso está desligado. "
+            "Se quiser, ligue VISION_ALLOW_CLOUD nas configurações.",
+            "Finding it by sight means sending the screen to an outside model, which is off. "
+            "Turn on VISION_ALLOW_CLOUD in the settings if you want that.",
+        )
     at = _locate(win, target)
     if at is None:
         return _pt(f"Procurei mas não vi “{target}” em {win.Name}.", f"I looked but couldn't see “{target}” in {win.Name}.")
+    names = _names_at(*at)
+    if refused := _refused(*names):
+        return refused
+    if not any(c.isalnum() for c in names[0]):  # no name, or an icon glyph: never click blind
+        return _pt(
+            f"Não sei o que é esse botão em {win.Name}: ele não tem nome, então não vou clicar. "
+            "Clique você mesmo.",
+            f"I don't know what that button in {win.Name} is: it has no name, so I won't "
+            "click it. Please click it yourself.",
+        )
     payload = {
         "name": target,
         "app": app,
@@ -802,7 +897,10 @@ def _point(win: Any, app: str, args: dict[str, Any]) -> Any:
         "double": bool(args.get("double")),
         "right": bool(args.get("right")),
     }
-    if _RISKY.search(target):
+    # The risk is in what is really there, not in how the model described it.
+    payload["name"] = names[0][:100]
+    if _RISKY.search(target) or any(_RISKY.search(n) for n in names):
+        target = names[0][:100]
         return {
             "confirm": _pt(
 f"Vou clicar em “{target}” em {win.Name}. "
@@ -902,7 +1000,10 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
     with auto.UIAutomationInitializerInThread():
         app = str(args.get("app", "") or "")
         if name == "desktop_keys":
-            combo = str(args.get("keys", "")).strip().lower().replace(" ", "")
+            combo = _normal_combo(str(args.get("keys", "")).replace(" ", ""))
+            win = _window(app)
+            if win is None:  # never press keys into "whatever is in front" by mistake
+                return _pt(f"Não vejo uma janela de {app}. Está aberta?", f"I can't see a window for {app}. Is it open?")
             if _risky_combo(combo):
                 return {
                     "confirm": _pt(
@@ -914,9 +1015,20 @@ f"I'm about to press {combo} in {app or 'the active window'}. That can close or 
                     "action": "keys",
                     "args": {"keys": combo, "app": app},
                 }
+            if _is_shell(win):  # any key there can run something
+                typed = _TYPED.get(win.NativeWindowHandle) or _pt("o que já estiver digitado", "whatever is typed")
+                return {
+                    "confirm": _pt(
+                        f"Vou apertar {combo} em {win.Name}, o que executa: {typed}. "
+                        "Diga sim, aperta, para apertar, ou cancela.",
+                        f"I'm about to press {combo} in {win.Name}, which runs: {typed}. "
+                        "Say yes to press it, or cancel.",
+                    ),
+                    "action": "keys",
+                    "args": {"keys": combo, "app": app},
+                }
             if combo in _SUBMIT_KEYS:
-                win = _window(app)
-                why = _enter_sends(win) if win is not None else ""
+                why = _enter_sends(win)
                 if why:
                     return {
                         "confirm": _pt(
@@ -989,6 +1101,18 @@ f"I'm about to click “{ctrl.name}” in {win.Name}. That may delete, send, buy
             )
             if re.search(r"pass(word|code)|\bpin\b|otp|cvv|card number", field, re.I):
                 return _pt("Não digito senhas, PINs, códigos nem números de cartão. Digite você mesmo.", "I don't type passwords, PINs, codes or card numbers. Please type that yourself.")
+            if _is_shell(win):
+                shown = text.replace("\n", " [Enter] ")
+                return {
+                    "confirm": _pt(
+                        f"Vou digitar em {win.Name} exatamente este comando: {shown}. "
+                        "Diga sim, digita, para digitar, ou cancela.",
+                        f"I'm about to type this exact command into {win.Name}: {shown}. "
+                        "Say yes to type it, or cancel.",
+                    ),
+                    "action": "type",
+                    "args": {"text": text, "app": app},
+                }
             if args.get("id") is not None:
                 ctrl, why = _numbered(win, args["id"])
                 if ctrl is None:
@@ -1002,10 +1126,14 @@ f"I'm about to click “{ctrl.name}” in {win.Name}. That may delete, send, buy
                 if ctrl.password:
                     return _pt("Esse é um campo de senha, então não vou digitar nele. Digite você mesmo.", "That's a password field, so I won't type into it. Please type it yourself.")
                 focus(win.NativeWindowHandle)
+                if refused := _refused(ctrl.name, *_names_at(ctrl.x, ctrl.y)):
+                    return refused
                 aim(ctrl)
                 click_at(ctrl.x, ctrl.y)
             elif not focus(win.NativeWindowHandle):
                 return _pt(f"O Windows não me deixou ativar {win.Name}.", f"Windows wouldn't let me focus {win.Name}.")
+            if refused := _focus_refused():
+                return refused
             focused = auto.GetFocusedControl()
             if focused is not None and getattr(focused, "IsPassword", False):
                 return _pt("O campo selecionado é de senha, então não vou digitar nele.", "The focused field is a password field, so I won't type into it.")
@@ -1026,7 +1154,8 @@ f"I'm about to click “{ctrl.name}” in {win.Name}. That may delete, send, buy
             # A line break must not send a half-typed message: where Enter sends,
             # break lines with Shift+Enter (a new line in chats, X and comment boxes).
             newline = "shift+enter" if "\n" in text and _enter_sends(win) else "enter"
-            type_text(text, newline=newline)
+            if refused := type_text(text, newline=newline):
+                return refused
             return _pt(f"Digitei em {field or win.Name}.", f"Typed into {field or win.Name}.")
 
     return f"Unknown desktop tool {name}"
@@ -1038,12 +1167,24 @@ def execute(action: str, args: dict[str, Any]) -> str:
     with auto.UIAutomationInitializerInThread():
         win = _window(args.get("app", ""))
         if action == "keys":
-            if win is not None and not focus(win.NativeWindowHandle):
+            if win is None:
+                return _pt("Essa janela não existe mais.", "That window is gone.")
+            if not focus(win.NativeWindowHandle):
                 return _pt(f"O Windows não me deixou ativar {win.Name}.", f"Windows wouldn't let me focus {win.Name}.")
+            pressed = {k.strip() for k in args["keys"].lower().split("+")}
+            if pressed & {"enter", "return", "space"} and (refused := _focus_refused()):
+                return refused  # these press whatever button has the focus
             press(args["keys"])
             return f"Pressed {args['keys']}" + (
                 f" in {win.Name}." if win is not None else "."
             )
+        if action == "type":  # a terminal command the user just approved
+            if win is None or not focus(win.NativeWindowHandle):
+                return _pt("Essa janela não existe mais.", "That window is gone.")
+            if refused := _focus_refused() or type_text(args["text"]):
+                return refused
+            _TYPED[win.NativeWindowHandle] = args["text"]
+            return _pt(f"Digitei em {win.Name}.", f"Typed into {win.Name}.")
         if action == "click":
             if win is None:
                 return _pt("Essa janela não existe mais.", "That window is gone.")
@@ -1051,11 +1192,8 @@ def execute(action: str, args: dict[str, Any]) -> str:
                 ctrl = _El(args["name"], "", *args["at"], False)
             else:  # after a "yes": find it again, it may have moved
                 ctrl = _find(win, args["name"])
-            if ctrl is not None:  # a partial name or a number may land on the gate
-                from ultron.server import haiku_ha
-
-                if refused := haiku_ha.blocked_screen(ctrl.name):
-                    return refused
+            if ctrl is not None and (refused := _refused(ctrl.name)):
+                return refused  # a partial name or a number may land on the gate
             if ctrl is None:
                 return _pt(f"“{args['name']}” não está mais lá.", f"“{args['name']}” is no longer there.")
             # Pilot mode (GLIDE) reads the screen again itself: no checking here,
@@ -1063,6 +1201,8 @@ def execute(action: str, args: dict[str, Any]) -> str:
             before = [] if GLIDE else [e.name for e in _snapshot(win)]
             dialogs = _dialogs(win)
             focus(win.NativeWindowHandle)
+            if refused := _refused(*_names_at(ctrl.x, ctrl.y)):
+                return refused
             click_at(
                 ctrl.x,
                 ctrl.y,

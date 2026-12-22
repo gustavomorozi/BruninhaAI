@@ -149,9 +149,9 @@ describe('checkNoAudio', () => {
 
 describe('ignoredNote', () => {
   it('asks the owner for a longer answer only when the clip was too short', () => {
-    expect(ignoredNote('yes', { owner: false, short: false })).toBe('Ignored “yes” (not your voice).');
-    expect(ignoredNote('yes', { owner: false, short: true })).toContain('yes, please, Ultron');
-    expect(ignoredNote('yes', { owner: false, short: true })).toContain('type it');
+    expect(ignoredNote('yes', { owner: false, short: false })).toBe('Ignorado “yes” (não é a sua voz).');
+    expect(ignoredNote('yes', { owner: false, short: true })).toContain('sim, por favor, Bruninha');
+    expect(ignoredNote('yes', { owner: false, short: true })).toContain('ou digite');
   });
 
   it('both notes are shown in the transcript, other system lines are not', () => {

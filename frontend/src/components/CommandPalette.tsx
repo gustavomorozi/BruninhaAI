@@ -10,7 +10,7 @@ import {
   getCloudKeyStatus,
   saveCloudKey,
 } from '../lib/api';
-import { PRODUTO } from '../lib/marca';
+import { useMarca } from '../lib/marca';
 
 /** Popular models that users can download from the catalogue. */
 const CATALOGUE_MODELS = [
@@ -86,6 +86,7 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
 type Tab = 'installed' | 'catalogue' | 'cloud';
 
 export function CommandPalette() {
+  const { product_name: PRODUTO } = useMarca();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [tab, setTab] = useState<Tab>('installed');

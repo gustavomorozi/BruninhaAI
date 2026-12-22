@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -57,7 +59,7 @@ class DashboardApp:
         class UltronDashboard(App):
             """Ultron TUI Dashboard."""
 
-            TITLE = "Ultron Dashboard"
+            TITLE = brand.label("Ultron Dashboard")
             CSS_PATH = None
             CSS = """
             Screen {

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import os
 import subprocess
@@ -492,7 +494,7 @@ def _render_results(results: List[ScanResult]) -> None:
 
     console = Console()
     console.print()
-    console.print("[bold]Ultron Security Scan[/bold]")
+    console.print(brand.label("[bold]Ultron Security Scan[/bold]"))
     console.print()
 
     table = Table(show_header=True, header_style="bold", show_lines=True)
@@ -522,8 +524,8 @@ def _render_results(results: List[ScanResult]) -> None:
 
     if fail_count:
         console.print(
-            "[red bold]Action required:[/red bold] address critical findings "
-            "before storing sensitive data with Ultron."
+            brand.label("[red bold]Action required:[/red bold] address critical findings "
+            "before storing sensitive data with Ultron.")
         )
         console.print()
     elif warn_count:
@@ -545,7 +547,7 @@ def _render_data_boundary_report(
 
     console = Console()
     console.print()
-    console.print("[bold]Ultron Data-Boundary Scan[/bold]")
+    console.print(brand.label("[bold]Ultron Data-Boundary Scan[/bold]"))
     console.print(f"Verdict: [bold]{report.verdict}[/bold]")
     console.print()
 

@@ -187,6 +187,6 @@ After registration, the backend is discoverable via `ChannelRegistry.get("my_pla
 ## See Also
 
 - [User Guide: Channels](../user-guide/channels.md) -- how to use channels in practice
-- [API Reference: Channels](../api-reference/ultron/channels/index.md) -- complete class and type signatures
+- [Source code: Channels](../../src/ultron/channels/) -- complete class and type signatures
 - [Architecture: Overview](overview.md) -- where channels fit in the overall system
 - [Architecture: Design Principles](design-principles.md) -- registry pattern and ABC conventions

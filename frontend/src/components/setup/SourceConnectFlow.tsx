@@ -11,7 +11,7 @@ import { SOURCE_CATALOG } from '../../types/connectors';
 import { connectSource, getConnector } from '../../lib/connectors-api';
 import { getBase } from '../../lib/api';
 import type { ConnectRequest, ConnectorMeta } from '../../types/connectors';
-import { PRODUTO } from '../../lib/marca';
+import { useMarca } from '../../lib/marca';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -228,6 +228,7 @@ function LocalPanel({
   onSkip: () => void;
   isConnecting: boolean;
 }) {
+  const { product_name: PRODUTO } = useMarca();
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>

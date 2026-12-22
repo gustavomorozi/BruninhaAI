@@ -384,6 +384,7 @@ def test_the_tag_the_model_reads_maps_to_that_controls_exact_spot(monkeypatch):
 def test_pointing_sends_no_picture_of_a_password_and_risky_targets_still_ask(
     monkeypatch,
 ):
+    monkeypatch.setenv("VISION_ALLOW_CLOUD", "1")  # o dono aceitou, so neste teste
     win, _ = _point_setup(monkeypatch, "1", [d._El("Password", "Edit", 5, 5, True)])
     assert "password" in d._point(win, "Edge", {"target": "the login button"})
     win, _ = _point_setup(monkeypatch, "1", [d._El("", "Button", 5, 5, False)])
@@ -392,6 +393,7 @@ def test_pointing_sends_no_picture_of_a_password_and_risky_targets_still_ask(
 
 
 def test_look_tries_the_preferred_model_first(monkeypatch):
+    monkeypatch.setenv("VISION_ALLOW_CLOUD", "1")  # o dono aceitou, so neste teste
     from ultron.server import vision_mode as v
 
     tried = []
@@ -418,7 +420,7 @@ def test_voice_id_lets_a_short_yes_in_a_long_silent_clip_through(monkeypatch):
 
     monkeypatch.setattr(voice_id, "active", lambda: True)
     monkeypatch.setattr(voice_id, "embed", lambda a: np.zeros(2))
-    monkeypatch.setattr(voice_id, "_owner", lambda: np.zeros(2))
+    monkeypatch.setattr(voice_id, "_owner", lambda mic="": np.zeros(2))
     rng = np.random.default_rng(0)
     yes = np.concatenate([np.zeros(16000), rng.normal(0, 0.3, 6400), np.zeros(8000)])
     assert voice_id.score(yes.astype(np.float32)) is None  # 0.4 s of voice: not judged

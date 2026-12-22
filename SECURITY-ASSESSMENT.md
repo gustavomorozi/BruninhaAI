@@ -1,5 +1,16 @@
 # Ultron — Security & Data-Protection Assessment
 
+> **Documento histórico do OpenUltron, mantido como referência. Não descreve o BruninhaAI.**
+> A avaliação abaixo foi feita pelo autor do projeto original e não foi refeita aqui.
+>
+> **Correção sobre A01 (CSRF):** a conferência de origem citada como "OK" só existia nas rotas
+> `/v1/ultron`. Outro site aberto no navegador conseguia gravar credenciais de ferramentas,
+> enviar mensagens por canais, plantar textos na base e usar o WebSocket do chat. O BruninhaAI
+> corrige isso em `src/ultron/server/origin_guard.py`, que cobre todas as rotas e WebSockets.
+> Portanto, a frase "No critical/high/medium vulnerabilities were found" não vale para o original.
+>
+> A situação atual está em [SECURITY.md](SECURITY.md) e [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md).
+
 _Method: security checklists — 02 Vulnerability Scanning, 09 Web Application Security (OWASP Top 10), 16 AI/LLM Security (OWASP LLM Top 10 — 2025), 19 GRC & Data Protection — plus `nuclei` (local endpoints) and `npm audit`. Target: the author's own application (authorized). Scope: the Ultron stack on `127.0.0.1` and this source tree._
 
 ## Verdict

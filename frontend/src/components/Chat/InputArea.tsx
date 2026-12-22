@@ -21,7 +21,7 @@ import type {
   ToolCallInfo,
 } from '../../types';
 import { toolLabel } from '../../lib/toolLabels';
-import { PRODUTO } from '../../lib/marca';
+import { useMarca } from '../../lib/marca';
 
 // While Deep Research is toggled on, poll connected sources for sync
 // progress so we can surface "Searching over N items — sync in progress"
@@ -82,6 +82,7 @@ function useResearchCorpusSync(enabled: boolean): {
 }
 
 export function InputArea() {
+  const { product_name: PRODUTO } = useMarca();
   const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import base64
 import logging
 import os
@@ -171,7 +173,7 @@ class GmailChannel(BaseChannel):
             msg["From"] = self._user_id
             msg["Subject"] = (metadata or {}).get(
                 "subject",
-                "Message from Ultron",
+                brand.say("Message from Ultron"),
             )
 
             raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("utf-8")

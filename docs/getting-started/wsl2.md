@@ -1,5 +1,9 @@
 # WSL2 Install
 
+!!! warning "Página herdada do OpenUltron"
+    Os comandos `curl | bash` desta página instalam o **OpenUltron**, o projeto original, de outra pessoa,
+    e não o BruninhaAI. Para o BruninhaAI, no Windows, siga o [README](https://github.com/gustavomorozi/BruninhaAI#readme).
+
 Ultron on Windows installs two ways: **WSL2** (this page — the
 recommended path; identical to native Linux) or **[native Windows
 (advanced)](windows-native.md)** (Phase-1; PowerShell installer, no

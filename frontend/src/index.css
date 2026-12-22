@@ -19,8 +19,8 @@
     --color-border-subtle: rgba(0, 0, 0, 0.04);
 
     --color-text: #09090b;
-    --color-text-secondary: #71717a;
-    --color-text-tertiary: #a1a1aa;
+    --color-text-secondary: #63636b;
+    --color-text-tertiary: #6b6b73;
     --color-text-inverse: #fafafa;
 
     --color-accent: #0891b2;
@@ -36,9 +36,9 @@
     --color-accent-purple-subtle: rgba(139, 92, 246, 0.1);
     --color-accent-blue-subtle: rgba(8, 145, 178, 0.08);
 
-    --color-success: #16a34a;
-    --color-warning: #ca8a04;
-    --color-error: #dc2626;
+    --color-success: #15803d;
+    --color-warning: #8a5c00;
+    --color-error: #c81e1e;
 
     --color-code-bg: #f4f4f5;
     --color-input-bg: #ffffff;
@@ -79,7 +79,7 @@
 
     --color-text: #ededef;
     --color-text-secondary: #8d8d93;
-    --color-text-tertiary: #5c5c63;
+    --color-text-tertiary: #85858d;
     --color-text-inverse: #0a0a0b;
 
     --color-accent: #22d3ee;
@@ -93,7 +93,7 @@
     --color-accent-purple: #b794ff;
     --color-accent-purple-hover: #c9b0ff;
     --color-accent-purple-subtle: rgba(183, 148, 255, 0.12);
-    --color-accent-blue-subtle: rgba(79, 209, 255, 0.12);
+    --color-accent-blue-subtle: color-mix(in srgb, var(--color-accent) 12%, transparent);
 
     --color-success: #3ddc97;
     --color-warning: #f5a524;
@@ -101,16 +101,16 @@
 
     --color-code-bg: #0c121a;
     --color-input-bg: #0c121a;
-    --color-input-border: rgba(79, 209, 255, 0.12);
+    --color-input-border: color-mix(in srgb, var(--color-accent) 12%, transparent);
 
-    --color-user-bubble: rgba(79, 209, 255, 0.14);
+    --color-user-bubble: color-mix(in srgb, var(--color-accent) 14%, transparent);
     --color-user-bubble-text: #e6f1ff;
     --color-on-accent: #070b11;
     --color-disabled-bg: #121a24;
 
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-    --shadow-md: 0 4px 14px -2px rgb(0 0 0 / 0.5), 0 0 0 1px rgba(79, 209, 255, 0.04);
-    --shadow-lg: 0 18px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgba(79, 209, 255, 0.06);
+    --shadow-md: 0 4px 14px -2px rgb(0 0 0 / 0.5), 0 0 0 1px color-mix(in srgb, var(--color-accent) 4%, transparent);
+    --shadow-lg: 0 18px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px color-mix(in srgb, var(--color-accent) 6%, transparent);
 
     color-scheme: dark;
   }
@@ -127,7 +127,7 @@
 
       --color-text: #ededef;
       --color-text-secondary: #8d8d93;
-      --color-text-tertiary: #5c5c63;
+      --color-text-tertiary: #85858d;
       --color-text-inverse: #0a0a0b;
 
       --color-accent: #22d3ee;
@@ -141,7 +141,7 @@
       --color-accent-purple: #b794ff;
       --color-accent-purple-hover: #c9b0ff;
       --color-accent-purple-subtle: rgba(183, 148, 255, 0.12);
-      --color-accent-blue-subtle: rgba(79, 209, 255, 0.12);
+      --color-accent-blue-subtle: color-mix(in srgb, var(--color-accent) 12%, transparent);
 
       --color-success: #3ddc97;
       --color-warning: #f5a524;
@@ -149,16 +149,16 @@
 
       --color-code-bg: #0c121a;
       --color-input-bg: #0c121a;
-      --color-input-border: rgba(79, 209, 255, 0.12);
+      --color-input-border: color-mix(in srgb, var(--color-accent) 12%, transparent);
 
-      --color-user-bubble: rgba(79, 209, 255, 0.14);
+      --color-user-bubble: color-mix(in srgb, var(--color-accent) 14%, transparent);
       --color-user-bubble-text: #e6f1ff;
       --color-on-accent: #070b11;
       --color-disabled-bg: #121a24;
 
       --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-      --shadow-md: 0 4px 14px -2px rgb(0 0 0 / 0.5), 0 0 0 1px rgba(79, 209, 255, 0.04);
-      --shadow-lg: 0 18px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgba(79, 209, 255, 0.06);
+      --shadow-md: 0 4px 14px -2px rgb(0 0 0 / 0.5), 0 0 0 1px color-mix(in srgb, var(--color-accent) 4%, transparent);
+      --shadow-lg: 0 18px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px color-mix(in srgb, var(--color-accent) 6%, transparent);
 
       color-scheme: dark;
     }
@@ -265,7 +265,7 @@
   .hljs-comment,
   .hljs-quote,
   .hljs-deletion,
-  .hljs-meta { color: #a1a1aa; }
+  .hljs-meta { color: var(--color-text-secondary); }
 
   .hljs-number,
   .hljs-regexp,
@@ -754,3 +754,109 @@
   background: var(--color-accent);
   text-decoration: none;
 }
+
+/* ---------------------------------------------------------------------------
+ * Acessibilidade e PC fraco. Fica fora de @layer para vencer os utilitários do
+ * Tailwind; o CSS da tela de voz (.jv) entra depois, por isso os seletores
+ * com "html ... .jv" têm mais peso que os dele.
+ * ------------------------------------------------------------------------- */
+
+/* Foco visível no teclado, mesmo onde há outline-none. */
+:where(a, button, input, select, textarea, summary, [role='button'], [role='switch'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--acc, var(--color-accent));
+  outline-offset: 2px;
+}
+
+/* Toque: alvos de 44 px. */
+@media (any-pointer: coarse) {
+  :where(button, [role='button'], select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden'])):not(.w-11, .w-9) {
+    min-height: 44px;
+  }
+  :where(button, [role='button']):not(.w-11, .w-9) {
+    min-width: 44px;
+  }
+  /* Interruptores mantêm o desenho; só a área de toque cresce. */
+  button.relative:is(.w-11, .w-9)::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px;
+  }
+  html .jv .jv-fold { min-height: 44px; }
+  html .jv .jv-check input { width: 24px; height: 24px; }
+  html .jv input[type='range'] { height: 44px; }
+}
+
+/* Telas baixas (1280x800 com as barras do navegador, notebook de 12"): o orbe
+   encolhe para caber, sem mudar a disposição. */
+@media (min-width: 1024px) and (max-height: 760px) {
+  html .jv .jv-top { padding-block: 10px; }
+  html .jv .jv-core { width: min(46vh, 46vw, 520px); }
+  html .jv .jv-core-wrap { gap: 8px; }
+  html .jv .jv-bar { margin-bottom: 10px; }
+}
+@media (max-width: 1023px) and (max-height: 640px) {
+  html .jv .jv-top { padding: 8px 16px; }
+  html .jv .jv-core { width: min(60vw, 36vh); }
+  html .jv .jv-log { max-height: 20vh; }
+  html .jv .jv-bar { margin-bottom: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Indicador de espera continua, devagar, para não parecer travado. */
+  .animate-spin {
+    animation-duration: 2s !important;
+    animation-iteration-count: infinite !important;
+  }
+  /* A ajuda de gestos some por animação: sem movimento, ela fica. */
+  .jv-vis-help { animation: none !important; }
+}
+
+/* ---------------- Modo leve: <html data-leve="1"> ------------------------- */
+
+/* Sem desfoque de fundo em lugar nenhum. */
+html[data-leve='1'] *,
+html[data-leve='1'] *::before,
+html[data-leve='1'] *::after {
+  backdrop-filter: none !important;
+}
+html[data-leve='1'] .hud-backdrop::before,
+html[data-leve='1'] .hud-backdrop::after,
+html[data-leve='1'] .jv .jv-grid { display: none; }
+html[data-leve='1'] :is(.hud-shimmer, .hud-reticle::before, .hud-reticle::after, .hud-heartbeat, .data-skeleton::after, .research-shimmer) {
+  animation: none;
+}
+
+/* Painéis opacos no lugar do vidro. */
+html[data-leve='1'] .jv { --panel: color-mix(in srgb, var(--acc-fill) 8%, #09090c); }
+html[data-leve='1'] .jv .jv-panel { box-shadow: none; }
+html[data-leve='1'] .jv .jv-right { mask-image: none; }
+
+/* Anéis: drop-shadow sobre SVG girando é o efeito mais caro. */
+html[data-leve='1'] .jv :is(.jv-rings, .jv-track svg, .jv-ring .fg) { filter: none; }
+html[data-leve='1'] .jv .jv-rings g:not(.jv-spin) { animation: none; will-change: auto; }
+
+/* Orbe: desenha com 36% dos pixels e amplia por CSS (mesmo tamanho na tela). */
+html[data-leve='1'] .jv .jv-canvas {
+  width: 60%;
+  height: 60%;
+  transform: scale(1.6667);
+  transform-origin: 0 0;
+}
+
+/* Brilhos e animações secundárias. */
+html[data-leve='1'] .jv :is(.jv-brand, .jv-dot, .jv-pulse, .jv-sev-dot, .jv-checks li span, .jv-track::before, .jv-mini b::before, .jv-mic.on, .jv-vis-pill) {
+  box-shadow: none;
+  text-shadow: none;
+}
+html[data-leve='1'] .jv :is(.jv-checks li, .jv-feed li, .jv-sum) { animation: none; }
+html[data-leve='1'] .jv .jv-body { transition: none; }
+
+/* Modo visão: sombra interna de tela cheia animada vira borda parada. */
+html[data-leve='1'] .jv .jv-vis::after { animation: none; transition: none; background: none; box-shadow: none; }
+html[data-leve='1'] .jv:is(.jv-listening, .jv-thinking, .jv-speaking) .jv-vis::after { box-shadow: inset 0 0 0 3px var(--acc); }

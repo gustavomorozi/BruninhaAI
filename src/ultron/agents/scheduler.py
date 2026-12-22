@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import threading
 import time
@@ -33,7 +35,7 @@ def _next_cron_fire(
         from croniter import croniter
     except ImportError as exc:
         raise RuntimeError(
-            "croniter is required for cron schedules; reinstall Ultron"
+            brand.label("croniter is required for cron schedules; reinstall Ultron")
         ) from exc
 
     base = time.time() if now is None else now

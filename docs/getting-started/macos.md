@@ -1,5 +1,9 @@
 # macOS Install
 
+!!! warning "Página herdada do OpenUltron"
+    Os comandos `curl | bash` desta página instalam o **OpenUltron**, o projeto original, de outra pessoa,
+    e não o BruninhaAI. Para o BruninhaAI, no Windows, siga o [README](https://github.com/gustavomorozi/BruninhaAI#readme).
+
 ```bash
 curl -fsSL https://codeWithNitish01.github.io/OpenUltron/install.sh | bash
 ```

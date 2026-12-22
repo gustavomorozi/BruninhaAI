@@ -98,7 +98,8 @@ def test_route_sends_frames_only_when_asked(brain, monkeypatch):
         "/v1/ultron/reply/stream", json={"messages": MSGS, "events": True}
     )
     text, frames = _split(rich.text, brain.EVENT_MARK)
-    assert {"type": "tool", "name": "open_app", "phase": "start"} in frames
+    label = brain.tool_label("open_app")
+    assert {"type": "tool", "name": "open_app", "label": label, "phase": "start"} in frames
     assert {"type": "effort", "level": "normal", "round": 1} in frames
     assert text.strip() == "Here you go, sir."
 

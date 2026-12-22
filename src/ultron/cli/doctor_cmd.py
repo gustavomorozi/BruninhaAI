@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import os
 import shutil
@@ -479,7 +481,7 @@ def doctor(as_json: bool, probe_remote: bool) -> None:
 
     console = Console()
     console.print()
-    console.print("[bold]Ultron Doctor[/bold]")
+    console.print(brand.label("[bold]Ultron Doctor[/bold]"))
     console.print()
 
     table = Table(show_header=True, header_style="bold")

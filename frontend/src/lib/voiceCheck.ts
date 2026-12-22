@@ -11,7 +11,7 @@
  */
 import { authHeaders } from './api';
 import { hub } from './phone';
-import { NOME } from './marca';
+import { getMarca } from './marca';
 
 /** owner: answer it. short: rejected only because it was too short to judge. */
 export type Verdict = { owner: boolean; short: boolean };
@@ -58,9 +58,9 @@ export async function isOwnerBlob(blob: Blob): Promise<Verdict> {
 }
 
 /** What the window shows for an utterance it didn't act on. */
-export function ignoredNote(said: string, v: Verdict): string {
+export function ignoredNote(said: string, v: Verdict, nome: string = getMarca().name): string {
   return v.short
-    ? `Não agi em “${said}”: curto demais para saber se é você. Fale um pouco mais, como “sim, por favor, ${NOME}” ou “não, cancele isso”, ou digite.`
+    ? `Não agi em “${said}”: curto demais para saber se é você. Fale um pouco mais, como “sim, por favor, ${nome}” ou “não, cancele isso”, ou digite.`
     : `Ignorado “${said}” (não é a sua voz).`;
 }
 

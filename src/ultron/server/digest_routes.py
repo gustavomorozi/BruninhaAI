@@ -16,6 +16,7 @@ from ultron.cli.digest_cmd import (
     _save_digest_schedule,
 )
 from ultron.core.config import load_config
+from ultron.server import brand
 
 
 class ScheduleUpdate(BaseModel):
@@ -33,6 +34,12 @@ def _generate_digest_sync() -> str:
         return ultron.ask("Generate my morning digest", agent="morning_digest")
 
 
+def _current(path) -> bool:  # noqa: ANN001
+    """The audio exists and was not spoken under an earlier name."""
+    tag = path.parent.name
+    return path.exists() and (not tag.startswith("n-") or tag == brand.audio_tag())
+
+
 def create_digest_router(*, db_path: str = "") -> APIRouter:
     """Create a digest API router with the given store path."""
     router = APIRouter(prefix="/api/digest", tags=["digest"])
@@ -45,14 +52,14 @@ def create_digest_router(*, db_path: str = "") -> APIRouter:
         if artifact is None:
             raise HTTPException(status_code=404, detail="No digest for today")
         return {
-            "text": artifact.text,
+            "text": brand.say(artifact.text),
             "sections": artifact.sections,
             "sources_used": artifact.sources_used,
             "generated_at": artifact.generated_at.isoformat(),
             "model_used": artifact.model_used,
             "voice_used": artifact.voice_used,
             "audio_available": (
-                artifact.audio_path.exists() if artifact.audio_path.name else False
+                _current(artifact.audio_path) if artifact.audio_path.name else False
             ),
         }
 
@@ -62,7 +69,7 @@ def create_digest_router(*, db_path: str = "") -> APIRouter:
         artifact = store.get_today()
         if artifact is None:
             raise HTTPException(status_code=404, detail="No digest for today")
-        if not artifact.audio_path.exists():
+        if not _current(artifact.audio_path):
             raise HTTPException(status_code=404, detail="Audio not available")
         return FileResponse(
             str(artifact.audio_path),
@@ -85,7 +92,7 @@ def create_digest_router(*, db_path: str = "") -> APIRouter:
         history = store.history(limit=10)
         return [
             {
-                "text": a.text[:200],
+                "text": brand.say(a.text)[:200],
                 "generated_at": a.generated_at.isoformat(),
                 "model_used": a.model_used,
                 "voice_used": a.voice_used,

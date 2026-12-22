@@ -19,6 +19,8 @@ from ultron.engine._base import (
     estimate_prompt_tokens,
     messages_to_dicts,
 )
+from ultron.engine._guarded import guarded
+from ultron.engine._safe_http import client_kwargs, provider_for
 from ultron.engine._stubs import StreamChunk
 
 logger = logging.getLogger(__name__)
@@ -54,7 +56,12 @@ class NIMEngine(InferenceEngine):
         self._host = (host or env_host or self._default_host).rstrip("/")
         self.is_cloud = not _host_is_local(self._host)
 
-        api_key = os.environ.get("NIM_API_KEY") or os.environ.get("NVIDIA_API_KEY", "")
+        self._provider = provider_for(self._host)
+        # NVIDIA_API_KEY belongs to NVIDIA's host (or this network); a public host the
+        # user configured only gets the key meant for it, NIM_API_KEY.
+        api_key = os.environ.get("NIM_API_KEY", "")
+        if not api_key and self._provider != "custom":
+            api_key = os.environ.get("NVIDIA_API_KEY", "")
         self._api_key = api_key if api_key else None
 
         headers = {}
@@ -66,7 +73,11 @@ class NIMEngine(InferenceEngine):
             base_url=self._host,
             timeout=timeout,
             headers=headers,
+            **client_kwargs(self._provider, self._host),
         )
+
+    def _guard_provider(self, model: str) -> str:
+        return self._provider
 
     def _get_headers(self) -> Dict[str, str]:
         """Get headers for requests, including auth if configured."""
@@ -75,6 +86,7 @@ class NIMEngine(InferenceEngine):
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
 
+    @guarded
     def generate(
         self,
         messages: Sequence[Message],
@@ -146,6 +158,7 @@ class NIMEngine(InferenceEngine):
             ]
         return result
 
+    @guarded
     async def stream(
         self,
         messages: Sequence[Message],
@@ -171,6 +184,7 @@ class NIMEngine(InferenceEngine):
                 base_url=self._host,
                 timeout=self._timeout,
                 headers=self._get_headers(),
+                **client_kwargs(self._provider, self._host, is_async=True),
             ) as client:
                 async with client.stream("POST", url, json=payload) as resp:
                     resp.raise_for_status()
@@ -202,6 +216,7 @@ class NIMEngine(InferenceEngine):
                 ) from exc
             raise
 
+    @guarded
     async def stream_full(
         self,
         messages: Sequence[Message],
@@ -229,6 +244,7 @@ class NIMEngine(InferenceEngine):
                 base_url=self._host,
                 timeout=self._timeout,
                 headers=self._get_headers(),
+                **client_kwargs(self._provider, self._host, is_async=True),
             ) as client:
                 async with client.stream("POST", url, json=payload) as resp:
                     resp.raise_for_status()

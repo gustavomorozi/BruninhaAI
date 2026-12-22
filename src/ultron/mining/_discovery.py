@@ -8,6 +8,8 @@ verbatim by ``ultron mine doctor``.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import shutil
 from pathlib import Path
 from typing import Tuple
@@ -84,7 +86,7 @@ def detect_for_engine_model(
     if spec is None:
         return MiningCapabilities(
             False,
-            reason=f"model {model!r} is not in Ultron' Pearl model registry",
+            reason=brand.label(f"model {model!r} is not in Ultron' Pearl model registry"),
         )
     if not spec.is_validated:
         return MiningCapabilities(

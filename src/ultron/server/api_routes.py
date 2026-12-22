@@ -344,25 +344,28 @@ def memory_index(req: MemoryIndexRequest, request: Request):
         from ultron.security.file_policy import is_sensitive_file
         from ultron.tools.storage.ingest import ingest_path
 
+        # Only inside the folders named in OPENJARVIS_WORKSPACE (os.pathsep-separated),
+        # and refused when none is: this endpoint must never become a way to read any
+        # file on the disk over the API. Checked before the path is looked up, so the
+        # answer doesn't tell which files exist elsewhere.
+        roots = [
+            Path(d.strip()).expanduser().resolve()
+            for d in os.environ.get("OPENJARVIS_WORKSPACE", "").split(os.pathsep)
+            if d.strip()
+        ]
+        if not roots:
+            raise HTTPException(
+                status_code=403,
+                detail="Defina em OPENJARVIS_WORKSPACE a pasta que pode ser indexada.",
+            )
         target = Path(req.path).expanduser().resolve()
+        if not any(target == root or root in target.parents for root in roots):
+            raise HTTPException(
+                status_code=403,
+                detail="Path is outside the allowed workspace directories.",
+            )
         if not target.exists():
             raise HTTPException(status_code=404, detail=f"Path not found: {req.path}")
-
-        # Sandbox: when workspace roots are configured via OPENJARVIS_WORKSPACE
-        # (os.pathsep-separated), only allow indexing inside them. This endpoint
-        # must not become an arbitrary-filesystem read primitive over the API.
-        workspace = os.environ.get("OPENJARVIS_WORKSPACE", "").strip()
-        if workspace:
-            roots = [
-                Path(d).expanduser().resolve()
-                for d in workspace.split(os.pathsep)
-                if d.strip()
-            ]
-            if not any(target == root or root in target.parents for root in roots):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Path is outside the allowed workspace directories.",
-                )
         # Never ingest sensitive files (.env, private keys, credentials, ...).
         if target.is_file() and is_sensitive_file(target):
             raise HTTPException(
@@ -1000,8 +1003,10 @@ speech_router = APIRouter(prefix="/v1/speech", tags=["speech"])
 @speech_router.post("/transcribe")
 async def transcribe_speech(request: Request):
     """Transcribe uploaded audio to text."""
+    from ultron.server import ha_assist
+
     backend = getattr(request.app.state, "speech_backend", None)
-    if backend is None:
+    if backend is None and ha_assist.access() is None:
         raise HTTPException(status_code=501, detail="Speech backend not configured")
 
     content_length = request.headers.get("content-length")
@@ -1062,6 +1067,13 @@ async def transcribe_speech(request: Request):
     filename = getattr(audio_file, "filename", "audio.wav")
     ext = filename.rsplit(".", 1)[-1] if "." in filename else "wav"
 
+    # The speech-to-text chosen in Home Assistant first; this PC's backend if it fails.
+    heard = await asyncio.to_thread(ha_assist.transcribe, audio_bytes)
+    if heard is not None:
+        return {"text": heard[0], "language": heard[1], "confidence": None, "duration_seconds": 0.0}
+    if backend is None:
+        raise HTTPException(status_code=501, detail="Speech backend not configured")
+
     try:
         result = await asyncio.to_thread(
             backend.transcribe,
@@ -1086,7 +1098,26 @@ async def transcribe_speech(request: Request):
 
 @speech_router.get("/health")
 async def speech_health(request: Request):
-    """Check if a speech backend is available."""
+    """Check if a speech backend is available, and which engines are in use."""
+    from ultron.server import ha_assist
+
+    status = await _backend_health(request)
+    engines = await asyncio.to_thread(ha_assist.engines)
+    backend = getattr(request.app.state, "speech_backend", None)
+    local = str(getattr(backend, "backend_id", "") or "") if backend is not None else ""
+    own = {"backend": local, "engine": local, "location": ha_assist.location(local)} if local else None
+    ear = (engines or {}).get("stt")
+    if ear:
+        status = {**status, **ear, "available": True}
+        status.pop("reason", None)
+    elif own:
+        status = {**status, **own}
+    if engines:
+        status["engines"] = {"stt": ear or own, "conversation": engines["conversation"]}
+    return status
+
+
+async def _backend_health(request: Request) -> dict:
     backend = getattr(request.app.state, "speech_backend", None)
     if backend is None:
         return {"available": False, "reason": "No speech backend configured"}

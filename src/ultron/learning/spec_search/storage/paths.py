@@ -11,6 +11,8 @@ writing artifacts into the working tree.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from pathlib import Path
 
 from ultron.core.paths import ConfigurationError, get_config_dir
@@ -74,10 +76,10 @@ def resolve_spec_search_root() -> Path:
             pass  # Good — not inside the source tree.
         else:
             raise ConfigurationError(
-                f"OPENJARVIS_HOME ({home}) is inside the source tree "
+                brand.label(f"OPENJARVIS_HOME ({home}) is inside the source tree "
                 f"({source_root}). Spec search refuses to write runtime "
                 "artifacts inside the Ultron repo. Set OPENJARVIS_HOME "
-                "to a directory outside the repo (default: ~/.openjarvis)."
+                "to a directory outside the repo (default: ~/.openjarvis).")
             )
     return home / "learning"
 

@@ -21,6 +21,9 @@ from ultron.engine._base import (
     looks_like_context_length_error,
 )
 
+from ultron.engine._safe_http import client_kwargs
+from ultron.server import model_guard
+
 logger = logging.getLogger(__name__)
 
 # Transport failures that map to EngineConnectionError on the streaming paths.
@@ -54,6 +57,8 @@ class AsyncHTTPEngineMixin:
     _host: str
     _timeout: float
     _async_transport: httpx.AsyncBaseTransport | None
+    # Who answers at ``_host``, for the host, size and time rules of ``_safe_http``.
+    _provider: str = "local"
 
     # Set True by engines whose upstream reports context-window overflows in
     # 400 bodies (OpenAI-compat servers). Ollama has no such signal.
@@ -64,6 +69,9 @@ class AsyncHTTPEngineMixin:
     _async_client: httpx.AsyncClient | None = None
     _async_client_loop: asyncio.AbstractEventLoop | None = None
 
+    def _guard_provider(self, model: str) -> str:
+        return self._provider
+
     def _make_async_client(self) -> httpx.AsyncClient:
         """Build an async client that honours the configured timeout."""
         return httpx.AsyncClient(
@@ -71,6 +79,7 @@ class AsyncHTTPEngineMixin:
             timeout=self._timeout,
             headers=getattr(self, "_headers", None),
             transport=self._async_transport,
+            **client_kwargs(self._provider, self._host, is_async=True),
         )
 
     def _get_async_client(self) -> httpx.AsyncClient:
@@ -118,6 +127,7 @@ class AsyncHTTPEngineMixin:
             and looks_like_context_length_error(detail)
         ):
             raise EngineContextLengthError(_CONTEXT_LENGTH_USER_MESSAGE)
+        detail = model_guard.safe_error(detail)  # the server wrote it: may be hostile
         detail_suffix = f": {detail}" if detail else ""
         raise EngineConnectionError(
             f"{self.engine_id} engine at {self._host} returned HTTP "

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import os
 import re
@@ -468,9 +470,9 @@ def start(
         raise click.ClickException(str(registration_error)) from registration_error
 
     console.print(
-        f"[green]Ultron server starting[/green] (launch PID {proc.pid})\n"
+        brand.label(f"[green]Ultron server starting[/green] (launch PID {proc.pid})\n"
         f"  Requested URL: {_server_url(bind_host, bind_port)}\n"
-        f"  Log: {_LOG_FILE}"
+        f"  Log: {_LOG_FILE}")
     )
 
 

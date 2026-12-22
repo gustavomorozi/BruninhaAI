@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import os
 from typing import Any, Dict, List, Optional
@@ -113,7 +115,7 @@ class ZulipChannel(BaseChannel):
 
             meta = metadata or {}
             msg_type = meta.get("type", "stream")
-            topic = meta.get("topic", "Ultron")
+            topic = meta.get("topic", brand.label("Ultron"))
 
             request: Dict[str, Any] = {
                 "type": msg_type,

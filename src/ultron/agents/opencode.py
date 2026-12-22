@@ -12,6 +12,8 @@ raises a clear error if it is not on ``PATH``.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 import os
@@ -263,7 +265,7 @@ class OpenCodeAgent(BaseAgent):
             cfg["provider"] = {
                 self._provider_id: {
                     "npm": "@ai-sdk/openai-compatible",
-                    "name": "Ultron Local",
+                    "name": brand.label("Ultron Local"),
                     "options": options,
                     "models": {self._model_id: {"name": self._model_id}},
                 }

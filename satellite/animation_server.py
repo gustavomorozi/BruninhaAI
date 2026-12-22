@@ -3,6 +3,7 @@ WebSocket server for communication with Three.js animation.
 """
 import asyncio
 import json
+import socket
 import threading
 import websockets
 import numpy as np
@@ -14,9 +15,19 @@ logger = utils.setup_logger()
 
 DEFAULT_ANIMATION_PORT = 8765
 
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 class AnimationServer:
     def __init__(self, port: int = DEFAULT_ANIMATION_PORT):
         self.port = port
+        # Port where pywebview serves our own window; its pages are the only
+        # ones allowed to connect (see _start_websocket_server).
+        self.window_port = _free_port()
         self.clients: set = set()
         self.server = None
         self.loop = None
@@ -53,6 +64,9 @@ class AnimationServer:
             self._handle_client, 
             "localhost", 
             self.port,
+            # Any site open in a browser can reach localhost and would start the
+            # microphone. None = no Origin header: wakeword_bridge, not a browser.
+            origins=[f"http://127.0.0.1:{self.window_port}", None],
             ping_interval=None,
             ping_timeout=None
         )

@@ -1,101 +1,98 @@
-"""Render the floating widget's orb from the v3 orb (frontend/src/lib/neuralOrb.ts).
+"""Draw the floating orb's frames from the window's sphere (frontend/src/lib/neuralSphere.ts).
 
-Needs the frontend dev server (default http://127.0.0.1:5174) and Playwright + Edge.
-Writes one looping WebP per look to src/ultron/widget_orb/; re-run after orb changes.
+Needs the frontend dev server (default http://127.0.0.1:5174) and Playwright with Chrome or
+Edge. Writes src/ultron/widget_orb/<state>.zip, which src/ultron/orbe.py plays: 3 s loops of
+JPEG frames over black, about 3 MB each. Run it again after changing the sphere.
 
-    python scripts/make_widget_orb.py [vite_url]
+    python scripts/make_widget_orb.py [vite_url] [chrome|msedge]
 """
 
 import base64
 import io
 import sys
+import zipfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from playwright.sync_api import sync_playwright
 
 VITE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:5174"
+BROWSER = sys.argv[2] if len(sys.argv) > 2 else "chrome"
 OUT = Path(__file__).resolve().parents[1] / "src" / "ultron" / "widget_orb"
-SIZE, RENDER = 192, 480  # stored size (96 px at 200 % scale); drawn larger, then shrunk
-CROP = 0.75
-N, SEAM = 48, 12  # frames per loop; the last SEAM frames fade into the first ones
-# widget look -> (orb state, accent, seconds per frame as played, voice level)
-LOOKS = {
-    "idle": ("idle", "#ff281e", 0.14, 0),
-    "hearing": ("listen", "#ff4632", 0.07, 0.35),
-    "thinking": ("normal", "#ff961e", 0.07, 0),
-    "speaking": ("speak", "#ff1e14", 0.07, 0.5),
-    "error": ("error", "#b400c8", 0.14, 0),
-}
+FRAMES, SEAM = 90, 24  # at 30 per second; the last SEAM frames fade into the first ones
+RENDER, SIZE, QUALITY = 1120, 560, 60  # drawn larger, then shrunk
+COLOR = "#2f9bff"  # orbe.DRAWN: other colours are tinted while it plays
+# state -> (voice level, sparks fired at a time)
+STATES = {"hearing": (0.30, 1), "thinking": (0.10, 5), "speaking": (0.55, 2)}
 
-JS = """async ([state, accent, dt, voice, n, px]) => {
-  const { NeuralOrb } = await import('/src/lib/neuralOrb.ts');
-  const { ORB_PARAMS } = await import('/src/lib/orbStates.ts');
-  const c = document.createElement('canvas');
-  c.width = c.height = px;
-  const orb = NeuralOrb.create(c);
-  if (!orb) throw new Error('no WebGL2');
-  const params = new Float32Array(ORB_PARAMS[state]);
-  const out = [];
-  for (let i = -40; i < n; i++) {  // 40 frames to settle first
-    const t = 10 + i * dt;
-    const amp = voice * (0.6 + 0.4 * Math.abs(Math.sin(t * 7) * Math.sin(t * 2.3)));
-    const listen = state === 'listen' ? amp : 0;
-    orb.render({ t, dt, params, stateAge: 10 + i * dt, amp, listen,
-                 sinceWake: Infinity, sinceDone: Infinity, accent });
-    if (i >= 0) out.push(c.toDataURL('image/png'));
+JS = """async ([level, sparks, from, to, px, color]) => {
+  const S = await import('/src/lib/neuralSphere.ts');
+  if (from < 0) {
+    window.big = document.createElement('canvas');
+    big.width = big.height = px;
+    window.mesh = S.makeMesh();
   }
-  orb.dispose?.();
+  const g = big.getContext('2d');
+  const small = document.createElement('canvas');
+  small.width = small.height = px / 2;
+  const h = small.getContext('2d');
+  h.imageSmoothingQuality = 'high';
+  const out = [];
+  for (let i = from; i < to; i++) {
+    const t = 20000 + i * 33.33;
+    const voice = level * (0.55 + 0.45 * Math.abs(Math.sin(t * 0.0042) * Math.sin(t * 0.0023 + 1)));
+    if (i % 12 === 0) S.fire(mesh, sparks, 4);
+    mesh.kick = 0;
+    g.globalAlpha = 1;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, px, px);
+    S.drawSphere(g, mesh, px / 2, px * 0.262, t, voice, color);
+    if (i >= 0) {
+      h.drawImage(big, 0, 0, px / 2, px / 2);
+      out.push(small.toDataURL('image/png'));
+    }
+  }
   return out;
 }"""
 
 
-def frame(url: str) -> Image.Image:
-    src = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGBA")
-    img = Image.new(
-        "RGB", src.size
-    )  # the canvas is see-through: flatten its glow onto black
-    img.paste(src, mask=src)
-    m = round(
-        RENDER * (1 - CROP) / 2
-    )  # the orb fills about half its canvas: frame it closer
-    img = img.crop((m, m, RENDER - m, RENDER - m)).resize((SIZE, SIZE), Image.LANCZOS)
-    # the orb floats on nothing: dark reads as see-through, the glow as solid
-    img.putalpha(
-        img.convert("L").point(lambda v: 0 if v < 8 else min(255, int(v * 1.7)))
-    )
-    return img
+def round_mask() -> Image.Image:
+    """Fades the corners out, so the picture never shows its square."""
+    mask = Image.new("L", (SIZE, SIZE))
+    ImageDraw.Draw(mask).ellipse((30, 30, SIZE - 30, SIZE - 30), fill=255)
+    return Image.merge("RGB", (mask.filter(ImageFilter.GaussianBlur(14)),) * 3)
 
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
+    mask = round_mask()
+    clean = [0 if v < 5 else v for v in range(256)] * 3  # black must stay fully see-through
+
+    def frame(url: str) -> Image.Image:
+        img = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
+        return ImageChops.multiply(img, mask)
+
     with sync_playwright() as p:
-        b = p.chromium.launch(
-            channel="msedge", args=["--use-angle=d3d11", "--ignore-gpu-blocklist"]
-        )
-        page = b.new_page()
-        page.goto(VITE)
-        for name, (state, accent, dt, voice) in LOOKS.items():
-            raw = [
-                frame(u)
-                for u in page.evaluate(JS, [state, accent, dt, voice, N + SEAM, RENDER])
-            ]
-            loop = [
-                Image.blend(raw[N + i], raw[i], i / SEAM) if i < SEAM else raw[i]
-                for i in range(N)
-            ]
-            path = OUT / f"{name}.webp"
-            loop[0].save(
-                path,
-                save_all=True,
-                append_images=loop[1:],
-                duration=int(dt * 1000),
-                loop=0,
-                lossless=False,
-                quality=85,
-            )
-            print(f"{path.name}: {path.stat().st_size // 1024} KB")
-        b.close()
+        browser = p.chromium.launch(channel=BROWSER)
+        for state, (level, sparks) in STATES.items():
+            page = browser.new_page()
+            page.goto(VITE)
+            args = [RENDER, COLOR]
+            page.evaluate(JS, [level, sparks, -20, 0, *args])  # settle first
+            raw: list[Image.Image] = []
+            for a in range(0, FRAMES + SEAM, 19):
+                b = min(a + 19, FRAMES + SEAM)
+                raw += [frame(u) for u in page.evaluate(JS, [level, sparks, a, b, *args])]
+            page.close()
+            path = OUT / f"{state}.zip"
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+                for i in range(FRAMES):
+                    img = Image.blend(raw[FRAMES + i], raw[i], i / SEAM) if i < SEAM else raw[i]
+                    data = io.BytesIO()
+                    img.point(clean).save(data, "JPEG", quality=QUALITY, optimize=True)
+                    z.writestr(zipfile.ZipInfo(f"{i:03}.jpg"), data.getvalue())
+            print(f"{state}: {path.stat().st_size / 1e6:.1f} MB")
+        browser.close()
 
 
 if __name__ == "__main__":

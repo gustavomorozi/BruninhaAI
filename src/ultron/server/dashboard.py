@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 dashboard_router = APIRouter()
 
-DASHBOARD_HTML = """\
+DASHBOARD_HTML = brand.label("""\
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -423,7 +425,7 @@ setInterval(refresh, 5000);
 </script>
 </body>
 </html>
-"""
+""")
 
 
 @dashboard_router.get("/dashboard", response_class=HTMLResponse)

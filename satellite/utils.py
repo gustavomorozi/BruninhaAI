@@ -14,6 +14,7 @@ import soundfile as sf
 import numpy as np
 import io
 import platform_utils
+import shared_config
 
 load_dotenv(platform_utils.get_env_file_path())
 
@@ -55,7 +56,11 @@ def get_env(key, default=None, as_type=str):
     value = _read_from_env_file(key)
     
     if value is None:
-        value = os.getenv(key, default)
+        value = os.getenv(key)
+    if value is None:
+        value = shared_config.fallback(key)
+    if value is None:
+        value = default
     
     if value is None:
         return None
@@ -569,10 +574,7 @@ def play_audio_from_url(url, host, animation_server=None, done_callback=None,
             data, samplerate = sf.read(local_path)
         else:
             if url.startswith('/'):
-                if host.startswith(('localhost', '127.0.0.1', '192.168.', '10.', '172.')):
-                    protocol = "http"
-                else:
-                    protocol = "https"
+                protocol = "https" if shared_config.uses_tls(host) else "http"
                 full_url = f"{protocol}://{host}{url}"
             else:
                 full_url = url

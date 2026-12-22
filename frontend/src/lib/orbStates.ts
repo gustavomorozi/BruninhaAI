@@ -84,7 +84,8 @@ export class OrbParams {
 export type OrbEvent =
   | { type: 'effort'; level: Effort; round?: number }
   | { type: 'tool'; name: string; label?: string; phase: 'start' | 'end' }
-  | { type: 'error' };
+  | { type: 'error' }
+  | { type: 'confirm'; seconds: number };
 
 export const FRAME_MARK = '\x1e';
 

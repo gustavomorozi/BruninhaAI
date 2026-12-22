@@ -9,6 +9,8 @@ See spec §6.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 from datetime import datetime, timezone
@@ -27,7 +29,7 @@ from ultron.learning.spec_search.plan.risk_tier import assign_tiers
 
 logger = logging.getLogger(__name__)
 
-_PLANNER_SYSTEM_PROMPT = """\
+_PLANNER_SYSTEM_PROMPT = brand.say("""\
 You are a meta-engineer planning improvements to a local AI assistant called \
 Ultron. You have been given a diagnosis of the student's failure patterns.
 
@@ -70,7 +72,7 @@ Each edit object must have ALL of these fields:
 - references (list of trace ids that justify this edit)
 
 Respond with ONLY a JSON object: {{"edits": [...]}}
-"""
+""")
 
 
 def _validate_clusters(

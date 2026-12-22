@@ -7,6 +7,9 @@ hide:
   - navigation
 ---
 
+> Original OpenUltron documentation, kept for reference. For BruninhaAI, see the
+> [README](../README.md) and [ARQUITETURA](ARQUITETURA.md).
+
 # Personal AI, On Personal Devices
 
 <p class="hero-tagline">
@@ -193,11 +196,11 @@ Ultron is built around five composable layers. Each has a clean interface and ca
 
     Five-primitive design, registry pattern, query flow, and cross-cutting learning.
 
--   **[API Reference](api-reference/ultron/index.md)**
+-   **[Source code](../src/ultron/)**
 
     ---
 
-    Auto-generated reference for every module.
+    The Python modules, with docstrings.
 
 -   **[Deployment](deployment/docker.md)**
 
@@ -232,16 +235,3 @@ Read the [blog post](https://openjarvis.stanford.edu/) for the full research mot
       url={https://arxiv.org/abs/2605.17172}, 
 }
 ```
-
-## Sponsors
-
-<p>
-  <a href="https://www.laude.org/">Laude Institute</a> &bull;
-  <a href="https://datascience.stanford.edu/marlowe">Stanford Marlowe</a> &bull;
-  <a href="https://cloud.google.com/">Google Cloud Platform</a> &bull;
-  <a href="https://lambda.ai/">Lambda Labs</a> &bull;
-  <a href="https://ollama.com/">Ollama</a> &bull;
-  <a href="https://research.ibm.com/">IBM Research</a> &bull;
-  <a href="https://hai.stanford.edu/">Stanford HAI</a>
-</p>
-

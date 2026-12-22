@@ -23,6 +23,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from ultron.core.paths import get_config_dir
+from ultron.server import brand
 
 PROFILE_DIR = get_config_dir() / "ultron-edge-profile"
 
@@ -49,9 +50,9 @@ TOOLS = [
         "function": {
             "name": "browser_open",
             "description": (
-                "Open a URL in Ultron's OWN separate browser window (not signed in to the user's accounts). Only when "
+                brand.label("Open a URL in Ultron's OWN separate browser window (not signed in to the user's accounts). Only when "
                 "the user says 'your browser'/'Ultron browser', or for DevTools (F12). For the user's own browser "
-                "(Edge, 'my browser', a page already open) use open_website, desktop_elements and desktop_click."
+                "(Edge, 'my browser', a page already open) use open_website, desktop_elements and desktop_click.")
             ),
             "parameters": {
                 "type": "object",
@@ -64,7 +65,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "browser_read",
-            "description": "Read the current page in Ultron's browser: title, URL, visible text and the clickable buttons/links.",
+            "description": brand.label("Read the current page in Ultron's browser: title, URL, visible text and the clickable buttons/links."),
             "parameters": {"type": "object", "properties": {}},
         },
     },
@@ -121,7 +122,8 @@ NAMES = {t["function"]["name"] for t in TOOLS}
 
 _RISKY_CLICK = re.compile(
     r"\b(buy|pay|purchase|order|checkout|place order|book|donate|subscribe|send|post|publish|submit|"
-    r"delete|remove|transfer|confirm|accept|agree|sign out|log ?out|unsubscribe|withdraw|deposit)\b",
+    r"delete|remove|transfer|confirm|accept|agree|sign out|log ?out|unsubscribe|withdraw|deposit|"
+    r"exclu(?:ir|a|i)|apag(?:ar|a|ue)|delet\w+|remov(?:er|a|e)|formatar|formate|desinstalar|instalar|enviar|envie|envia|publicar|publique|postar|poste|responder|comentar|compartilhar|comprar|compre|finalizar|pagar|pague|confirmar (?:o )?pedido|assinar|assine|transferir|transfira|esvaziar|redefinir|sair da conta|desligar|reiniciar|permitir|conceder|aceitar|concordar|doar|sacar|depositar|cancelar (?:a )?(?:assinatura|conta|pedido))\b",
     re.I,
 )
 _KEYS = {
@@ -304,9 +306,32 @@ def _confirm_f12_prompt() -> None:
                 return
 
 
-def _named_by_user(host: str, said: str) -> bool:
-    base = host.lower().removeprefix("www.")
-    return bool(base) and (base in said.lower() or base.split(".")[0] in said.lower())
+# Every name the element (and the button or link around it) goes by.
+_ELEMENT_NAME = """el => {
+  const box = el.closest('button,a,label,[role=button],[role=link],[role=menuitem],[role=tab]') || el;
+  return [box, el, ...box.querySelectorAll('[aria-label],[title],img[alt]')].flatMap(e => [
+    e.innerText, e.textContent, e.value, ...[...(e.labels || [])].map(l => l.textContent),
+    ...['aria-label', 'title', 'alt'].map(a => e.getAttribute(a)),
+    ...(e.getAttribute('aria-labelledby') || '').split(' ')
+      .map(i => i && document.getElementById(i)?.textContent),
+  ]).filter(t => typeof t === 'string' && t.trim()).join(' | ');
+}"""
+
+
+# What Enter in a field may press: its form's buttons.
+_FORM_BUTTONS = """el => [...(el.form?.querySelectorAll('button,input[type=submit]') || [])]
+  .flatMap(b => [b.innerText, b.value, b.getAttribute('aria-label'), b.title]).filter(Boolean).join(' | ')"""
+
+
+def _refused(read: Callable[[], Any]) -> str | None:
+    """The gate lock on what *read* returns; a name that can't be read refuses too."""
+    from ultron.server import home_assistant_brain
+
+    try:
+        name = str(read() or "")
+    except Exception:  # noqa: BLE001
+        return _pt("Não consegui ler o nome desse item, então não mexi nele.", "I couldn't read that item's name, so I left it alone.")
+    return home_assistant_brain.blocked_screen(name)
 
 
 def _locate(page: Any, text: str) -> Any:
@@ -339,11 +364,13 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         host = urlparse(url).hostname or ""
         if urlparse(url).scheme not in ("http", "https") or not host:
             return "That isn't a web address I can open."
-        if not _named_by_user(host, said):
+        from ultron.server.pc_control import named_by_user
+
+        if not named_by_user(url, said):
             return {
                 "confirm": _pt(
-f"Vou abrir o site {host} no navegador do Ultron. Diga sim, abre, para abrir, ou cancela.",
-f"I'd like to open {host} in the Ultron browser. Say yes to open it, or cancel.",
+f"Vou abrir o site {host} no navegador de {brand.name()}. Diga sim, abre, para abrir, ou cancela.",
+f"I'd like to open {host} in the {brand.name()} browser. Say yes to open it, or cancel.",
 ),
                 "action": "browser_goto",
                 "args": {"url": url},
@@ -381,9 +408,9 @@ f"I'd like to open {host} in the Ultron browser. Say yes to open it, or cancel."
         if _RISKY_CLICK.search(target):
             return {
                 "confirm": _pt(
-f"Vou clicar em “{target}” no navegador do Ultron. "
+f"Vou clicar em “{target}” no navegador de {brand.name()}. "
                 "Isso pode comprar, enviar ou mudar algo. Diga sim, clica, para clicar, ou cancela.",
-f"I'm about to click “{target}” in the Ultron browser. That may buy, send, submit or "
+f"I'm about to click “{target}” in the {brand.name()} browser. That may buy, send, submit or "
                 "change something. Say yes to click it, or cancel.",
 ),
                 "action": "browser_click",
@@ -397,7 +424,7 @@ f"I'm about to click “{target}” in the Ultron browser. That may buy, send, s
             str(args.get("text", ""))[:2000],
         )
         if re.search(r"pass(word|code)|\bpin\b|otp|cvv|card number", field, re.I):
-            return "I don't type passwords, PINs, codes or card numbers. Please type that yourself in the Ultron browser."
+            return f"I don't type passwords, PINs, codes or card numbers. Please type that yourself in the {brand.name()} browser."
 
         def type_(w: _Worker) -> str:
             page = w._page()
@@ -418,10 +445,21 @@ f"I'm about to click “{target}” in the Ultron browser. That may buy, send, s
             if (loc.get_attribute("type") or "").lower() == "password" or re.search(
                 r"pass(word|code)|\bpin\b|otp|cvv", field, re.I
             ):
-                return "I don't type passwords, PINs or codes. Please type that one yourself in the Ultron browser."
-            loc.fill(text)
-            if args.get("press_enter"):
-                loc.press("Enter")
+                return f"I don't type passwords, PINs or codes. Please type that one yourself in the {brand.name()} browser."
+            enter = bool(args.get("press_enter"))
+            element = None
+
+            def names() -> str:
+                nonlocal element
+                element = loc.element_handle(timeout=10000)
+                real = str(element.evaluate(_ELEMENT_NAME) or "")
+                return real + (f" | {element.evaluate(_FORM_BUTTONS)}" if enter else "")
+
+            if refused := _refused(names):
+                return refused
+            element.fill(text)
+            if enter:
+                element.press("Enter")
             return f"Typed into {field}."
 
         return _w().call(type_)
@@ -440,9 +478,20 @@ f"I'm about to click “{target}” in the Ultron browser. That may buy, send, s
             "arrowleft": "ArrowLeft",
             "arrowright": "ArrowRight",
         }.get(key, key.capitalize())
-        return _w().call(
-            lambda w: (w._page().keyboard.press(canon), f"Pressed {canon}.")[1]
-        )
+        def key_(w: _Worker) -> str:
+            page = w._page()
+            if canon in ("Enter", "Space"):  # these press whatever has the focus
+                focused = (
+                    "() => { const el = document.activeElement; if (!el || el === document.body"
+                    f" || el === document.documentElement) return ''; return ({_ELEMENT_NAME})(el)"
+                    f" + ' | ' + ({_FORM_BUTTONS})(el); }}"
+                )
+                if refused := _refused(lambda: page.evaluate(focused)):
+                    return refused
+            page.keyboard.press(canon)
+            return f"Pressed {canon}."
+
+        return _w().call(key_)
 
     if name == "browser_devtools":
         return execute("browser_devtools", {})
@@ -457,7 +506,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
             page = w._page()
             page.goto(args["url"], wait_until="domcontentloaded", timeout=30000)
             page.bring_to_front()
-            return _pt(f"Abri {page.title() or urlparse(args['url']).hostname} no navegador do Ultron.", f"Opened {page.title() or urlparse(args['url']).hostname} in the Ultron browser.")
+            return _pt(f"Abri {page.title() or urlparse(args['url']).hostname} no navegador de {brand.name()}.", f"Opened {page.title() or urlparse(args['url']).hostname} in the {brand.name()} browser.")
 
         return _w().call(go)
 
@@ -468,7 +517,20 @@ def execute(action: str, args: dict[str, Any]) -> str:
             loc = _locate(page, args["text"])
             if loc is None:
                 return _pt(f"Não encontrei “{args['text']}” nesta página.", f"I couldn't find “{args['text']}” on this page.")
-            loc.click(timeout=10000)
+            from ultron.server import home_assistant_brain
+
+            # A partial name may land on the gate: check the element's real name
+            # and click that very element, not whatever matches a moment later.
+            try:
+                element = loc.element_handle(timeout=10000)
+                real = str(element.evaluate(_ELEMENT_NAME) or "").strip()
+            except Exception:  # noqa: BLE001 - no name, no click
+                real = ""
+            if not real:
+                return _pt("Não consegui ler o nome desse item, então não cliquei.", "I couldn't read that item's name, so I didn't click it.")
+            if refused := home_assistant_brain.blocked_screen(real):
+                return refused
+            element.click(timeout=10000)
             page.wait_for_load_state("domcontentloaded", timeout=15000)
             return _pt(f"Cliquei em “{args['text']}”. Agora em: {page.title()}.", f"Clicked “{args['text']}”. Now on: {page.title()}.")
 
@@ -481,7 +543,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
         # second would close DevTools again. Ignore repeats within 3 s.
         global _last_f12
         if time.monotonic() - _last_f12 < 3:
-            return "Developer tools are already open in the Ultron browser."
+            return f"Developer tools are already open in the {brand.name()} browser."
         _last_f12 = time.monotonic()
         from ultron.server.ultron_brain import desktop_control_enabled
 
@@ -495,7 +557,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
             if hwnd and desktop_control.focus(hwnd):
                 desktop_control.press("f12")
                 _confirm_f12_prompt()
-                return "Pressed F12: developer tools toggled in the Ultron browser."
+                return f"Pressed F12: developer tools toggled in the {brand.name()} browser."
         # Desktop control off (ULTRON_DISABLE_DESKTOP_CONTROL), or Windows refused
         # focus: relaunch with DevTools on through Playwright, open tabs restored.
         # No OS-level input on this path (issue #30).
@@ -520,7 +582,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
             first_page = w._page(devtools=True)
             if was_devtools_alive:
                 first_page.bring_to_front()
-                return "Developer tools are open in the Ultron browser."
+                return f"Developer tools are open in the {brand.name()} browser."
 
             restored = [first_page]
             if open_urls:
@@ -538,7 +600,7 @@ def execute(action: str, args: dict[str, Any]) -> str:
                 )
                 w._active = target
                 target.bring_to_front()
-            return "Developer tools are open in the Ultron browser."
+            return f"Developer tools are open in the {brand.name()} browser."
 
         return _w().call(dev, timeout=90)
 

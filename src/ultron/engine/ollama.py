@@ -22,7 +22,10 @@ from ultron.engine._http_async import (
     STREAM_TRANSPORT_ERRORS,
     AsyncHTTPEngineMixin,
 )
+from ultron.engine._guarded import guarded
+from ultron.engine._safe_http import client_kwargs, provider_for
 from ultron.engine._stubs import StreamChunk
+from ultron.server import model_guard
 
 logger = logging.getLogger(__name__)
 
@@ -142,10 +145,16 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
         # the async stream path with no real Ollama server. ``None`` in production so
         # httpx uses its default networking.
         self._async_transport: httpx.AsyncBaseTransport | None = None
-        self._client = httpx.Client(base_url=self._host, timeout=timeout)
+        self._provider = provider_for(self._host)
+        self._client = httpx.Client(
+            base_url=self._host,
+            timeout=timeout,
+            **client_kwargs(self._provider, self._host),
+        )
         # Last stream usage — captured from Ollama's final chunk
         self._last_stream_usage: Dict[str, int] = {}
 
+    @guarded
     def generate(
         self,
         messages: Sequence[Message],
@@ -209,7 +218,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 f"Ollama not reachable at {self._host}"
             ) from exc
         except httpx.HTTPStatusError as exc:
-            body = exc.response.text[:500] if exc.response else ""
+            body = model_guard.safe_error(exc.response.text, 500)
             raise RuntimeError(
                 f"Ollama returned {exc.response.status_code}: {body}"
             ) from exc
@@ -279,6 +288,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 result["tool_calls"] = tool_calls
         return result
 
+    @guarded
     async def stream(
         self,
         messages: Sequence[Message],
@@ -359,6 +369,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 f"Ollama not reachable at {self._host}"
             ) from exc
 
+    @guarded
     async def stream_full(
         self,
         messages: Sequence[Message],

@@ -195,7 +195,9 @@ class MorningDigestAgent(ToolUsingAgent):
         tts_text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", tts_text)
         tts_text = tts_text.strip()
 
-        output_dir = str(get_config_dir() / "digests")
+        from ultron.server import brand
+
+        output_dir = str(get_config_dir() / "digests" / brand.audio_tag())
         tts_call = ToolCall(
             id="digest-tts-1",
             name="text_to_speech",

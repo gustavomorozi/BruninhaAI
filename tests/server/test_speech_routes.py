@@ -86,14 +86,15 @@ def test_transcribe_endpoint_offloads_backend_work(client, mock_speech_backend):
         "ultron.server.api_routes.asyncio.to_thread",
         new_callable=AsyncMock,
     ) as mock_to_thread:
-        mock_to_thread.return_value = expected
+        # first the Home Assistant recognizer (none here), then this PC's backend
+        mock_to_thread.side_effect = [None, expected]
         response = client.post(
             "/v1/speech/transcribe",
             files={"file": ("test.wav", b"fake audio data", "audio/wav")},
         )
 
     assert response.status_code == 200
-    mock_to_thread.assert_awaited_once()
+    assert mock_to_thread.await_count == 2
     args, kwargs = mock_to_thread.await_args
     assert args == (mock_speech_backend.transcribe, b"fake audio data")
     assert kwargs == {"format": "wav", "language": None}

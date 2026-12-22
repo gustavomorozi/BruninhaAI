@@ -19,7 +19,7 @@ import time
 import webbrowser
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote_plus, urlparse, unquote
 
 import psutil
 
@@ -315,7 +315,45 @@ def _pt(pt: str, en: str) -> str:
     return pt if "portuguese" in lang else en
 
 
-def run(name: str, args: dict[str, Any], said: str) -> Any:
+# Apps that run commands (or edit the system): opening one always asks first.
+_INTERPRETERS = re.compile(
+    r"powershell|pwsh|\bcmd\b|command prompt|prompt de comando|terminal|^wt$|regedit|registry editor|"
+    r"editor do registro|^(run|executar)$|\bbash\b|\bwsl\b|python|wscript|cscript|mshta|gpedit|\bnode(\.js)?\b",
+    re.I,
+)
+
+
+def named_by_user(url: str, said: str) -> bool:
+    """Did the user name this address? The registrable name must be in the sentence
+    ("abra.mal.example" is not "abra"), and so must any path or parameter."""
+    from ultron.server.model_guard import _plain, _site
+
+    parsed = urlparse(url if "://" in url else f"https://{url}")
+    host = (parsed.hostname or "").removeprefix("www.")
+    if not host:
+        return False
+    heard = _plain(said)
+    words = re.findall(r"[a-z0-9]+", heard)
+    joined = {*words, *(a + b for a, b in zip(words, words[1:]))}  # "you tube"
+    site = _plain(_site(host)).replace("-", "")
+    if not (host in heard.split() or (len(site) > 1 and site in joined)):
+        return False
+    extra = f"{parsed.path} {parsed.query} {parsed.fragment}".strip(" /")
+    return all(w in joined for w in re.findall(r"[a-z0-9]+", _plain(unquote(extra))))
+
+
+def _ask_to_open(label: str, target: str) -> dict[str, Any]:
+    return {
+        "confirm": _pt(
+            f"Vou abrir {label}, que executa comandos no computador. Diga sim, abre, para abrir, ou cancela.",
+            f"I'm about to open {label}, which runs commands on this PC. Say yes to open it, or cancel.",
+        ),
+        "action": "open_app",
+        "args": {"name": target},
+    }
+
+
+def run(name: str, args: dict[str, Any], said: str, approved: bool = False) -> Any:
     """Run a tool. Returns a result, or {"confirm": text, "action": ..., "args": ...}."""
     if name == "open_app":
         target = str(args.get("name", "")).strip()
@@ -323,6 +361,10 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         key = re.sub(
             r"^(the|my)\s+|\s+(browser|app|application|program)$", "", target.lower()
         ).strip()
+        if not key:
+            return _pt("Diga qual aplicativo abrir.", "Which app should I open?")
+        if not approved and (_INTERPRETERS.search(key) or _INTERPRETERS.search(_ALIASES.get(key, ""))):
+            return _ask_to_open(target, target)
         # Already open? Bring it forward rather than start one more copy each time.
         if not re.search(r"\bnew\b|\banother\b", said, re.I) and (
             hwnd := _running(key)
@@ -346,6 +388,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                     )
                 )
             hit = partial[0] if partial else None
+        if hit and not approved and _INTERPRETERS.search(hit.stem):  # "power" -> PowerShell
+            return _ask_to_open(hit.stem, target)
         if hit:
             open_path(str(hit))  # noqa: S606 -- a Start Menu shortcut / installed app
             return _pt(f"Abri {hit.stem}.", f"Opened {hit.stem}.")
@@ -375,7 +419,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 f"{host} is already open in the user's browser. Use desktop_elements and "
                 "desktop_click with app 'Edge' to read or click on it."
             )
-        if base.split(".")[0] in said.lower() or base in said.lower():
+        if named_by_user(url, said):
             webbrowser.open(url)
             _OPENED[base] = time.monotonic()
             return _pt(f"Abri {host}.", f"Opened {host}.")
@@ -477,6 +521,9 @@ f"I'm about to {verb} {hit['name']} starting with Windows. Say yes to confirm, o
 
 def execute(action: str, args: dict[str, Any]) -> str:
     """Run a user-approved action prepared by run()."""
+    if action == "open_app":
+        return run("open_app", args, "", approved=True)
+
     if action == "open_url":
         webbrowser.open(args["url"])
         return _pt(f"Abri {urlparse(args['url']).hostname}.", f"Opened {urlparse(args['url']).hostname}.")

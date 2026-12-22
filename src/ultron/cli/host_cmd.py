@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import os
 import shutil
 import signal
@@ -397,7 +399,7 @@ def host(
     if backend != "ollama":
         console.print(f"[dim]The model server will be available at {host_url}[/dim]")
         console.print(
-            "[dim]Ultron will auto-discover it. Press Ctrl+C to stop.[/dim]\n"
+            brand.label("[dim]Ultron will auto-discover it. Press Ctrl+C to stop.[/dim]\n")
         )
 
     try:

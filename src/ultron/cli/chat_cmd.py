@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import sys
 from typing import List, Optional
@@ -356,13 +358,13 @@ def chat(
         else ""
     )
     console.print(
-        f"[green bold]Ultron Chat[/green bold]\n"
+        brand.label(f"[green bold]Ultron Chat[/green bold]\n"
         f"  Engine: [cyan]{_safe_rich_label(engine_name)}[/cyan]  "
         f"Model: [cyan]{_safe_rich_label(model)}[/cyan]"
         f"  Agent: [cyan]{_safe_rich_label(agent_key or 'direct')}[/cyan]\n"
         f"  Runtime: [cyan]{runtime_opts.summary(engine_name=engine_name)}[/cyan]\n"
         f"{voice_hint}"
-        f"  Type /help for commands, /quit to exit.\n",
+        f"  Type /help for commands, /quit to exit.\n"),
     )
 
     # Background-work status banner (disappears after first user message)

@@ -1,6 +1,7 @@
 // Nomes das ferramentas em português. O servidor manda o rótulo nos eventos (campo `label`);
 // o histórico de ações só traz o nome, então a lista abaixo (espelho de TOOL_LABELS_PT) cobre o resto.
 const LABELS: Record<string, string> = {
+  home_assistant: 'Comando da casa',
   open_website: 'Abrir site',
   web_search: 'Pesquisar na web',
   open_app: 'Abrir app',

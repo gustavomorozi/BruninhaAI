@@ -17,6 +17,11 @@ class PromptHandler(BaseHTTPRequestHandler):
     
     def do_POST(self):
         """Handle POST requests from Home Assistant."""
+        if self.headers.get('Origin'):  # a web page open on this PC, not Home Assistant
+            # Read the body first: closing with unread data resets the connection.
+            self.rfile.read(min(int(self.headers.get('Content-Length') or 0), 65536))
+            self.send_error(403)
+            return
         try:
             # Read request data
             content_length = int(self.headers.get('Content-Length', 0))
@@ -103,7 +108,10 @@ class PromptServer:
                 return PromptHandler(*args, conversation_manager=self.conversation_manager, **kwargs)
             
             # Create and configure server
-            self.server = HTTPServer(('0.0.0.0', self.port), handler_factory)
+            host = utils.shared_config.bind_address(utils.get_env('SATELLITE_BIND_ADDRESS'))
+            self.server = HTTPServer((host, self.port), handler_factory)
+            if not host.startswith('127.'):
+                logger.warning(f"Prompt server open to the network on {host}:{self.port}, without a password")
             
             # Start server in background thread
             self.thread = threading.Thread(target=self._run_server, daemon=True)
@@ -111,7 +119,6 @@ class PromptServer:
             self.running = True
             
             logger.info(f"✅ Prompt server started on port {self.port}")
-            logger.info(f"   HA can send prompts to: http://YOUR_IP:{self.port}/prompt")
             return True
             
         except Exception as e:
@@ -121,7 +128,7 @@ class PromptServer:
     def _run_server(self):
         """Run the HTTP server (internal method)."""
         try:
-            logger.info(f"Prompt server listening on 0.0.0.0:{self.port}")
+            logger.info("Prompt server listening on %s:%s", *self.server.server_address[:2])
             self.server.serve_forever()
         except Exception as e:
             if self.running:  # Only log if we're supposed to be running

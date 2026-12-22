@@ -8,6 +8,8 @@ See spec §5.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 import re
@@ -26,7 +28,7 @@ from ultron.learning.spec_search.models import FailureCluster
 
 logger = logging.getLogger(__name__)
 
-_SYSTEM_PROMPT = """\
+_SYSTEM_PROMPT = brand.say("""\
 You are a meta-engineer analyzing the performance of a local AI assistant \
 called Ultron. Your job is to diagnose why the local student model fails \
 on certain tasks and identify root cause patterns.
@@ -71,7 +73,7 @@ Each cluster object in the final JSON array MUST have these fields:
 Budget: max ~{max_turns} tool calls, max ${max_cost_usd:.2f} USD.
 
 Remember: You MUST end your response with the ```json ... ``` block described above.
-"""
+""")
 
 
 @dataclass

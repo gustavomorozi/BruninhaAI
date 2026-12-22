@@ -7,6 +7,8 @@ TOML rendered at install time).
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import datetime as _dt
 import os
 from dataclasses import dataclass
@@ -71,7 +73,7 @@ def detect_cloud_keys() -> Optional[CloudProvider]:
 # Initial config writer
 # ---------------------------------------------------------------------------
 
-_DEFAULT_SOUL = "# Agent Persona\n\nYou are Ultron, a helpful personal AI assistant.\n"
+_DEFAULT_SOUL = brand.say("# Agent Persona\n\nYou are Ultron, a helpful personal AI assistant.\n")
 _DEFAULT_MEMORY = "# Agent Memory\n\n"
 _DEFAULT_USER = "# User Profile\n\n"
 
@@ -135,7 +137,7 @@ def write_initial_config(
     )
 
     base_toml = (
-        f"# Ultron configuration\n"
+        brand.label(f"# Ultron configuration\n"
         f"{hardware_line}{gpu_comment}\n"
         f"# Full reference config: ultron init --full\n"
         f"\n"
@@ -157,7 +159,7 @@ def write_initial_config(
         f"\n"
         f"[tools]\n"
         f'enabled = ["code_interpreter", "web_search", '
-        f'"file_read", "shell_exec"]\n'
+        f'"file_read", "shell_exec"]\n')
     )
 
     _cfg.DEFAULT_CONFIG_PATH.write_text(base_toml)

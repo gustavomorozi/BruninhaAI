@@ -9,6 +9,8 @@ See spec §13.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -49,9 +51,9 @@ def check_readiness(
         return ReadinessResult(
             ready=False,
             message=(
-                f"Not enough traces yet to learn from. "
+                brand.label(f"Not enough traces yet to learn from. "
                 f"Have {count}, need at least {min_traces}. "
-                f"Use Ultron for a while and try again."
+                f"Use Ultron for a while and try again.")
             ),
             trace_count=count,
         )

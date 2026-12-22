@@ -19,7 +19,8 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Free tiers, fastest first; the local model is the offline backup.
+# Only with VISION_ALLOW_CLOUD=true, for the camera and for clicks "by sight"; without it
+# the picture never leaves this PC. Free tiers, fastest first; the local model is the backup.
 CLOUD = [
     (
         "https://integrate.api.nvidia.com/v1",
@@ -66,6 +67,32 @@ def jpeg_b64(data_url: str) -> str:
     return raw
 
 
+def cloud_allowed() -> bool:
+    """The owner accepted, in the settings, that pictures go to a cloud model."""
+    from ultron.server.brand import setting
+
+    return setting("VISION_ALLOW_CLOUD").lower() in ("1", "true", "yes", "on", "sim")
+
+
+def _cloud() -> list[tuple[str, str, str]]:
+    """Where a picture may go: nowhere without the owner's yes, and only to
+    ULTRON_PROVIDER when one is chosen."""
+    if not cloud_allowed():
+        return []
+    name = os.environ.get("ULTRON_PROVIDER", "").strip().lower()
+    if not name:
+        return CLOUD
+    from ultron.server.ultron_brain import PROVIDERS
+
+    base, key, model = PROVIDERS.get(name, ("", "", ""))
+    if name == "custom":
+        base = os.environ.get("ULTRON_API_BASE", "").rstrip("/")
+        model = os.environ.get("ULTRON_BRAIN_MODEL", "")
+    same = [c for c in CLOUD if c[0] == base]  # its vision models, when we know them
+    model = os.environ.get("ULTRON_VISION_CLOUD") or model
+    return same or ([(base, key, model)] if base and model else [])
+
+
 _DOWN: dict[str, float] = {}  # model -> when it last failed
 DOWN_FOR = (
     120  # seconds a failed model is skipped, so each look isn't another 15 s wait
@@ -75,22 +102,31 @@ DOWN_FOR = (
 def look(
     image: str, question: str, prompt: str = "", local: bool = True, prefer: str = ""
 ) -> str:
-    """What the camera shows, answering the question. Cloud first, then local.
+    """What the camera shows, answering the question. The cloud models only with
+    VISION_ALLOW_CLOUD, then the local one.
     *prompt* replaces the webcam prompt (desktop pointing); *local* = False skips
     the small local model, which can't point; *prefer* tries that model first."""
+    from ultron.server import model_guard
     from ultron.server.cloud_router import _load_keys
 
     b64 = jpeg_b64(image)
     text = prompt or PROMPT.format(q=question.strip()[:400] or "What do you see?")
     keys = _load_keys()
-    for base, key_name, model in sorted(CLOUD, key=lambda c: prefer not in c[2]):
+    for base, key_name, model in sorted(_cloud(), key=lambda c: prefer not in c[2]):
         key = keys.get(key_name) or os.environ.get(key_name)
         if not key or time.time() - _DOWN.get(model, 0) < DOWN_FOR:
             continue
+        url, headers = f"{base}/chat/completions", {"Authorization": f"Bearer {key}"}
+        asked = [{"role": "user", "content": text}]
+        try:
+            guard = model_guard.begin(url, asked, model, headers, allow_private=True)
+        except model_guard.Refused as exc:
+            logger.warning("Vision %s not used: %s", model, exc)
+            continue
         try:
             r = httpx.post(
-                f"{base}/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
+                url,
+                headers=headers,
                 json={
                     "model": model,
                     "max_tokens": 400,
@@ -99,7 +135,7 @@ def look(
                         {
                             "role": "user",
                             "content": [
-                                {"type": "text", "text": text},
+                                {"type": "text", "text": guard.messages[0]["content"]},
                                 {
                                     "type": "image_url",
                                     "image_url": {
@@ -114,9 +150,11 @@ def look(
             )
             r.raise_for_status()
             out = (r.json()["choices"][0]["message"].get("content") or "").strip()
+            guard.ok(out)
             if out:
-                return out
+                return model_guard.clean_output(out, 4000)
         except Exception as exc:  # next provider; never log the key or the image
+            guard.fail(exc)
             _DOWN[model] = time.time()
             logger.warning("Vision %s failed: %s", model, type(exc).__name__)
     if not local:

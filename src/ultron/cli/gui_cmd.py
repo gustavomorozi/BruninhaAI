@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import atexit
 import contextlib
 import json
@@ -374,9 +376,9 @@ def _check_frontend_port(port: int) -> None:
     owner = _port_owner_pid(port)
     held_by = f" It is held by PID {owner}." if owner else ""
     raise click.ClickException(
-        f"Frontend port {port} is unavailable and was not started by "
+        brand.label(f"Frontend port {port} is unavailable and was not started by "
         f"Ultron.{held_by} Stop it, or choose another port with "
-        f"--frontend-port."
+        f"--frontend-port.")
     )
 
 
@@ -473,9 +475,9 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
     frontend = _frontend_dir()
     if frontend is None:
         raise click.ClickException(
-            "The graphical frontend is not available in this installation. "
+            brand.label("The graphical frontend is not available in this installation. "
             "Download the Ultron desktop app or run this command "
-            "from a source checkout."
+            "from a source checkout.")
         )
     # On Windows, Python 3.12+ which("npm") can return the extensionless
     # POSIX shell script, which CreateProcess can't run (WinError 193).
@@ -493,9 +495,9 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
     if not no_server and _api_healthy(api_port):
         if not _daemon_pid_alive(api_port, require_ready=True):
             raise click.ClickException(
-                f"API port {api_port} is already serving an unregistered service. "
+                brand.label(f"API port {api_port} is already serving an unregistered service. "
                 "Stop it or choose another port. Use --no-server only when you "
-                "intend to use an externally managed Ultron backend."
+                "intend to use an externally managed Ultron backend.")
             )
         console.print(
             f"[green]Reusing the API server already running on port {api_port}.[/green]"
@@ -525,7 +527,7 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
             check=False,
         )
         if server.returncode != 0:
-            raise click.ClickException("Could not start the Ultron API server.")
+            raise click.ClickException(brand.label("Could not start the Ultron API server."))
 
     env = os.environ.copy()
     # Let browser requests use Vite's same-origin proxy at any frontend port.
@@ -578,7 +580,7 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
             )
         owner.refresh()
         url = f"http://127.0.0.1:{frontend_port}"
-        console.print(f"[green]Ultron graphical mode is ready:[/green] {url}")
+        console.print(brand.label(f"[green]Ultron graphical mode is ready:[/green] {url}"))
         if not no_browser:
             webbrowser.open(url)
 

@@ -17,12 +17,15 @@ from ultron.engine._base import (
     estimate_prompt_tokens,
     messages_to_dicts,
 )
+from ultron.engine._guarded import guarded
 from ultron.engine._http_async import (
     STREAM_TRANSPORT_ERRORS,
     AsyncHTTPEngineMixin,
 )
+from ultron.engine._safe_http import client_kwargs, provider_for
 from ultron.engine._stubs import StreamChunk
 from ultron.intelligence.model_catalog import resolve_model_id_for_engine
+from ultron.server import model_guard
 
 logger = logging.getLogger(__name__)
 
@@ -65,13 +68,21 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
         # the synchronous methods (a wedged token read fails at ``timeout``
         # rather than hanging the caller for the httpx default).
         self._timeout = timeout
+        self._provider = (
+            "omniroute"
+            if self.engine_id == "omniroute"
+            else provider_for(self._host)
+        )
         self._headers = headers
         # Injection seam for tests: an ``httpx.MockTransport`` swapped in here lets
         # the async stream path be exercised with a mocked transport and no real
         # server. ``None`` in production so httpx uses its default networking.
         self._async_transport: httpx.AsyncBaseTransport | None = None
         self._client = httpx.Client(
-            base_url=self._host, timeout=timeout, headers=headers
+            base_url=self._host,
+            timeout=timeout,
+            headers=headers,
+            **client_kwargs(self._provider, self._host),
         )
 
     # -- InferenceEngine interface ------------------------------------------
@@ -79,6 +90,7 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
     def _resolve_model_id(self, model: str) -> str:
         return resolve_model_id_for_engine(model, self.engine_id)
 
+    @guarded
     def generate(
         self,
         messages: Sequence[Message],
@@ -112,7 +124,8 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 f"{self.engine_id} engine not reachable at {self._host}"
             ) from exc
         except httpx.HTTPStatusError as exc:
-            error_detail = exc.response.text.strip()
+            # Written by the server, so it may be hostile or echo a key.
+            error_detail = model_guard.safe_error(exc.response.text)
             if exc.response.status_code == 404:
                 detail_suffix = (
                     f" Response body: {error_detail}" if error_detail else ""
@@ -171,6 +184,7 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
             ]
         return result
 
+    @guarded
     async def stream(
         self,
         messages: Sequence[Message],
@@ -233,6 +247,7 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 f"{self.engine_id} engine not reachable at {self._host}"
             ) from exc
 
+    @guarded
     async def stream_full(
         self,
         messages: Sequence[Message],

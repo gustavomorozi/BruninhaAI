@@ -2,11 +2,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Sparkles,
-  Download,
   Terminal,
   Globe,
   Monitor,
-  Apple,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -17,56 +15,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { isTauri, checkHealth } from '../lib/api';
-import { PRODUTO } from '../lib/marca';
-
-const GITHUB_BASE =
-  'https://github.com/codeWithNitish01/OpenUltron/releases/latest/download';
-
-interface Platform {
-  id: string;
-  label: string;
-  shortLabel: string;
-  file: string;
-  icon: typeof Apple;
-}
-
-const PLATFORMS: Platform[] = [
-  {
-    id: 'mac-arm',
-    label: 'macOS (Apple Silicon)',
-    shortLabel: 'macOS (Apple Silicon)',
-    file: 'Ultron_universal.dmg',
-    icon: Apple,
-  },
-  {
-    id: 'mac-intel',
-    label: 'macOS (Intel)',
-    shortLabel: 'macOS (Intel)',
-    file: 'Ultron_universal.dmg',
-    icon: Apple,
-  },
-  {
-    id: 'windows',
-    label: 'Windows (64-bit)',
-    shortLabel: 'Windows (64-bit)',
-    file: 'Ultron_x64-setup.exe',
-    icon: Monitor,
-  },
-  {
-    id: 'linux-deb',
-    label: 'Linux (DEB)',
-    shortLabel: 'Linux (DEB)',
-    file: 'Ultron_amd64.deb',
-    icon: Terminal,
-  },
-  {
-    id: 'linux-rpm',
-    label: 'Linux (RPM)',
-    shortLabel: 'Linux (RPM)',
-    file: 'Ultron_x86_64.rpm',
-    icon: Terminal,
-  },
-];
+import { useMarca } from '../lib/marca';
 
 type DeployContext = 'hosted' | 'desktop' | 'selfhosted';
 
@@ -77,30 +26,6 @@ function detectContext(): DeployContext {
     return 'selfhosted';
   }
   return 'hosted';
-}
-
-function detectPlatform(): string {
-  const ua = navigator.userAgent.toLowerCase();
-  const platform = navigator.platform?.toLowerCase() || '';
-
-  if (platform.includes('mac') || ua.includes('macintosh')) {
-    try {
-      const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl');
-      if (gl) {
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        if (ext) {
-          const renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
-          if (renderer && /apple m/i.test(renderer)) return 'mac-arm';
-        }
-      }
-    } catch {}
-    return 'mac-arm';
-  }
-  if (platform.includes('win') || ua.includes('windows')) return 'windows';
-  if (ua.includes('ubuntu') || ua.includes('debian')) return 'linux-deb';
-  if (ua.includes('linux')) return 'linux-deb';
-  return 'mac-arm';
 }
 
 function CodeBlock({ code }: { code: string }) {
@@ -184,6 +109,7 @@ function Section({
 // Hosted view: visitor on a deployed website
 // ---------------------------------------------------------------------------
 function HostedView() {
+  const { product_name: PRODUTO } = useMarca();
   const navigate = useNavigate();
   const [healthy, setHealthy] = useState<boolean | null>(null);
 
@@ -252,6 +178,7 @@ function HostedView() {
 // Desktop view: running in the Tauri app
 // ---------------------------------------------------------------------------
 function DesktopView() {
+  const { product_name: PRODUTO } = useMarca();
   const navigate = useNavigate();
 
   return (
@@ -322,9 +249,7 @@ function DesktopView() {
 // Self-hosted view: running on localhost (manual setup)
 // ---------------------------------------------------------------------------
 function SelfHostedView() {
-  const detectedId = useMemo(() => detectPlatform(), []);
-  const primary = PLATFORMS.find((p) => p.id === detectedId) || PLATFORMS[0];
-  const others = PLATFORMS.filter((p) => p.id !== primary.id);
+  const { product_name: PRODUTO } = useMarca();
 
   return (
     <>
@@ -354,60 +279,13 @@ function SelfHostedView() {
         </span>
       </div>
 
-      {/* Desktop Download */}
-      <div className="mb-10">
-        <div
-          className="rounded-xl p-8 text-center"
-          style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
-        >
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <Monitor size={18} style={{ color: 'var(--color-text-secondary)' }} />
-            <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>
-              App para desktop
-            </h2>
-          </div>
-          <p className="text-xs mb-6" style={{ color: 'var(--color-text-tertiary)' }}>
-            Instalação com um clique. Inclui o Ollama e o servidor &mdash; sem configuração.
-          </p>
-
-          <a
-            href={`${GITHUB_BASE}/${primary.file}`}
-            className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-medium transition-opacity cursor-pointer"
-            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
-          >
-            <Download size={18} />
-            Baixar para {primary.label}
-          </a>
-
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-            <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
-              Ou
-            </span>
-            {others.map((p) => (
-              <a
-                key={p.id}
-                href={`${GITHUB_BASE}/${p.file}`}
-                className="text-[11px] underline underline-offset-2 transition-colors"
-                style={{ color: 'var(--color-text-secondary)' }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-accent)')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary)')}
-              >
-                {p.shortLabel}
-              </a>
-            ))}
-          </div>
-        </div>
-      </div>
-
       {/* CLI + Browser sections */}
       <div className="flex flex-col gap-3 mb-10">
         <Section icon={Terminal} title="Linha de comando (macOS / Linux)" defaultOpen>
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-            Clone e instale (requer Python 3.10+):
+            Na pasta do projeto (requer Python 3.10+):
           </p>
-          <CodeBlock code={"git clone https://github.com/codeWithNitish01/OpenUltron.git\ncd OpenUltron\nuv sync"} />
+          <CodeBlock code={"uv sync"} />
           <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
             Depois, comece:
           </p>
@@ -418,7 +296,7 @@ function SelfHostedView() {
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
             Inicie o servidor de API para ter a interface completa no navegador:
           </p>
-          <CodeBlock code={"git clone https://github.com/codeWithNitish01/OpenUltron.git\ncd OpenUltron\nuv sync --extra desktop\nultron serve --port 8000"} />
+          <CodeBlock code={"uv sync --extra desktop\nultron serve --port 8000"} />
           <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
             O chat, o painel, a análise de energia e a comparação de custos rodam
             localmente na sua máquina.
@@ -429,7 +307,7 @@ function SelfHostedView() {
           <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
             Implante com Docker Compose para uma instância hospedada sem configuração:
           </p>
-          <CodeBlock code={"git clone https://github.com/codeWithNitish01/OpenUltron.git\ncd OpenUltron\ndocker compose -f deploy/docker/docker-compose.yml up -d"} />
+          <CodeBlock code={"docker compose -f deploy/docker/docker-compose.yml up -d"} />
           <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
             Isso inicia o servidor de API e o Ollama. A interface web já vem incluída e
             é servida automaticamente na porta 8000.

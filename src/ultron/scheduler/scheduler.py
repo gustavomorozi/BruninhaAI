@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import threading
 import uuid
@@ -321,7 +323,7 @@ class TaskScheduler:
             from croniter import croniter  # type: ignore[import-untyped]
         except ImportError as exc:
             raise RuntimeError(
-                "croniter is required for cron schedules; reinstall Ultron"
+                brand.label("croniter is required for cron schedules; reinstall Ultron")
             ) from exc
 
         if now.tzinfo is None:

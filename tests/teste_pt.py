@@ -3,6 +3,7 @@ executa so as constantes e funcoes puras extraidas do fonte.
 Uso: python teste_pt.py"""
 
 import ast
+import importlib.util
 import json
 import os
 import re
@@ -40,6 +41,22 @@ for mod in ("ultron", "ultron.server"):
     sys.modules[mod] = types.ModuleType(mod)
 sys.modules["ultron.server.pc_control"] = pc
 sys.modules["ultron.server"].pc_control = pc
+
+for var in ("ASSISTANT_NAME", "ASSISTANT_WAKE_ALIASES"):
+    os.environ.pop(var, None)
+
+
+def load_server(name):
+    spec = importlib.util.spec_from_file_location(f"ultron.server.{name}", HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    setattr(sys.modules["ultron.server"], name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+load_server("brand")  # o home_assistant_brain e o ultron_brain o importam
+load_server("caminho")  # idem
 
 SKIP_FN = {"_run_tool", "_restart", "_voice_setup", "_vision", "_forget_voice"}
 ns: dict[str, Any] = dict(
@@ -256,20 +273,15 @@ check(spoken("Pressed ctrl+w in Edge.") == "Apertei ctrl+w em Edge.", "pressed")
 os.environ.pop("ULTRON_REPLY_LANGUAGE")
 
 # portao: recusado antes de tudo e nas ferramentas que clicam e digitam
-import importlib.util
-
 sys.modules["httpx"] = types.ModuleType("httpx")  # sem rede no teste
-spec = importlib.util.spec_from_file_location("ultron.server.haiku_ha", HERE / "haiku_ha.py")
-haiku = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(haiku)
-sys.modules["ultron.server.haiku_ha"] = sys.modules["ultron.server"].haiku_ha = haiku
+haiku = load_server("home_assistant_brain")
 sys.modules["ultron.server.assistant_tools"] = sys.modules["ultron.server"].assistant_tools = (
     types.SimpleNamespace(is_own_echo=lambda t: False))
 sys.modules["ultron"].owner_lock = types.SimpleNamespace(allowed=lambda n: True)
 dc = types.SimpleNamespace(shown_name=lambda app, n: "Abrir portão" if n == 3 else "Salvar")
 sys.modules["ultron.server.desktop_control"] = sys.modules["ultron.server"].desktop_control = dc
 for n in body:
-    if any(x in ("reply_events", "_run_tool_raw", "_HANDS", "_fix_heard", "_HEARD_FIXES", "PENDING_SECONDS") for x in names(n)):
+    if any(x in ("reply_events", "_reply_events", "_run_tool_raw", "_HANDS", "_fix_heard", "_HEARD_FIXES", "PENDING_SECONDS") for x in names(n)):
         one = ast.Module([ast.ImportFrom("__future__", [ast.alias("annotations")], 0), n], [])
         exec(compile(ast.fix_missing_locations(one), "brain", "exec"), ns)
 

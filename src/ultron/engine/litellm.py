@@ -9,6 +9,8 @@ from typing import Any, Dict, List
 from ultron.core.registry import EngineRegistry
 from ultron.core.types import Message
 from ultron.engine._base import InferenceEngine, messages_to_dicts
+from ultron.engine._guarded import guarded
+from ultron.engine._safe_http import HOSTS, provider_for
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,16 @@ class LiteLLMEngine(InferenceEngine):
         self._api_base = api_base
         self._default_model = default_model
 
+    def _guard_provider(self, model: str) -> str:
+        """LiteLLM opens its own connections: only redaction and budget apply here."""
+        if self._api_base:
+            return provider_for(self._api_base)
+        name = model.partition("/")[0].lower() if "/" in model else ""
+        return {"gemini": "google", "nvidia_nim": "nvidia", "zai": "glm"}.get(
+            name, name if name in HOSTS else "ollama-cloud" if name.startswith("ollama") else "custom"
+        )
+
+    @guarded
     def generate(
         self,
         messages: Sequence[Message],
@@ -101,6 +113,7 @@ class LiteLLMEngine(InferenceEngine):
 
         return result
 
+    @guarded
     async def stream(
         self,
         messages: Sequence[Message],

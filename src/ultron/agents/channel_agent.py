@@ -7,6 +7,8 @@ either inline or as a preview with an escalation link to a full report.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -55,7 +57,7 @@ def classify_query(text: str) -> str:
 # ChannelAgent
 # ---------------------------------------------------------------------------
 
-_ESCALATION_TEMPLATE = "{preview}...\n\n---\nFull report ready — open in Ultron:\nopenjarvis://research/{session_id}"
+_ESCALATION_TEMPLATE = brand.label("{preview}...\n\n---\nFull report ready — open in Ultron:\nopenjarvis://research/{session_id}")
 _LONG_RESPONSE_THRESHOLD = 500
 
 

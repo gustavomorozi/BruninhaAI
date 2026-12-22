@@ -7,6 +7,8 @@ incoming-message forwarding.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import logging
 import os
@@ -69,7 +71,7 @@ class WhatsAppBaileysChannel(BaseChannel):
         self,
         *,
         auth_dir: str = "",
-        assistant_name: str = "Ultron",
+        assistant_name: str = brand.label("Ultron"),
         assistant_has_own_number: bool = False,
         bus: Optional[EventBus] = None,
     ) -> None:

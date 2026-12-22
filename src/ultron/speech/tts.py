@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,21 @@ class TTSBackend(ABC):
     """Abstract base class for text-to-speech backends."""
 
     backend_id: str = ""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Every engine says the chosen name: swapped in right before synthesis."""
+        super().__init_subclass__(**kwargs)
+        original = cls.__dict__.get("synthesize")
+        if original is None:
+            return
+
+        @functools.wraps(original)
+        def synthesize(self, text: str, *args: Any, **kw: Any) -> TTSResult:
+            from ultron.server import brand
+
+            return original(self, brand.say(text), *args, **kw)
+
+        cls.synthesize = synthesize
 
     @abstractmethod
     def synthesize(

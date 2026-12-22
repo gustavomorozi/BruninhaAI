@@ -787,7 +787,7 @@ _HARD_TASKS: List[Dict[str, Any]] = [
             "middleware.py": (
                 "from flask import Flask, request, abort\nimport re\n\n"
                 "app = Flask(__name__)\n"
-                "BLOCKED_IPS = ['10.0.0.1']\n\n"
+                "BLOCKED_IPS = ['10.0.0.1']\n\n"  # fixo-ok: amostra de teste
                 "@app.before_request\n"
                 "def security_check():\n"
                 "    if request.remote_addr in BLOCKED_IPS:\n"

@@ -7,6 +7,8 @@ wake-word conversations.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import json
 import os
 import time
@@ -20,9 +22,9 @@ TOOLS = [
         "function": {
             "name": "sentinel_mode",
             "description": (
-                "Switch Ultron's look between the humanoid 3D hologram (Sentinel "
+                brand.label("Switch Ultron's look between the humanoid 3D hologram (Sentinel "
                 "mode; also called humanoid, human version, hologram, avatar) and "
-                "the usual orb. on=true shows the humanoid, on=false the orb."
+                "the usual orb. on=true shows the humanoid, on=false the orb.")
             ),
             "parameters": {
                 "type": "object",

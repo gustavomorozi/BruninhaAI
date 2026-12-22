@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import click
 import tomlkit
 
@@ -14,14 +16,14 @@ def ask_analytics_consent(host: str | None = None) -> bool:
     if not stream.isatty():
         return False
     click.echo(
-        "\nHelp improve Ultron by sharing optional usage statistics.\n"
+        brand.label("\nHelp improve Ultron by sharing optional usage statistics.\n"
         "Data includes feature usage, timings, token counts, error categories,\n"
         "environment metadata, and a random installation ID.\n"
         "Recipient: the Ultron team's PostHog analytics endpoint.\n"
         "Privacy details: https://codeWithNitish01.github.io/OpenUltron/telemetry/\n"
         "You can disable sharing later: ultron config set analytics.enabled false\n"
         "(then restart the server and reload the app).\n"
-        "Declining does not change Ultron functionality.",
+        "Declining does not change Ultron functionality."),
         err=True,
     )
     click.echo(f"Analytics destination: {host or AnalyticsConfig().host}", err=True)

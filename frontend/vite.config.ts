@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { guard } from './vite-guard';
+// @ts-expect-error módulo sem tipos: o projeto não instala os tipos do Node
+import { haPontePlugin } from './ha-ponte.mjs';
 
 // VITE_SUPABASE_ANON_KEY is intentionally NOT required here: a missing key
 // disables the savings leaderboard at runtime (see src/lib/supabase.ts) rather
@@ -29,16 +32,18 @@ export default defineConfig({
     },
   },
   plugins: [
+    guard(process.env.VITE_API_URL),
+    haPontePlugin(apiTarget),
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Ultron',
-        short_name: 'Ultron',
-        description: 'On-device AI assistant',
-        theme_color: '#161618',
-        background_color: '#161618',
+        name: 'BruninhaAI',
+        short_name: 'BruninhaAI',
+        description: 'Assistente de IA no seu próprio computador',
+        theme_color: '#0f243c',
+        background_color: '#07070b',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -73,6 +78,7 @@ export default defineConfig({
     },
   },
   server: {
+    hmr: { overlay: false }, // aviso de programador não cobre a tela de quem usa
     port: 5173,
     proxy: {
       // ws: true is required for the /v1/agents/events WebSocket. Without it
@@ -88,6 +94,7 @@ export default defineConfig({
       '/api': apiTarget,
       // Voice mode talks to the local OmniRoute gateway directly: ~0.3s to
       // first token vs ~4.6s through the agent server's tool-laden prompt.
+      // It adds the user's key, so vite-guard.ts lets only the UI's own request in.
       '/omni': {
         target: omniTarget,
         changeOrigin: true,

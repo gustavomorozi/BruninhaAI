@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 comparison_router = APIRouter()
 
-COMPARISON_HTML = """\
+COMPARISON_HTML = brand.label("""\
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -439,7 +441,7 @@ updateCalc();
 </script>
 </body>
 </html>
-"""
+""")
 
 
 @comparison_router.get("/comparison", response_class=HTMLResponse)

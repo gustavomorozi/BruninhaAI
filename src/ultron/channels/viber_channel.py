@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import os
 from typing import Any, Dict, List, Optional
@@ -46,7 +48,7 @@ class ViberChannel(BaseChannel):
         bus: Optional[EventBus] = None,
     ) -> None:
         self._auth_token = auth_token or os.environ.get("VIBER_AUTH_TOKEN", "")
-        self._name = name or os.environ.get("VIBER_BOT_NAME", "Ultron")
+        self._name = name or os.environ.get("VIBER_BOT_NAME", brand.label("Ultron"))
         self._avatar = avatar or os.environ.get("VIBER_BOT_AVATAR", "")
         self._bus = bus
         self._handlers: List[ChannelHandler] = []

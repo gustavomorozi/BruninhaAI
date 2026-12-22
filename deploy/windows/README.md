@@ -1,15 +1,18 @@
 # Ultron on native Windows
 
+> Use o `install.ps1` da raiz do repositório, que chama o script desta pasta.
+> Sozinho, este script para com um aviso.
+
 Phase-1 of the native-Windows-support RFC (#298). Mirrors the Linux
 (`deploy/systemd/`) and macOS (`deploy/launchd/`) deployments — but for
 PowerShell, without WSL2 or Docker.
 
-## One-liner install
+## Install
 
-In an elevated-or-regular PowerShell:
+From the root of this repository:
 
 ```powershell
-irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 What it does:
@@ -17,15 +20,15 @@ What it does:
 1. Refuses non-Windows hosts and Windows < 10 1809.
 2. Checks Python 3.11 – 3.13 (3.14 has no numpy wheels yet — see #432).
 3. Checks `git` on PATH.
-4. Installs `uv` (https://astral.sh/uv) if absent.
-5. Clones the Ultron repository to `%LOCALAPPDATA%\Ultron`
-   (override with `$env:OPENJARVIS_HOME`).
+4. Installs `uv` if absent: a fixed version whose SHA-256 is checked before it runs
+   (the same goes for Ollama).
+5. Uses this checkout.
 6. Runs `uv sync --extra desktop --group desktop-native` so the FastAPI server,
    speech backend, and native extension are importable.
 7. Optionally prompts to register a scheduled task that auto-starts the
    server at logon.
 
-Flags (when invoked directly rather than via `irm | iex`):
+Flags of the script in this folder:
 
 | Flag | Effect |
 |------|--------|
@@ -33,18 +36,8 @@ Flags (when invoked directly rather than via `irm | iex`):
 | `-SkipService` | Don't prompt; don't register |
 | `-Force` | Re-run all steps even if already done |
 
-`irm | iex` can't pass `param()` args into a piped script string, so
-the same knobs are honored via env vars when the corresponding flag is
-absent:
-
-```powershell
-$env:OPENJARVIS_SKIP_SERVICE = '1'
-irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
-```
-
-The available env vars: `OPENJARVIS_SKIP_SERVICE`, `OPENJARVIS_SERVICE`,
-`OPENJARVIS_FORCE`. If you need richer control, save the script first
-(`irm ... -OutFile install.ps1; .\install.ps1 -Force`).
+The same knobs are honored via env vars when the flag is absent:
+`OPENJARVIS_SKIP_SERVICE`, `OPENJARVIS_SERVICE`, `OPENJARVIS_FORCE`.
 
 ## Manual scheduled-task setup
 
@@ -108,12 +101,7 @@ git pull --ff-only
 uv sync --extra desktop --group desktop-native
 ```
 
-Or re-run the installer with `-Force`:
-
-```powershell
-irm https://codeWithNitish01.github.io/OpenUltron/install.ps1 | iex
-# (then re-run with the file directly, passing -Force)
-```
+Or run the `install.ps1` at the root again.
 
 ## Uninstall
 

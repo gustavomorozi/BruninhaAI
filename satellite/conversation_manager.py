@@ -5,6 +5,7 @@ import asyncio
 import json
 import threading
 import time
+import lock_guard
 import utils
 
 logger = utils.setup_logger()
@@ -279,31 +280,11 @@ class ConversationManager:
             logger.error(f"Error capturing audio response: {e}")
             return None
     
-    async def _process_response_with_context(self, audio_data, context):
-        """Process audio response with context through HA pipeline."""
-        try:
-            logger.info(f"Sending audio to HA with context: {context}")
-            
-            # Send audio to HA pipeline with context prepended
-            # The HA pipeline will receive context + user_response and interpret it
-            result = await self.ha_client.process_voice_command_with_context(
-                audio_data, 
-                context
-            )
-            
-            if result and result.get('success'):
-                logger.info(f"HA processed command successfully: {result}")
-                return True
-            else:
-                logger.warning(f"HA could not process command: {result}")
-                return False
-                
-        except Exception as e:
-            logger.error(f"Error processing response with HA: {e}")
-            return False
-    
     async def _generate_ai_message(self, ha_client, prompt: str) -> str:
         """Generate message using AI via conversation.process service."""
+        if lock_guard.blocked_prompt(prompt):
+            logger.warning("Lock guard: prompt not sent to the agent, speaking it as is")
+            return None
         try:
             agent_id = ha_client.get_conversation_agent_id()
             if not agent_id:

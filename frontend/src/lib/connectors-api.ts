@@ -13,14 +13,14 @@ import type { ConnectorInfo, SyncStatus, ConnectRequest, ConnectResponse } from 
 
 export async function listConnectors(): Promise<ConnectorInfo[]> {
   const res = await apiFetch('/v1/connectors');
-  if (!res.ok) throw new Error(`Failed to list connectors: ${res.status}`);
+  if (!res.ok) throw new Error(`Falha ao listar os conectores: ${res.status}`);
   const data = await res.json();
   return data.connectors || [];
 }
 
 export async function getConnector(id: string): Promise<ConnectorInfo> {
   const res = await apiFetch(`/v1/connectors/${encodeURIComponent(id)}`);
-  if (!res.ok) throw new Error(`Failed to get connector ${id}: ${res.status}`);
+  if (!res.ok) throw new Error(`Falha ao ler o conector ${id}: ${res.status}`);
   return res.json();
 }
 
@@ -86,7 +86,7 @@ export async function disconnectSource(
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new ConnectorApiError(
-      err.detail || `Failed to disconnect ${id}: ${res.status}`,
+      err.detail || `Falha ao desconectar ${id}: ${res.status}`,
       res.status,
     );
   }
@@ -146,7 +146,7 @@ export async function disconnectSourceUntilComplete(
 
 export async function getSyncStatus(id: string): Promise<SyncStatus> {
   const res = await apiFetch(`/v1/connectors/${encodeURIComponent(id)}/sync`);
-  if (!res.ok) throw new Error(`Failed to get sync status for ${id}: ${res.status}`);
+  if (!res.ok) throw new Error(`Falha ao ler a sincronização de ${id}: ${res.status}`);
   return res.json();
 }
 

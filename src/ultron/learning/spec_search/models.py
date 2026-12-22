@@ -12,6 +12,8 @@ See spec §4 for the data model rationale.
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -122,7 +124,7 @@ class Edit(BaseModel):
         ...,
         description="UUID for this edit; also used as a footer in git commits.",
     )
-    pillar: EditPillar = Field(..., description="Which Ultron pillar is touched.")
+    pillar: EditPillar = Field(..., description=brand.label("Which Ultron pillar is touched."))
     op: EditOp = Field(..., description="The typed operation to perform.")
     target: str = Field(
         ...,

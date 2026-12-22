@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ultron.server import brand
+
 import logging
 import os
 import pathlib
@@ -247,8 +249,8 @@ def create_app(
     )
 
     app = FastAPI(
-        title="Ultron API",
-        description="OpenAI-compatible API server for Ultron",
+        title=brand.label("Ultron API"),
+        description=brand.label("OpenAI-compatible API server for Ultron"),
         version="0.1.0",
     )
 
@@ -487,6 +489,9 @@ def create_app(
     from ultron.server.ultron_brain import ultron_router
 
     app.include_router(ultron_router)
+    from ultron.server.ajustes import ajustes_router
+
+    app.include_router(ajustes_router)
     ultron_voice.warm()  # first spoken reply otherwise waits on scipy's import
     app_tracker.start()  # Windows app-usage sampler (app names only, local DB)
     assistant_tools.start()  # reminders + daily morning brief
@@ -525,13 +530,21 @@ def create_app(
 
     app.add_middleware(phone_link.guard_middleware)
 
+    # No other website may drive this server, on any route or WebSocket. The Ultron
+    # UI's own ports count as allowed even when the CORS list is narrower.
+    from ultron.server.origin_guard import OriginGuard
+    from ultron.server.ultron_brain import _ALLOWED_ORIGINS
+
+    app.add_middleware(OriginGuard, origins=[*_origins, *_ALLOWED_ORIGINS])
+
     # Register CORS last so it is the outermost middleware. In addition to
     # handling preflights, this ensures browser clients can read 401 responses
     # produced directly by AuthMiddleware instead of seeing an opaque CORS
     # network error.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=_origins,
+        # plus the screen's real ports (ULTRON_HUD_PORT, else 5173-5182)
+        allow_origins=list(dict.fromkeys([*_origins, *sorted(_ALLOWED_ORIGINS)])),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

@@ -7,6 +7,7 @@ import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import { Copy, Check } from 'lucide-react';
 import { AudioPlayer } from './AudioPlayer';
+import { MarkdownImage } from './MarkdownImage';
 import { ToolCallCard } from './ToolCallCard';
 import { ResearchTimeline } from './ResearchTimeline';
 import { rehypeCitations } from '../../lib/rehype-citations';
@@ -182,6 +183,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
             components={{
               ...autoDirComponents,
               pre: CodeBlockPre,
+              img: MarkdownImage,
             }}
           >
             {cleanContent}

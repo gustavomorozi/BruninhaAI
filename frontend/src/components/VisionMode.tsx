@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { NOME } from '../lib/marca';
+import { useMarca } from '../lib/marca';
+import { modoLeve } from '../lib/leve';
+import { corAtual, useTema } from '../lib/tema';
 
 // Vision mode: the webcam fills the HUD like a camera viewfinder. Asking a question
 // sends that moment's frame (never a video, never saved). While Ultron drives the PC
@@ -52,6 +54,7 @@ export function VisionMode({
   /** Ultron is thinking or speaking: the open palm stops it. */
   busy: boolean;
 }) {
+  const { name: NOME } = useMarca();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -59,7 +62,12 @@ export function VisionMode({
   const [error, setError] = useState('');
   const [float, setFloatState] = useState<Float>('none');
   const [pip, setPip] = useState<Window | null>(null);
-  const [track, setTrack] = useState(true);
+  // a janela flutuante é outro documento: recebe a cor do tema à parte
+  const tema = useTema();
+  useEffect(() => {
+    pip?.document.documentElement.style.setProperty('--acc', corAtual());
+  }, [pip, tema]);
+  const [track, setTrack] = useState(() => !modoLeve()); // no modo leve, gestos começam desligados
   const [trackState, setTrackState] = useState<'loading' | 'on' | 'failed'>('loading');
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const gestureRef = useRef(onGesture);
@@ -281,7 +289,7 @@ export function VisionMode({
       const Y = (y: number) => oy + y * v.videoHeight * k;
       const now = performance.now();
       const fresh = now - seenAt < 400;
-      const acc = getComputedStyle(c).getPropertyValue('--acc').trim() || '#ff5fb0';
+      const acc = getComputedStyle(c).getPropertyValue('--acc').trim() || '#2f9bff';
 
       // Object: Lens-style corner brackets and a label.
       if (obj && fresh) {
@@ -453,19 +461,19 @@ const CSS = `
 .jv-vis-marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .jv-vis::after{content:"";position:absolute;inset:0;pointer-events:none;transition:box-shadow .4s;
   background:radial-gradient(ellipse at center,transparent 62%,rgba(0,0,0,.45))}
-.jv-listening .jv-vis::after{box-shadow:inset 0 0 0 2px var(--acc),inset 0 0 70px rgba(255,42,42,.35)}
+.jv-listening .jv-vis::after{box-shadow:inset 0 0 0 2px var(--acc),inset 0 0 70px color-mix(in srgb,var(--acc) 35%,transparent)}
 .jv-thinking .jv-vis::after{animation:jvVisThink 1.6s ease-in-out infinite}
 .jv-speaking .jv-vis::after{animation:jvVisSpeak .9s ease-in-out infinite}
-@keyframes jvVisThink{50%{box-shadow:inset 0 0 0 3px var(--acc),inset 0 0 110px rgba(255,42,42,.45)}}
-@keyframes jvVisSpeak{0%,100%{box-shadow:inset 0 0 0 2px var(--acc),inset 0 0 60px rgba(255,42,42,.3)}50%{box-shadow:inset 0 0 0 4px var(--acc),inset 0 0 120px rgba(255,42,42,.5)}}
+@keyframes jvVisThink{50%{box-shadow:inset 0 0 0 3px var(--acc),inset 0 0 110px color-mix(in srgb,var(--acc) 45%,transparent)}}
+@keyframes jvVisSpeak{0%,100%{box-shadow:inset 0 0 0 2px var(--acc),inset 0 0 60px color-mix(in srgb,var(--acc) 30%,transparent)}50%{box-shadow:inset 0 0 0 4px var(--acc),inset 0 0 120px color-mix(in srgb,var(--acc) 50%,transparent)}}
 .jv-vis-badge{position:absolute;left:50%;top:78px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;
   padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:600 11px/1 system-ui;letter-spacing:.14em}
-.jv-vis-badge span{width:8px;height:8px;border-radius:50%;background:#ff5fb0;box-shadow:0 0 10px #ff5fb0;animation:jvVisBlink 1.4s infinite}
+.jv-vis-badge span{width:8px;height:8px;border-radius:50%;background:var(--acc,#2f9bff);box-shadow:0 0 10px var(--acc,#2f9bff);animation:jvVisBlink 1.4s infinite}
 @keyframes jvVisBlink{50%{opacity:.35}}
 .jv-vis-bar{position:absolute;left:50%;top:112px;transform:translateX(-50%);z-index:3;display:flex;gap:8px}
 .jv-vis-bar button{padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(10,10,14,.7);
   color:#fff;font:600 13px system-ui;cursor:pointer;backdrop-filter:blur(6px)}
-.jv-vis-bar button:hover{border-color:var(--acc,#ff5fb0)}
+.jv-vis-bar button:hover{border-color:var(--acc,#2f9bff)}
 .jv-vis-help{position:absolute;left:24px;bottom:24px;z-index:3;display:flex;flex-direction:column;gap:6px;animation:jvVisFade 10s forwards}
 .jv-vis-help span{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font:500 12px system-ui;width:max-content}
 @keyframes jvVisFade{0%,80%{opacity:1}100%{opacity:0}}
@@ -475,7 +483,7 @@ const CSS = `
 .jv-vis-app .jv-vis-badge{top:8px;font-size:9px}
 .jv-vis-app .jv-vis-bar{top:auto;bottom:8px}
 .jv-vis-app .jv-vis-bar button{padding:5px 10px;font-size:11px}
-.jv-vis-page{inset:auto;width:320px;height:200px;z-index:50;border-radius:14px;border:1px solid var(--acc,#ff5fb0);
+.jv-vis-page{inset:auto;width:320px;height:200px;z-index:50;border-radius:14px;border:1px solid var(--acc,#2f9bff);
   box-shadow:0 10px 40px rgba(0,0,0,.6);cursor:grab;touch-action:none}
 .jv-vis-page::after{display:none}
 .jv-vis-page .jv-vis-badge{top:8px;font-size:9px}
@@ -489,7 +497,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:syste
 .pip video{object-fit:cover;transform:scaleX(-1)}
 .pip-badge{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
   background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:700;letter-spacing:.12em}
-.pip-badge span{width:7px;height:7px;border-radius:50%;background:#ff5fb0;box-shadow:0 0 8px #ff5fb0}
+.pip-badge span{width:7px;height:7px;border-radius:50%;background:var(--acc,#2f9bff);box-shadow:0 0 8px var(--acc,#2f9bff)}
 .pip-bar{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
 .pip-bar button{padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(10,10,14,.75);color:#fff;font-size:12px;cursor:pointer}
 `;

@@ -11,11 +11,14 @@ import json
 import os
 from collections.abc import AsyncIterator
 from typing import Any, Sequence
+from urllib.parse import quote
 
 import httpx
 
 from ultron.core.paths import get_config_dir
 from ultron.core.types import Message
+from ultron.engine._safe_http import client_kwargs, provider_for
+from ultron.server import model_guard
 
 # ---------------------------------------------------------------------------
 # Key / provider detection
@@ -185,7 +188,10 @@ async def _stream_openai(
         "stream": True,
     }
 
-    async with httpx.AsyncClient(timeout=180) as client:
+    provider = provider_for(base_url)
+    async with httpx.AsyncClient(
+        timeout=180, **client_kwargs(provider, is_async=True)
+    ) as client:
         async with client.stream(
             "POST",
             f"{base_url}/chat/completions",
@@ -233,7 +239,9 @@ async def _stream_anthropic(
     if system_text:
         payload["system"] = system_text
 
-    async with httpx.AsyncClient(timeout=180) as client:
+    async with httpx.AsyncClient(
+        timeout=180, **client_kwargs("anthropic", is_async=True)
+    ) as client:
         async with client.stream(
             "POST",
             "https://api.anthropic.com/v1/messages",
@@ -281,11 +289,16 @@ async def _stream_google(
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:streamGenerateContent?alt=sse&key={api_key}"
+        f"{quote(model, safe='')}:streamGenerateContent?alt=sse"
     )
 
-    async with httpx.AsyncClient(timeout=180) as client:
-        async with client.stream("POST", url, json=payload) as resp:
+    # The key goes in a header: in the URL it would land in logs and error texts.
+    async with httpx.AsyncClient(
+        timeout=180, **client_kwargs("google", is_async=True)
+    ) as client:
+        async with client.stream(
+            "POST", url, json=payload, headers={"x-goog-api-key": api_key}
+        ) as resp:
             resp.raise_for_status()
             async for line in resp.aiter_lines():
                 if not line.startswith("data: "):
@@ -343,28 +356,35 @@ async def stream_local(
         },
     }
     host = _ollama_host()
-    async with httpx.AsyncClient(timeout=300) as client:
-        async with client.stream("POST", f"{host}/api/chat", json=payload) as resp:
-            resp.raise_for_status()
-            async for line in resp.aiter_lines():
-                if not line:
-                    continue
-                try:
-                    data = json.loads(line)
-                    token = data.get("message", {}).get("content", "")
-                    if token:
-                        yield token
-                    if data.get("done"):
-                        break
-                except Exception:
-                    pass
+    kind = provider_for(host)
+    with model_guard.Call(kind, messages, model) as guard:
+        payload["messages"] = _to_openai_msgs(guard.messages)
+        async with httpx.AsyncClient(
+            timeout=300, **client_kwargs(kind, host, is_async=True)
+        ) as client:
+            async with client.stream("POST", f"{host}/api/chat", json=payload) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line:
+                        continue
+                    try:
+                        data = json.loads(line)
+                        token = data.get("message", {}).get("content", "")
+                        guard.count(token)
+                        if token := model_guard.strip_invisible(token):
+                            yield token
+                        if data.get("done"):
+                            break
+                    except Exception:
+                        pass
 
 
 async def list_local_models() -> list[str]:
     """Return Ollama model names directly from the Ollama API."""
     host = _ollama_host()
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        kwargs = client_kwargs(provider_for(host), host, is_async=True)
+        async with httpx.AsyncClient(timeout=10, **kwargs) as client:
             resp = await client.get(f"{host}/api/tags")
             resp.raise_for_status()
             data = resp.json()
@@ -384,8 +404,27 @@ async def stream_cloud(
     temperature: float = 0.7,
     max_tokens: int = 1024,
 ) -> AsyncIterator[str]:
-    """Stream tokens from a cloud provider for the given model."""
+    """Stream tokens from a cloud provider for the given model, treated as hostile:
+    what goes out is redacted and budgeted, what comes in has no control characters."""
     provider = get_provider(model)
+    if provider is None:
+        raise ValueError(f"Unknown cloud provider for model: {model!r}")
+    with model_guard.Call(provider, messages, model) as guard:
+        async for token in _stream_provider(
+            provider, model, guard.messages, temperature, max_tokens
+        ):
+            guard.count(token)
+            if token := model_guard.strip_invisible(token):
+                yield token
+
+
+async def _stream_provider(
+    provider: str,
+    model: str,
+    messages: Sequence[Message],
+    temperature: float,
+    max_tokens: int,
+) -> AsyncIterator[str]:
 
     if provider == "openai":
         async for token in _stream_openai(model, messages, temperature, max_tokens):
