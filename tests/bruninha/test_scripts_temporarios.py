@@ -9,12 +9,15 @@ import pytest
 
 from ultron.server import home_assistant_brain as cerebro
 from ultron.server import scripts_temporarios as st
+from ultron.server import skills_da_pessoa as sk
 
 from .conftest import Resposta
 
 
 @pytest.fixture
 def casa(monkeypatch):
+    sk._CACHE.clear()
+    sk._CACHE.update(ate=-1e9, skills={})
     st._MODO.clear()
     st._RODANDO.clear()
     st._TELA["vista"] = -1e9
@@ -491,3 +494,125 @@ def test_passo_sem_lugar_e_tentado_de_novo(com_mapa, monkeypatch):
     agora[0] += 21
     st.localizar(["ligar a luz"], com_mapa)
     assert st._LUGAR["ligar a luz"]["alvo"] == ["light.luz"]
+
+
+LISTA = ["ligar a luz do quarto", "ligar as fitas de LED", "ligar ar condicionado em 16º", "tocar Velha Infância no YouTube"]
+
+
+def _lista(casa):
+    return st.estado(casa)["rascunho"]["passos"]
+
+
+@pytest.mark.parametrize("fala, fim", [
+    ("eu preciso que toque no Android TV", "na Android TV"), ("eu preciso que eu tocar no YouTube toque no Android TV", "no Android TV"),
+    ("na TV do quarto", "na TV do quarto"), ("é pra tocar no projetor", "no projetor"),
+])
+def test_dizer_onde_toca_muda_o_passo_da_musica(casa, fala, fim):
+    diz(casa, "criar script temporário", *LISTA)
+    assert "Mudei para: tocar Velha Infância no YouTube" in diz(casa, fala)
+    p = _lista(casa)
+    assert p[:3] == LISTA[:3] and len(p) == 4 and p[3].startswith(LISTA[3] + " n") and p[3].endswith(fim[3:])
+    diz(casa, "toca no projetor")  # mudou de ideia: troca, não soma
+    assert _lista(casa)[3] == LISTA[3] + " no projetor" and len(_lista(casa)) == 4
+
+
+def test_tira_e_muda_pelo_conteudo(casa):
+    diz(casa, "criar script temporário", *LISTA)
+    assert "Tirei: ligar as fitas" in diz(casa, "tira as fitas de LED")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["ligar a luz do quarto em azul", LISTA[2], LISTA[3]], "tirou": []})
+    assert "Mudei para: ligar a luz do quarto em azul." in diz(casa, "muda a luz para azul")
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["ligar a luz do quarto em azul", LISTA[2], "tocar Evidências no YouTube"], "tirou": [LISTA[3]]})
+    assert "Mudei para: tocar Evidências no YouTube." in diz(casa, "troca a música por Evidências")
+    assert _lista(casa) == ["ligar a luz do quarto em azul", LISTA[2], "tocar Evidências no YouTube"]
+
+
+def test_ia_nao_tira_sem_a_pessoa_pedir_nem_soma_passo_vazio(casa):
+    diz(casa, "criar script temporário", *LISTA[:3])
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": [LISTA[0], "tocar no YouTube"], "tirou": [LISTA[1], LISTA[2]]})
+    diz(casa, "eu queria uma coisa legal aí")
+    assert _lista(casa) == LISTA[:3]
+    casa.pensar = lambda q: ""
+    assert "Não entendi a mudança" in diz(casa, "muda aquilo ali") and _lista(casa) == LISTA[:3]
+
+
+def test_edita_na_tela_e_reabre_guardado(casa):
+    item = cria(casa, fala="apaga a luz e liga a TV")
+    assert item["passos"] == ["apaga a luz", "liga a TV"]
+    assert "para mudar" in st.acao({"acao": "editar", "id": "cinema"}, casa)
+    assert "Portão" in st.acao({"acao": "editar_passo", "n": 1, "texto": "abrir o portão"}, casa)
+    assert "verbo" in st.acao({"acao": "editar_passo", "n": 1, "texto": "banana"}, casa)
+    st.acao({"acao": "editar_passo", "n": 1, "texto": "apaga a fita"}, casa)
+    st.acao({"acao": "subir", "n": 2}, casa)
+    assert _lista(casa) == ["liga a TV", "apaga a fita"] and st.guardados()["cinema"]["passos"] == ["apaga a luz", "liga a TV"]
+    diz(casa, "eu vou falar hora do filme")  # por voz, no mesmo rascunho da tela
+    st.acao({"acao": "guardar"}, casa)
+    assert list(st.guardados()) == ["hora do filme"] and st.guardados()["hora do filme"]["antes"] == ["apaga a luz", "liga a TV"]
+
+
+def test_mudar_na_hora_de_guardar(casa):
+    diz(casa, "criar script temporário", "liga a luz e liga a TV", "eu vou falar cinema bom", "só isso")
+    assert "Troquei" in diz(casa, "troca o passo 1 por apaga a fita")
+    assert _lista(casa) == ["apaga a fita", "liga a TV"] and not st.guardados()
+
+
+def test_numero_por_extenso_muda_o_passo(casa):
+    diz(casa, "criar script temporário", *LISTA)
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": [*LISTA[:2], "ligar ar condicionado em 20º", LISTA[3]], "tirou": [LISTA[2]]})
+    assert "Mudei para: ligar ar condicionado em 20º." in diz(casa, "na verdade coloca o ar em vinte graus")
+    assert _lista(casa)[2] == "ligar ar condicionado em 20º"
+
+
+@pytest.fixture
+def skills(tmp_path):
+    for nome, corpo in {
+        "projetor": "# Projetor\n\nPara ver filme no projetor, use o modo HDMI e espere trinta segundos.\nSenha do projetor: abacaxi\nEndereço 192.0.2.7 fica na sala, chave ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n",
+        "jardim": "# Jardim\n\nA bomba rega as plantas de manhã, sempre por dez minutos seguidos, nada mais.\n",
+        "senhas-da-casa": "# Senhas\n\nNada aqui pode sair, nem o projetor nem o filme nem coisa alguma.\n",
+    }.items():
+        (tmp_path / nome).mkdir()
+        (tmp_path / nome / "SKILL.md").write_text(f"---\nname: {nome}\ndescription: Sobre {nome}\n---\n{corpo}", encoding="utf-8")
+    return tmp_path
+
+
+def test_skills_comecam_desligadas_e_so_sai_o_trecho_limpo(casa, skills):
+    assert "Achei 3" in st.acao({"acao": "skills", "fonte": str(skills)}, casa)
+    assert sk.consultar("ver filme no projetor") == ("", [])
+    assert "não leio" in st.acao({"acao": "skill", "nome": "senhas-da-casa", "ligada": True}, casa)
+    st.acao({"acao": "skill", "nome": "projetor", "ligada": True}, casa)
+    st.acao({"acao": "skill", "nome": "jardim", "ligada": True}, casa)
+    texto, quais = sk.consultar("ver filme no projetor")
+    assert quais == ["projetor"] and "trinta segundos" in texto
+    assert not any(x in texto for x in ("abacaxi", "192.0.2.7", "ABCDEFGHIJ"))
+    lista = {s["nome"]: s for s in st.estado(casa)["skills"]["lista"]}
+    assert lista["senhas-da-casa"]["trancada"] and not lista["senhas-da-casa"]["ligada"]
+    st.acao({"acao": "skill", "nome": "projetor", "ligada": False}, casa)
+    assert "projetor" not in sk.consultar("ver filme no projetor")[1]
+
+
+@pytest.mark.parametrize("fonte", ["pasta/relativa", "https://exemplo.com/x/y", "https://github.com/a", "--upload-pack=x", "//servidor/pasta", "http://github.com/a/b"])
+def test_fonte_de_skills_estranha_e_recusada(casa, monkeypatch, fonte):
+    monkeypatch.setattr(sk.subprocess, "run", lambda *a, **k: pytest.fail("rodou git"))
+    assert "Não achei essa pasta" in sk.apontar(fonte) and sk.estado()["fonte"] == ""
+
+
+def test_agente_le_a_skill_e_responde_pergunta(casa, skills):
+    sk.apontar(str(skills))
+    sk.ligar("projetor", True)
+    pedidos = []
+    casa.pensar = lambda q: pedidos.append(q) or json.dumps({"nome": "", "passos": [], "tirou": [], "fala": "Dá para usar o modo HDMI."})
+    out = diz(casa, "criar script temporário", "como eu vejo um filme no projetor")
+    assert out.startswith("Dá para usar o modo HDMI.") and "trinta segundos" in pedidos[-1] and "abacaxi" not in pedidos[-1]
+    assert st.estado(casa)["rascunho"]["consultou"] == ["projetor"]
+
+
+def test_nao_diz_que_montou_sem_montar(casa):
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["teletransportar o sofá"], "tirou": [], "fala": "Prontinho, montei!"})
+    out = diz(casa, "criar script temporário", "monta algo pra ver futebol")
+    assert "montei" not in out and "Não tenho comando certo para: teletransportar o sofá" in out and _lista(casa) == []
+
+
+def test_nao_inventa_fala_que_ninguem_pediu(casa):
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["falar: Que bom que você chegou", "ligar a luz da sala"], "tirou": []})
+    diz(casa, "criar script temporário", "quero um clima gostoso na sala")
+    r = st.estado(casa)["rascunho"]
+    assert not any("Que bom" in x for x in [*r["passos"], *r["sugestao"]])

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Code, House, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowUp, Code, House, Pencil, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react';
 
 /** Aba dos scripts temporários: à esquerda a pessoa e a assistente montam juntas; à direita, os guardados. */
 
@@ -9,6 +9,8 @@ interface Rascunho {
   passos: string[];
   sugestao: string[];
   conversa: { de: 'eu' | 'ela'; texto: string }[];
+  /** Skills lidas para a última resposta. */
+  consultou?: string[];
   /** Aparelho, cômodo e comando de cada passo. */
   onde?: string[];
   codigo?: string;
@@ -32,6 +34,7 @@ interface Estado {
   scripts: Script[];
   grupos: string[];
   lixeira: string;
+  skills?: { fonte: string; lista: { nome: string; sobre: string; ligada: boolean; trancada: boolean }[] };
   ha: boolean;
 }
 
@@ -89,6 +92,9 @@ export function ScriptsTemporarios(p: {
   nome: string;
   /** Muda a cada fala: a lista se atualiza na hora. */
   vez: number;
+  /** O que a pessoa está falando agora, enquanto a voz vira texto. */
+  ouvindo?: string;
+  pensando?: boolean;
   onFalar: (texto: string) => void;
   onMontando: (montando: boolean) => void;
 }) {
@@ -99,6 +105,8 @@ export function ScriptsTemporarios(p: {
   const [texto, setTexto] = useState('');
   const [nome, setNome] = useState('');
   const [ordem, setOrdem] = useState('');
+  const [fonte, setFonte] = useState<string | null>(null);
+  const [mudando, setMudando] = useState<{ n: number; texto: string } | null>(null);
   const [certeza, setCerteza] = useState(''); // "enviar:cinema": espera o segundo toque
   const [ocupado, setOcupado] = useState(false);
   const [verCodigo, setVerCodigo] = useState('');
@@ -130,7 +138,7 @@ export function ScriptsTemporarios(p: {
   // Com chaves: o Chrome novo devolve uma promessa aqui, e o React a tomaria por função de limpeza.
   useEffect(() => {
     void fim.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [falas]);
+  }, [falas, p.ouvindo, p.pensando]);
   useEffect(() => setNome(r?.nome ?? ''), [r?.nome]);
 
   const agir = async (corpo: Record<string, unknown>) => {
@@ -154,6 +162,10 @@ export function ScriptsTemporarios(p: {
   const comCerteza = (acao: string, s: Script) =>
     certeza === `${acao}:${s.id}` ? void agir({ acao, id: s.id }) : setCerteza(`${acao}:${s.id}`);
 
+  const aoVivo = (p.ouvindo || p.pensando) && (
+    <p className={p.ouvindo ? 'st-eu st-ouvindo' : 'st-ela st-ouvindo'} aria-live="off">{p.ouvindo || 'Pensando...'}</p>
+  );
+
   return (
     <div className="st">
       <style>{CSS}</style>
@@ -161,6 +173,7 @@ export function ScriptsTemporarios(p: {
         <h2>{r ? 'Montando juntos' : 'O que é um script temporário?'}</h2>
         {!r ? (
           <>
+            {aoVivo && <div className="st-conversa st-so-agora">{aoVivo}</div>}
             <p>
               É uma lista de ações da casa com um nome só. Você diz o nome e a {p.nome} faz tudo, na ordem. Ele fica guardado
               com ela, fora do Home Assistant, até você decidir enviar.
@@ -170,7 +183,7 @@ export function ScriptsTemporarios(p: {
               <li><b>{p.nome}, cinema</b> usa o script chamado cinema</li>
               <li><b>Eu vou falar cheguei cansado</b> define a frase que ativa</li>
               <li><b>Você fala descansa um pouco</b> é o que ela vai dizer</li>
-              <li><b>Tira o passo 2</b> ou <b>desfaz</b> corrige a lista</li>
+              <li><b>Toca no projetor</b>, <b>muda o ar para 20</b>, <b>tira as fitas</b> ou <b>desfaz</b> muda a lista</li>
               <li><b>Só isso</b> termina, e ela pergunta se pode guardar</li>
             </ul>
             <button className="st-forte" onClick={() => p.onFalar('Criar script temporário')}>
@@ -215,6 +228,7 @@ export function ScriptsTemporarios(p: {
               {r.conversa.map((c, i) => (
                 <p key={i} className={c.de === 'eu' ? 'st-eu' : 'st-ela'}>{c.texto}</p>
               ))}
+              {aoVivo}
               <div ref={fim} />
             </div>
             <p className="st-ativa">
@@ -223,7 +237,33 @@ export function ScriptsTemporarios(p: {
             <ol className="st-passos" aria-label="Passos">
               {r.passos.map((x, i) => (
                 <li key={`${i}-${x}`}>
-                  <span>{x}{r.onde?.[i] && <small>{r.onde[i]}</small>}</span>
+                  {mudando?.n === i ? (
+                    <form
+                      className="st-linha st-editar"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void agir({ acao: 'editar_passo', n: i + 1, texto: mudando.texto });
+                        setMudando(null);
+                      }}
+                    >
+                      <input autoFocus maxLength={120} aria-label={`Mudar o passo ${i + 1}`} value={mudando.texto}
+                        onChange={(e) => setMudando({ n: i, texto: e.target.value })}
+                        onKeyDown={(e) => e.key === 'Escape' && setMudando(null)} />
+                      <button>Pronto</button>
+                    </form>
+                  ) : (
+                    <>
+                      <span>{x}{r.onde?.[i] && <small>{r.onde[i]}</small>}</span>
+                      {i > 0 && (
+                        <button aria-label={`Subir ${x}`} title="Fazer antes" disabled={ocupado} onClick={() => void agir({ acao: 'subir', n: i + 1 })}>
+                          <ArrowUp size={15} aria-hidden />
+                        </button>
+                      )}
+                      <button aria-label={`Mudar ${x}`} title="Mudar" disabled={ocupado} onClick={() => setMudando({ n: i, texto: x })}>
+                        <Pencil size={15} aria-hidden />
+                      </button>
+                    </>
+                  )}
                   <button aria-label={`Tirar ${x}`} disabled={ocupado} onClick={() => void agir({ acao: 'tirar', n: i + 1 })}>
                     <X size={15} aria-hidden />
                   </button>
@@ -231,6 +271,7 @@ export function ScriptsTemporarios(p: {
               ))}
               {!r.passos.length && <li className="st-vazio">Os passos aparecem aqui enquanto você fala.</li>}
             </ol>
+            {!!r.consultou?.length && <p className="st-vazio"><small>Consultei: {r.consultou.join(', ')}</small></p>}
             {r.sugestao.length > 0 && (
               <div className="st-sugestao">
                 <p>Sugestão: {r.sugestao.join('; ')}</p>
@@ -297,6 +338,10 @@ export function ScriptsTemporarios(p: {
                     title={s.no_ha ? 'Tira do Home Assistant' : 'Volta à versão anterior'}>
                     <Undo2 size={14} aria-hidden /> Desfazer
                   </button>
+                  <button disabled={ocupado || !!r} title={r ? 'Guarde ou cancele o que está montando primeiro' : undefined}
+                    onClick={() => void agir({ acao: 'editar', id: s.id })}>
+                    <Pencil size={14} aria-hidden /> Editar
+                  </button>
                   <button aria-expanded={verCodigo === s.id} onClick={() => setVerCodigo(verCodigo === s.id ? '' : s.id)}>
                     <Code size={14} aria-hidden /> Código
                   </button>
@@ -314,6 +359,38 @@ export function ScriptsTemporarios(p: {
             ))}
           </div>
         ))}
+        {est?.skills && (
+          <details className="st-skills">
+            <summary>Skills que ela consulta ({est.skills.lista.filter((s) => s.ligada).length} de {est.skills.lista.length})</summary>
+            <p>
+              Skills são pastas de notas suas (SKILL.md). Ela lê só as ligadas, e só o trecho que tem a ver com o pedido vai para a
+              IA. Senhas, chaves, endereços de rede e portão ficam de fora.
+            </p>
+            <form
+              className="st-linha"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void agir({ acao: 'skills', fonte: fonte ?? est.skills?.fonte ?? '' });
+                setFonte(null);
+              }}
+            >
+              <input value={fonte ?? est.skills.fonte} onChange={(e) => setFonte(e.target.value)} aria-label="Pasta ou link das skills"
+                placeholder="Pasta deste PC ou link do GitHub" />
+              <button disabled={ocupado}>{est.skills.fonte && fonte === null ? 'Atualizar' : 'Usar'}</button>
+            </form>
+            <ul>
+              {est.skills.lista.map((s) => (
+                <li key={s.nome}>
+                  <label title={s.sobre}>
+                    <input type="checkbox" checked={s.ligada} disabled={ocupado || s.trancada}
+                      onChange={(e) => void agir({ acao: 'skill', nome: s.nome, ligada: e.target.checked })} />
+                    {s.nome}{s.trancada && <small> não é lida: senha ou portão</small>}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
     </div>
   );
@@ -338,6 +415,8 @@ const CSS = `
 .st-conversa{flex:1 1 160px;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .st-conversa p{max-width:86%;padding:8px 12px;border-radius:12px;overflow-wrap:anywhere}
 .st-eu{align-self:flex-end;background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.st-ouvindo{border:1px dashed var(--acc);opacity:.85}
+.st .st-so-agora{flex:none;min-height:0}
 .st-ela{align-self:flex-start;border:1px solid var(--line)}
 .st ol{padding:0;list-style:none;counter-reset:p}
 .st ol li{counter-increment:p;display:flex;align-items:center;gap:10px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:10px}
@@ -348,6 +427,13 @@ const CSS = `
 .st .st-ativa{padding:10px 12px;border:1px solid var(--acc);border-radius:10px}
 .st-ativa small{display:block}
 .st ol li small{display:block;font-size:12.5px;overflow-wrap:anywhere}
+.st ol li .st-editar{flex:1;padding:4px 0}
+.st ol li .st-editar button{border:1px solid var(--line)}
+.st-skills{border-top:1px solid var(--line);padding-top:12px}
+.st-skills summary{cursor:pointer;min-height:32px;font-weight:600}
+.st-skills p{margin:6px 0 10px;color:var(--muted)}
+.st .st-skills ul{margin-top:10px;padding:0;list-style:none;columns:2 220px}
+.st-skills label{display:flex;align-items:center;gap:8px;min-height:30px;cursor:pointer;overflow-wrap:anywhere}
 .st-ordem{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .st article .st-onde{margin:10px 0;color:var(--muted);font-size:13px}
 .st-sugestao{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px dashed var(--acc);border-radius:12px}

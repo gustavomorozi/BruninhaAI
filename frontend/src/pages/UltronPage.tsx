@@ -1957,7 +1957,7 @@ export function UltronPage() {
             )}
           </nav>
           <section className={`jv-casa ${roteiros ? 'jv-casa-on' : ''}`} aria-hidden={!roteiros} inert={!roteiros}>
-            <ScriptsTemporarios aberta={roteiros} nome={NOME} vez={log.length} onFalar={falarNaTela} onMontando={aoMontar} />
+            <ScriptsTemporarios aberta={roteiros} nome={NOME} vez={log.length} ouvindo={roteiros ? heardLive : ''} pensando={roteiros && !heardLive && phase === 'thinking'} onFalar={falarNaTela} onMontando={aoMontar} />
           </section>
           <section className={`jv-casa ${casa ? 'jv-casa-on' : ''}`} aria-hidden={!casa} inert={!casa}>
             {casaAberta && casaUrl && (

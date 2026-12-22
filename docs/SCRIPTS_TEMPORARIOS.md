@@ -60,3 +60,28 @@ nada por conta própria.
 
 Para enviar, a chave do Home Assistant precisa ser de administrador. Sem isso, os scripts funcionam só na assistente.
 Eles ficam em `scripts_temporarios.json`, na pasta de configuração.
+
+## Mudar o que já está na lista
+
+Falando:
+
+- "eu preciso que toque no projetor" completa ou troca o aparelho do passo que toca, sem criar outro passo.
+- "muda a luz para azul", "coloca o ar em 20", "troca a música por ..." mudam o passo daquele aparelho.
+- "tira as fitas", "não quero mais o ar", "tira o passo 2" e "desfaz" tiram.
+- "põe a música primeiro" muda a ordem.
+
+Na tela, o lápis muda o texto do passo, a seta o coloca antes e o X tira. Em um script guardado, **Editar** o traz de volta para a
+montagem; o guardado só muda quando você guardar. Enquanto você fala, o texto aparece na conversa da aba.
+
+## Skills que ela consulta
+
+Skills são pastas de notas suas, cada uma com um `SKILL.md`. Em **Skills que ela consulta**, informe uma pasta deste PC ou um link
+`https://github.com/dono/repositorio` e ligue as que ela pode ler. O agente de scripts procura nelas o que tem a ver com o pedido e
+mostra quais consultou.
+
+- Todas começam desligadas.
+- Só os trechos ligados ao pedido vão para a IA configurada. Se ela é um serviço na nuvem, esses trechos saem do seu PC.
+- Skills de senha, credencial ou portão não podem ser ligadas. Dos trechos saem linhas de senha e portão, IPs, MACs, e-mails, links e
+  chaves. É um filtro, não uma garantia: não deixe segredos em skills.
+- O texto é só consulta. Nada nele vira comando sem passar pelas mesmas travas dos scripts.
+- Repositório privado: o Git deste PC já precisa estar conectado à sua conta. O BruninhaAI não pede nem guarda senha do GitHub.
