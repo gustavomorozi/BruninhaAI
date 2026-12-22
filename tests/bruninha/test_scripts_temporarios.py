@@ -896,3 +896,65 @@ def test_coloca_na_lista_sem_sugestao_nao_vira_passo(com_mapa):
     assert "O que eu coloco" in diz(com_mapa, "criar script temporário", "pode colocar na lista")
     assert "Já está" in diz(com_mapa, "liga a luz", "pode colocar na lista")
     assert st.estado(com_mapa)["rascunho"]["passos"] == ["liga a luz"]
+
+
+# -- "pronto" sem ter feito ---------------------------------------------------------------------------
+class Relogio:
+    """Os estados da casa, com a hora do último movimento de cada um."""
+
+    def __init__(self, monkeypatch, estados):
+        self.estados = estados
+        monkeypatch.setattr(st.httpx, "get", lambda url, **k: self if url.endswith("/api/states") else Resposta({"state": "off", "attributes": {}}))
+        self.headers = {}
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.estados
+
+
+def _ha(segundos):
+    from datetime import datetime, timezone
+
+    return datetime.fromtimestamp(st.time.time() + segundos, timezone.utc).isoformat()
+
+
+def test_pronto_sem_comando_faz_pelo_comando_certo(com_mapa, monkeypatch):
+    Relogio(monkeypatch, [{"entity_id": "light.luz", "state": "on", "last_updated": _ha(-90), "attributes": {}}])
+    monkeypatch.setattr(st, "_tarefa_ha", lambda *a: json.dumps({"passos": [{"texto": "desligar a luz", "alvo": "light.luz", "servico": "turn_off"}]}))
+    assert st.garantir("desliga também a luz", "Pronto, luz desligada.", st.time.time(), com_mapa) == "Pronto: desliguei a luz."
+    assert com_mapa.posts == [("http://ha.test/api/services/light/turn_off", {"entity_id": ["light.luz"]})]
+
+
+def test_pronto_sem_comando_e_sem_caminho_diz_a_verdade(com_mapa, monkeypatch):
+    Relogio(monkeypatch, [{"entity_id": "light.luz", "state": "on", "last_updated": _ha(-90), "attributes": {}}])
+    out = st.garantir("desliga a luz", "Pronto, luz desligada.", st.time.time(), com_mapa)
+    assert "nenhum comando chegou" in out and not com_mapa.posts
+
+
+@pytest.mark.parametrize("pedido, fala, estados", [
+    ("desliga a luz", "Pronto, luz desligada.", [{"entity_id": "light.luz", "last_updated": _ha(3600)}]),  # rodou
+    ("abre o Stremio na TV", "Pronto, abrindo.", [{"entity_id": "script.stremio", "last_updated": _ha(-90), "attributes": {"last_triggered": _ha(3600)}}]),
+    ("a luz está ligada?", "Sim, está ligada.", []), ("não desliga a luz", "Certo, não mexi.", []),
+    ("desliga a luz", "Qual luz?", []), ("me conta uma piada", "Pronto, lá vai.", []), ("desliga a luz", "Não consegui agora", []),
+    ("abre o portão", "Pronto, feito.", []),
+])
+def test_so_confere_ordem_dada_por_feita(com_mapa, monkeypatch, pedido, fala, estados):
+    Relogio(monkeypatch, estados)
+    assert st.garantir(pedido, fala, st.time.time(), com_mapa) == fala and not com_mapa.posts
+
+
+def test_sem_leitura_da_casa_nao_repete_nada(com_mapa, monkeypatch):
+    monkeypatch.setattr(st.httpx, "get", lambda *a, **k: 1 / 0)
+    assert st.garantir("desliga a luz", "Pronto, luz desligada.", st.time.time(), com_mapa) == "Pronto, luz desligada." and not com_mapa.posts
+
+
+@pytest.mark.parametrize("fala, vira", [
+    ("desliga também o ar condicionado", "desliga o ar condicionado"), ("e desligar o ar condicionado", "desligar o ar condicionado"),
+    ("e também desliga o ar por favor", "desliga o ar"), ("eu quero a luz", "eu quero a luz"), ("também", "também"),
+])
+def test_ligacao_nao_esconde_o_comando_da_casa(fala, vira):
+    from ultron.server import home_assistant_brain as hb
+
+    assert hb._sem_cortesia(fala) == vira

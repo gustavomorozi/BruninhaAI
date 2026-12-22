@@ -36,6 +36,7 @@ import {
   CONFERIR_MIC_MS,
   transcriptStandbyHint,
 } from '../lib/handsFree';
+import { ehEmenda } from '../lib/emenda';
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
 import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, RESPOSTA_MS } from '../lib/voz';
@@ -714,6 +715,7 @@ export function UltronPage() {
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
   const recuoRef = useRef(new Recuo());
+  const aceitaRef = useRef(0); // quando ela aceitou a última fala: o resto dela pode vir sem o nome
   const startRecognition = useCallback((): boolean => {
     // no modo servidor de voz, ou sem o aceite do aviso, o áudio não vai para o navegador
     if (!podeUsarNavegador(settingsRef.current.ears, avisoAceito())) return false;
@@ -735,6 +737,7 @@ export function UltronPage() {
     const abertaEm = Date.now();
     let ouviu = false;
     let uttFrom = -1; // where this sentence starts in the mic ring buffer
+    let comecou = 0;
     const commit = () => {
       timer = undefined;
       telaPedida = false;
@@ -744,6 +747,8 @@ export function UltronPage() {
       setHeardLive('');
       const ring = pcmRef.current;
       const from = uttFrom;
+      const inicio = comecou;
+      comecou = 0;
       uttFrom = -1;
       if (!said || isEcho(said)) {
         chamadoRef.current = false;
@@ -754,16 +759,24 @@ export function UltronPage() {
       // (voice_id.MIN_SECONDS) pass there, except while a yes is pending.
       if (STOP_WORDS.test(said)) return heardRef.current(said);
       // Sem "Ultron" na frase (TV, conversa): descarta calado, antes de gastar CPU com a voz.
-      if (settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said)) return;
+      // Exceção: "e desliga o ar", logo depois de um pedido aceito, é o resto dele.
+      const emenda = settingsRef.current.wakeWord && !chamou(said) && ehEmenda(said, inicio, aceitaRef.current);
+      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said)) return;
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
+      aceitaRef.current = Date.now();
+      const manda = (vezes = 0) => {
+        // a emenda espera a resposta anterior, para não cortar o pedido que já está sendo feito
+        if (emenda && vezes < 40 && ['thinking', 'speaking'].includes(phaseRef.current)) return void window.setTimeout(() => manda(vezes + 1), 200);
+        heardRef.current(emenda ? `${getMarca().name}, ${said}` : said);
+      };
       const check =
         ring && from >= 0
           ? isOwnerVoice(ring, from, ring.pos - ring.rate * (settingsRef.current.pauseMs / 1000 - 0.3))
           : checkNoAudio();
       void check.then((v) =>
         v.owner
-          ? heardRef.current(said)
+          ? manda()
           : ((chamadoRef.current = false), setLog((l) => [...l, { role: 'system', text: ignoredNote(said, v) }])),
       );
     };
@@ -784,6 +797,7 @@ export function UltronPage() {
       const ring = pcmRef.current;
       // results arrive ~1 s after you start talking: start the clip that much earlier
       if (uttFrom < 0 && ring) uttFrom = Math.max(0, ring.pos - ring.rate);
+      if (!comecou) comecou = Date.now();
       interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript;
@@ -812,7 +826,7 @@ export function UltronPage() {
       // "stop"/"wait", or 3+ words that are mostly not its own (its voice, misheard,
       // or the desktop app talking, used to cut it off mid-sentence).
       const p = phaseRef.current;
-      if (p === 'speaking' || p === 'thinking') {
+      if ((p === 'speaking' || p === 'thinking') && !(!chamou(live) && ehEmenda(live, comecou, aceitaRef.current))) {
         if (deveInterromper(live, spokenRef.current, settingsRef.current.bargeIn, STOP_WORDS.test(live) || isBargeIn(live, spokenRef.current)))
           bargeRef.current();
       }

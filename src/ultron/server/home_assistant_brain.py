@@ -594,8 +594,14 @@ def _anota(conv: str, pedido: str, fala: str) -> None:
         logger.warning("Comando da casa nao anotado", exc_info=True)
 
 
+# Cortesia e ligacao nas pontas, e "tambem" no meio: "e desliga tambem o ar por favor" e a frase
+# fixa "desliga o ar"; sem tirar isso, ela escapava do comando da casa e ia para o modelo.
+_LIGACAO = re.compile(r"^\W*(?:(?:e|a[ií]|depois|agora|ent[aã]o|tamb[eé]m)\b\W*)+(?=\w)|\W+tamb[eé]m\b", re.I)
+
+
 def _sem_cortesia(text: str) -> str:
-    return _CORTESIA.sub("", text).strip() or text
+    text = _CORTESIA.sub("", text).strip() or text
+    return _LIGACAO.sub("", text).strip() or text
 
 
 def ask(conv: str, question: str, asked: str = "") -> str | None:
@@ -623,9 +629,11 @@ def ask(conv: str, question: str, asked: str = "") -> str | None:
     if state == "nao":
         if _agents() and (mixed := _in_steps(conv, question)):
             return mixed
+        desde = time.time()
         state, speech = _ask_agents(conv, question)
         if state == "ok":
             if house:
+                speech = _garante(conv, question, speech, desde)
                 _anota(conv, question, speech)
             return speech
     if not house:
@@ -832,11 +840,21 @@ def _order(conv: str, order: str, question: str) -> tuple[str, bool]:
     body = {"text": order, "language": _language(), "agent_id": LOCAL_AGENT}
     state, speech, _ = _talk(conv, *access, body, 12)
     if state == "nao":
+        desde = time.time()
         state, speech = _ask_agents("", _ONE + order)
+        if state == "ok":
+            speech = _garante(conv, order, speech, desde)
     if state == "ok":
         _anota(conv, order, speech)
         return speech.rstrip(". ") + note, True
     return (UNCONFIRMED if state in ("fora", "erro") else "não consegui") + note, False
+
+
+def _garante(conv: str, order: str, speech: str, since: float) -> str:
+    """O modelo disse "pronto": confere no HA se algo rodou mesmo."""
+    from ultron.server.scripts_temporarios import garantir
+
+    return garantir(order, speech, since, casa(conv))
 
 
 def casa(conv: str, pensar: Any = None) -> Any:

@@ -118,3 +118,11 @@ Em **Modelo que monta os scripts**, escolha o automático, o mesmo da conversa, 
 provedor com chave nas configurações (Claude, Gemini, OpenAI, OpenRouter, NVIDIA, DeepSeek ou GLM), com o nome do modelo se quiser.
 Agentes de conversa do Home Assistant não aparecem, porque podem acionar aparelhos. Se o escolhido falhar, o da conversa responde e a
 tela avisa. Provedores podem cobrar pelo uso.
+
+## Na conversa normal: "pronto" só quando algo rodou
+
+Quando o modelo da conversa diz que fez um pedido da casa, o programa confere no Home Assistant se algum comando rodou. Se nada rodou, manda o
+comando certo, com as mesmas travas; se não achar, ela diz que não conseguiu. Se a leitura falhar, nada é repetido.
+
+O resto de um pedido, dito até 5 segundos depois da pausa e começando com "e", "também" ou "depois" ("... e desliga o ar"), é aceito sem repetir
+o nome dela.
