@@ -55,3 +55,14 @@ export function volumeRecente(buf: Float32Array, pos: number, n: number): number
   for (let i = pos - total; i < pos; i++) soma += buf[i % buf.length] ** 2;
   return total ? Math.sqrt(soma / total) : 0;
 }
+
+/** Escuta que abre e cai na hora, várias vezes: espera cada vez mais, para não girar sem parar. */
+export class Recuo {
+  private curtas = 0;
+
+  /** Acabou uma sessão. Devolve quanto esperar (ms) para abrir a próxima. */
+  fim(durou: number, ouviu: boolean): number {
+    this.curtas = ouviu || durou >= 2000 ? 0 : this.curtas + 1;
+    return this.curtas < 3 ? 0 : Math.min(250 * 2 ** (this.curtas - 3), 8000);
+  }
+}

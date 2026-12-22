@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
-import { VigiaEscuta, volumeRecente } from '../lib/vigiaEscuta';
+import { Recuo, VigiaEscuta, volumeRecente } from '../lib/vigiaEscuta';
+import { minhaVez } from '../lib/janelaUnica';
 import type React from 'react';
 import { useNavigate } from 'react-router';
 import {
   ChevronDown,
   Crosshair,
+  Eraser,
   Eye,
   History,
   Mic,
@@ -129,6 +131,7 @@ const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
 const HISTORY_LIMIT = 12;
+const LIMPO_KEY = 'bruninha.transcricaoLimpa'; // hora (s) do último Limpar
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 /** Regex que cita o nome do assistente: refeita quando a marca muda. Compara com e sem acento. */
 function comNomes(fonte: (nomes: string) => string) {
@@ -365,7 +368,8 @@ export function UltronPage() {
     if (onPhone()) setLinkState(ok ? 'synced' : 'standalone');
     // Shared chat: show where you left off (on the PC or the phone), and remember it.
     const past = await fetchHistory();
-    setLog((l) => (l.length ? l : past.map((e) => ({ role: e.role, text: e.text, meta: e.from === 'phone' ? 'phone' : undefined }))));
+    const limpo = Number(localStorage.getItem(LIMPO_KEY) || 0); // botão de limpar a transcrição
+    setLog((l) => (l.length ? l : past.filter((e) => e.ts > limpo).map((e) => ({ role: e.role, text: e.text, meta: e.from === 'phone' ? 'phone' : undefined }))));
     const fresh = Number(localStorage.getItem(FRESH_KEY) || 0); // "new conversation"
     if (!historyRef.current.length)
       historyRef.current = past.filter((e) => e.ts > fresh).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text }));
@@ -611,6 +615,11 @@ export function UltronPage() {
     [],
   );
 
+  // Limpa só a tela, e continua limpa ao reabrir; o histórico guardado e a memória dela não mudam.
+  const limparTranscricao = () => {
+    localStorage.setItem(LIMPO_KEY, String(Date.now() / 1000));
+    setLog([]);
+  };
   const say = useCallback((line: Line) => setLog((l) => [...l.slice(-60), line]), []);
 
   // ---------------------------------------------------------------- recording
@@ -702,6 +711,7 @@ export function UltronPage() {
    * Words accumulate until you pause for `pauseMs`, so a short breath mid-
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
+  const recuoRef = useRef(new Recuo());
   const startRecognition = useCallback((): boolean => {
     // no modo servidor de voz, ou sem o aceite do aviso, o áudio não vai para o navegador
     if (!podeUsarNavegador(settingsRef.current.ears, avisoAceito())) return false;
@@ -720,6 +730,8 @@ export function UltronPage() {
     let retryMs = 0;
     let timer: number | undefined;
     let telaPedida = false;
+    const abertaEm = Date.now();
+    let ouviu = false;
     let uttFrom = -1; // where this sentence starts in the mic ring buffer
     const commit = () => {
       timer = undefined;
@@ -756,6 +768,7 @@ export function UltronPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     r.onresult = (e: any) => {
       if (recogRef.current !== r) return; // sessão trocada pelo vigia
+      ouviu = true;
       vigiaRef.current.ouviu(Date.now());
       micErrRef.current = 0;
       // a voz da bandeja está tocando: não é ninguém falando com esta tela
@@ -844,7 +857,7 @@ export function UltronPage() {
         if (settingsRef.current.ears === 'whisper') return;
         if (streamRef.current && !startRecognitionRef.current()) window.setTimeout(again, 1000);
       };
-      window.setTimeout(again, retryMs);
+      window.setTimeout(again, Math.max(retryMs, recuoRef.current.fim(Date.now() - abertaEm, ouviu)));
       retryMs = 0;
     };
     r.onsoundstart = () => (micErrRef.current = 0); // hearing again
@@ -1363,6 +1376,8 @@ export function UltronPage() {
     const minha = ++tentativaRef.current;
     const atrasada = () => !tentativaValida(minha, tentativaRef.current, bloqueadoRef.current);
     micTryRef.current = Date.now();
+    await minhaVez(); // outra janela aberta já está ouvindo: espera ela fechar
+    if (atrasada() || surdaRef.current) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -2002,6 +2017,11 @@ export function UltronPage() {
             {folded.log && <span className="jv-sum">{[...log].reverse().find((l) => l.role !== 'system' && l.text)?.text ?? 'Nenhuma mensagem ainda'}</span>}
             <ChevronDown className="jv-chev" size={16} aria-hidden />
           </button>
+          {!folded.log && log.length > 0 && (
+            <button className="jv-limpar" onClick={limparTranscricao} aria-label="Limpar transcrição" title="Limpar transcrição">
+              <Eraser size={14} aria-hidden /> Limpar
+            </button>
+          )}
           <div className="jv-body" inert={folded.log}>
           <div ref={logRef} className="jv-log-body" aria-live="polite">
             {!log.some((l) => l.role !== 'system') && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord, NOME)}</p>}
@@ -2766,6 +2786,8 @@ const CSS = `
 
 .jv-look-humanoid{background:#020203;--panel:rgba(4,4,6,.28)}
 .jv-top,.jv-stage,.jv-bar{z-index:1}
+.jv-limpar{position:absolute;top:13px;right:44px;display:flex;align-items:center;gap:5px;min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--muted);cursor:pointer;font:inherit;font-size:12px}
+.jv-limpar:hover,.jv-limpar:focus-visible{color:var(--acc);border-color:var(--acc)}
 .jv-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:28px;padding:0;border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;text-align:left}
 .jv-fold h2{margin:0!important}
 .jv-fold h2{flex:none}

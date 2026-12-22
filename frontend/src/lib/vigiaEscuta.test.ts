@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VigiaEscuta, volumeRecente } from './vigiaEscuta';
+import { Recuo, VigiaEscuta, volumeRecente } from './vigiaEscuta';
 
 const FALA = 0.05;
 const SALA = 0.002;
@@ -50,5 +50,21 @@ describe('vigia da escuta', () => {
     expect(volumeRecente(b, 6, 2)).toBeCloseTo(1);
     expect(volumeRecente(b, 4, 2)).toBe(0);
     expect(volumeRecente(b, 0, 2)).toBe(0);
+  });
+});
+
+describe('escuta caindo em laço', () => {
+  it('espera cada vez mais, até 8 s, e volta ao normal quando ouve', () => {
+    const r = new Recuo();
+    expect([1, 2, 3, 4, 5].map(() => r.fim(50, false))).toEqual([0, 0, 250, 500, 1000]);
+    for (let i = 0; i < 20; i++) r.fim(50, false);
+    expect(r.fim(50, false)).toBe(8000);
+    expect(r.fim(50, true)).toBe(0);
+    expect(r.fim(50, false)).toBe(0);
+  });
+  it('sessão longa que acaba reabre na hora', () => {
+    const r = new Recuo();
+    for (let i = 0; i < 9; i++) r.fim(50, false);
+    expect(r.fim(60000, false)).toBe(0);
   });
 });
