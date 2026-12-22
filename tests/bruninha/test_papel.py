@@ -116,7 +116,6 @@ def test_circulo_fica_nas_medidas_exportadas(tmp_path, tela):
     im = Image.open(papel.gerar(ROSA, tela, tmp_path)).convert("RGB")
     assert im.size == tela
     cx, cy = reactor.CENTRO_X * larg, reactor.CENTRO_Y * alt
-    # A malha brilha dentro do raio e some fora dele.
     cinza = im.convert("L")
     r = reactor.RAIO * alt
 
@@ -130,7 +129,12 @@ def test_circulo_fica_nas_medidas_exportadas(tmp_path, tela):
         ]
         return sum(pontos) / len(pontos)
 
-    assert brilho(0.88, 1.0) > 3 * brilho(1.14, 1.26)
+    # Os aneis aparecem na medida exportada; fora deles so ha o fundo, que escurece.
+    assert brilho(0.55, 1.0) > 1.15 * brilho(1.03, 1.15)
+    # O meio fica vazio e discreto: o orbe so aparece ali quando alguem chama.
+    q = 0.35 * r  # dentro do anel menor (0,56 do raio)
+    meio = im.crop((round(cx - q), round(cy - q), round(cx + q), round(cy + q)))
+    assert max(alto for _, alto in meio.getextrema()) < 90
     # Lado dos icones quase preto.
     assert max(im.resize((20, 10)).getpixel((1, 5))) < 25
 

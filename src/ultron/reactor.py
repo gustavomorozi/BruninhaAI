@@ -1,10 +1,10 @@
 """O nucleo de energia da assistente: aneis, laminas em volta e um orbe de linhas.
 
 Desenho proprio. A animacao e montada em tons de cinza, so com Pillow, e colorida no fim;
-o papel de parede vem das camadas de ``papel_reator`` (render proprio) e usa numpy:
+o papel de parede repete o fundo da tela dela e usa numpy:
 
     quadros("hearing", 520, "#2f9bff")  # 48 quadros RGBA, laco sem emenda
-    papel("#2f9bff", 2736, 1824)        # o papel de parede, com o reator adormecido
+    papel("#2f9bff", 2736, 1824)        # o papel de parede, sem o orbe
 
 A borda do disco nao tem meio-tom na transparencia: a janela do Windows usa uma cor
 transparente, e pixel misturado com ela apareceria como uma franja.
@@ -15,17 +15,26 @@ from __future__ import annotations
 import math
 import random
 from functools import lru_cache
-from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 # Onde a cena fica na tela. A janela da animacao usa as mesmas medidas.
-CENTRO_X = 0.675  # fracao da LARGURA
-CENTRO_Y = 0.4945  # fracao da ALTURA
-RAIO = 0.355  # do corpo do reator, fracao da ALTURA
-DIAMETRO = 520 / 1824  # do miolo, onde fica a animacao, fracao da ALTURA
+CENTRO_X = 0.5  # fracao da LARGURA
+CENTRO_Y = 0.445  # fracao da ALTURA: o centro dos aneis na tela da assistente
+RAIO = 0.27  # do anel de fora, fracao da ALTURA
+DIAMETRO = 0.387  # onde fica a animacao, fracao da ALTURA
 
-_CAMADAS = Path(__file__).with_name("papel_reator")
+# raio, largura, traco, espaco e opacidade: os <circle> de .jv-rings
+_ANEIS = (
+    (192, 9, 1.4, 5.3, 0.55),
+    (192, 16, 2.5, 98, 1.0),
+    (172, 2.5, 290, 70, 1.0),
+    (156, 7, 38, 13, 0.3),
+    (140, 1.5, 210, 230, 1.0),
+    (124, 3, 60, 120, 0.8),
+    (112, 1, 9999, 0, 0.5),
+)
+_FORCA_ANEIS = 0.22
 
 QUADROS = 48
 LAMINAS = 12
@@ -114,119 +123,61 @@ def quadros(
 
 
 def papel(cor: str, largura: int, altura: int) -> Image.Image:
-    """O papel de parede inteiro: o reator de cobre, adormecido, com a luz na *cor*.
+    """O papel de parede: o fundo da tela da assistente, com a grade e os aneis, sem o orbe.
 
-    As camadas de ``papel_reator`` sao luz e metal separados: a cor entra so na luz.
+    As medidas e as cores sao as do CSS da tela (UltronPage.tsx: .jv, .jv-grid, .jv-rings).
+    O meio fica vazio: a animacao aparece ali quando alguem chama.
     """
     import numpy as np  # so aqui: o resto do modulo vive sem ele
 
     f32 = np.float32
-    esc = altura / 1824
-    tam = 2 * round(520 * esc / 2)  # o miolo
-    lado = 2 * round(1440 * esc / 2)  # o corpo inteiro
-    x0 = round(CENTRO_X * largura - tam / 2)
-    y0 = round(CENTRO_Y * altura - tam / 2)
-    cx, cy = x0 + tam // 2, y0 + tam // 2
+    tom = np.array([int(cor[i : i + 2], 16) for i in (1, 3, 5)], f32)
+    y, x = np.mgrid[:altura, :largura].astype(f32) + f32(0.5)
+    u, v = x / largura, y / altura
 
-    def abrir(nome: str, n: int, modo: str = "L"):
-        with Image.open(_CAMADAS / nome) as im:
-            im = im.convert(modo)
-            if im.height != n:
-                im = im.resize((im.width * n // im.height, n), Image.Resampling.LANCZOS)
-            return np.asarray(im)
+    # O degrade: elipse ate o canto mais longe, como o radial-gradient do navegador.
+    d = np.hypot((u - 0.5) / 0.5, (v - 0.45) / 0.55) / f32(math.sqrt(2))
+    centro = tom * f32(0.14) + np.array([0x16, 0x06, 0x20], f32) * f32(0.86)
+    fundo = np.array([0x07, 0x03, 0x0A], f32)
+    perto = np.clip(d / 0.55, 0, 1)[..., None]
+    longe = np.clip((d - 0.55) / 0.45, 0, 1)[..., None]
+    img = (centro * (1 - perto) + fundo * perto) * (1 - longe)
 
-    def colar(a):
-        """O quadrado *a* centrado no reator, numa tela preta."""
-        alvo = np.zeros((altura, largura) + a.shape[2:], f32)
-        m = a.shape[0] // 2
-        t, b = max(cy - m, 0), min(cy + m, altura)
-        e, d = max(cx - m, 0), min(cx + m, largura)
-        alvo[t:b, e:d] = a[t - cy + m : b - cy + m, e - cx + m : d - cx + m]
-        return alvo
+    # A grade, que some para as beiradas.
+    k = altura / 912
+    passo, traco = 56 * k, max(1, round(k))
+    linha = 1 - (1 - 0.06 * ((x - 0.5) % passo < traco)) * (1 - 0.06 * ((y - 0.5) % passo < traco))
+    d = np.hypot(u - 0.5, v - 0.5) * f32(math.sqrt(2))
+    linha = (linha * np.clip((0.75 - d) / 0.5, 0, 1))[..., None]
+    img = img * (1 - linha) + tom * linha
 
-    def suave(a: float, b: float, v):
-        t = np.clip((v - a) / (b - a), 0, 1)
-        return t * t * (3 - 2 * t)
+    # Os aneis, desenhados grandes e reduzidos: as bordas saem lisas.
+    lado = 2 * round(RAIO * altura) + 8
+    e = 3 * RAIO * altura / 200  # uma unidade do desenho de 400 x 400
+    c = 3 * lado / 2
+    soma = np.zeros((lado, lado), f32)
+    for raio, largo, cheio, vazio, forca in _ANEIS:
+        um = Image.new("L", (3 * lado, 3 * lado))
+        lapis = ImageDraw.Draw(um)
+        fora = (raio + largo / 2) * e
+        caixa = (c - fora, c - fora, c + fora, c + fora)
+        onde, volta = 0.0, 2 * math.pi * raio
+        while onde < volta:
+            fim = min(onde + cheio, volta)
+            lapis.arc(caixa, onde / raio * 180 / math.pi, fim / raio * 180 / math.pi,
+                      fill=255, width=max(1, round(largo * e)))
+            onde += cheio + vazio
+        um = np.asarray(um.resize((lado, lado), Image.Resampling.BOX), f32) * f32(forca / 255)
+        soma = 1 - (1 - soma) * (1 - um)
+    x0, y0 = round(CENTRO_X * largura - lado / 2), round(CENTRO_Y * altura - lado / 2)
+    e0, t0 = max(0, x0), max(0, y0)
+    e1, t1 = min(largura, x0 + lado), min(altura, y0 + lado)
+    anel = (soma[t0 - y0 : t1 - y0, e0 - x0 : e1 - x0] * f32(_FORCA_ANEIS))[..., None]
+    img[t0:t1, e0:e1] = img[t0:t1, e0:e1] * (1 - anel) + tom * anel
 
-    def linear(v):
-        return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
-
-    def srgb(v):
-        v = np.clip(v, 0, 1)
-        alto = 1.055 * np.maximum(v, 1e-7) ** (1 / 2.4) - 0.055
-        return np.where(v <= 0.0031308, v * 12.92, alto)
-
-    tom = linear(np.array([int(cor[i : i + 2], 16) for i in (1, 3, 5)]) / 255) ** 1.12
-    tom = tom / (tom @ [0.2126, 0.7152, 0.0722] + 1e-6) ** 0.35 * 0.95
-
-    def luz(e):
-        """Luz branca -> luz na cor pedida, que estoura para o branco."""
-        e = np.maximum(e, 0)
-        pico = e.max(-1, keepdims=True)
-        forca = e * (tom + 0.004).astype(f32) * f32(1.25) + f32(0.16) * e * pico**2
-        return 1 - np.exp(-forca)
-
-    def estudio(m):
-        return 1 - np.exp(-np.maximum(m, 0) * f32(0.682))
-
-    def camada_de_luz(nome: str):
-        return (abrir(nome, lado, "RGB").astype(f32) / 255) ** 3 * f32(8)
-
-    y, x = np.mgrid[:altura, :largura].astype(f32)
-    r = np.hypot(x + f32(0.5) - cx, y + f32(0.5) - cy) / f32(esc)
-    dentro = colar(abrir("solido.png", lado).astype(f32) / 255)
-
-    # A luz do anel espalhada no ar; a esquerda, dos icones, fica quase preta.
-    halo = colar(_halo(abrir("brilho.png", 180), altura)) * 0.15
-    halo *= suave(-0.02, 0.42, x / largura)
-    halo *= (1 - 0.86 * dentro) * suave(262, 330, r)
-
-    anel = camada_de_luz("corpo_anel.jpg")
-    # Adormecido, o gas brilha mais no meio do tubo do que nas beiradas.
-    meio = np.minimum(anel.max(-1, keepdims=True) / 5.5, 1.15) ** 2
-    anel *= f32(0.35) + f32(0.95) * meio
-    e = colar(anel * f32(0.085) + camada_de_luz("corpo_interno.jpg") * f32(0.10))
-    e += halo[..., None].astype(f32)
-    metal = (abrir("corpo_estudio.jpg", lado, "RGB").astype(f32) / 255) ** 2 * f32(1.5)
-    fundo = np.array([0.0007, 0.0009, 0.0014], f32) * (1 - dentro[..., None])
-    img = srgb(1 - (1 - luz(e)) * (1 - estudio(colar(metal))) * (1 - fundo))
     g = np.random.default_rng(3)  # um grao leve: sem ele o degrade vira faixas
     grao = g.random((altura, largura, 1), f32) - g.random((altura, largura, 1), f32)
-    img = np.clip(img * 255 + 0.5 + grao * 1.3, 0, 255).astype(np.uint8)
-
-    # O miolo: a imagem traz a luz na metade esquerda e o metal na direita.
-    par = abrir("dormindo.png", tam) / 255
-    brilho = luz(8 * par[:, :tam, None] ** 3 * np.ones(3))
-    brilho = linear(srgb(brilho))
-    metal = estudio(1.5 * par[:, tam:, None] ** 2) * [0.97, 0.985, 1.03]
-    miolo = (srgb(1 - (1 - brilho) * (1 - metal)) * 255 + 0.5).astype(np.uint8)
-    y, x = np.mgrid[:tam, :tam]
-    disco = np.hypot(x + 0.5 - tam / 2, y + 0.5 - tam / 2) * 520 / tam <= 257
-    img[y0 : y0 + tam, x0 : x0 + tam][disco] = miolo[disco]
-    return Image.fromarray(img)
-
-
-def _halo(brilho, altura: int):
-    """O brilho (1/8 do tamanho) desfocado em quatro larguras, em ponto flutuante."""
-    import numpy as np
-
-    def borrar(a, s: float):  # gaussiano por tres medias, sem degraus
-        n = max(1, round((math.sqrt(4 * s * s + 1) - 1) / 2))
-        for eixo in (0, 1):
-            for _ in range(3):
-                a = np.moveaxis(a, eixo, 0)
-                z = np.zeros((n + 1,) + a.shape[1:], np.float32)
-                c = np.cumsum(np.concatenate([z, a, z[1:]]), 0, dtype=np.float64)
-                a = (c[2 * n + 1 :] - c[: -2 * n - 1]) / (2 * n + 1)
-                a = np.moveaxis(a.astype(np.float32), 0, eixo)
-        return a
-
-    b = np.pad(brilho.astype(np.float32) / 255, (1600 - 720) // 8)
-    pesos = ((0.55, 14), (0.60, 48), (0.85, 130), (0.6, 300))
-    h = sum(p * borrar(b, s / 8) for p, s in pesos)
-    lado = 2 * round(1600 * altura / 1824)
-    grande = Image.fromarray(h.astype(np.float32))
-    return np.asarray(grande.resize((lado, lado), Image.Resampling.BICUBIC))
+    return Image.fromarray(np.clip(img + 0.5 + grao * f32(0.8), 0, 255).astype(np.uint8))
 
 
 def apagado(tamanho: int) -> tuple[Image.Image, Image.Image]:

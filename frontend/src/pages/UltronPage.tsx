@@ -38,9 +38,7 @@ import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAvi
 import { VozViva, criarViva, type LadoViva, type TamanhoViva } from '../components/VozViva';
 import { lerPonte, pedidoDeTela } from '../lib/casa';
 import { tituloDaJanela } from '../lib/titulo';
-import { useSupporter } from '../lib/early';
 import { learnToolLabel, toolLabel } from '../lib/toolLabels';
-import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
 import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
@@ -362,17 +360,6 @@ export function UltronPage() {
   const [link, setLinkState] = useState<'pc' | 'synced' | 'standalone'>(onPhone() ? 'standalone' : 'pc');
   const [phoneLink, setPhoneLink] = useState<PhoneLink>(loadLink);
   const [pairing, setPairing] = useState<{ key: string; address: string | null } | null>(null);
-  // Sponsorware: a supporter key opens new features a few weeks before everyone gets them.
-  const [supporter, setSupporter] = useSupporter();
-  const [supKey, setSupKey] = useState('');
-  const [supError, setSupError] = useState('');
-  const addKey = async () => {
-    const lic = await checkKey(supKey);
-    if (!lic) return setSupError('Essa chave não é válida ou já expirou.');
-    saveKey(supKey);
-    setSupporter(lic);
-    setSupKey('');
-  };
   const relink = useCallback(async () => {
     const ok = await checkLink();
     if (onPhone()) setLinkState(ok ? 'synced' : 'standalone');
@@ -2326,7 +2313,7 @@ export function UltronPage() {
             </header>
             <h2>Crédito</h2>
             <p>
-              Baseado no OpenUltron, de Nitish (Apache-2.0). Para conhecer ou apoiar o projeto
+              Baseado no OpenUltron, de Nitish (Apache-2.0). Para conhecer o projeto
               original:{' '}
               <a href={`https://${ORIGEM}`} target="_blank" rel="noopener noreferrer">
                 {ORIGEM}
@@ -2588,34 +2575,6 @@ export function UltronPage() {
                 </>
               )}
             </fieldset>
-            <fieldset>
-              <legend>Apoiador</legend>
-              {supporter ? (
-                <p className="jv-hint">
-                  ♥ Obrigado, {supporter.who}. Os recursos novos chegam primeiro a você
-                  {supporter.exp < '2090' ? `, até ${supporter.exp}` : ''}.
-                </p>
-              ) : (
-                <>
-                  <label>
-                    Chave de apoiador
-                    <input
-                      value={supKey}
-                      onChange={(e) => (setSupKey(e.target.value), setSupError(''))}
-                      placeholder="PRO1...."
-                      spellCheck={false}
-                    />
-                  </label>
-                  <button className="jv-reset" disabled={!supKey.trim()} onClick={() => void addKey()}>
-                    Adicionar chave
-                  </button>
-                  <p className="jv-hint">
-                    {supError ||
-                      'Apoiadores recebem os recursos novos cerca de seis semanas antes dos outros. O resto continua grátis.'}
-                  </p>
-                </>
-              )}
-            </fieldset>
             <button className="jv-reset" onClick={() => (setShowSettings(false), setTour(0))}>
               Rever o tour de configuração
             </button>
@@ -2725,20 +2684,6 @@ const CSS = `
 
 
 .jv-support h2{margin:4px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
-.jv-support-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:6px}
-.jv-support-cards article{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-.jv-support-cards small{align-self:flex-start;color:var(--acc);font:600 10px "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
-.jv-support-cards h3{margin:0;font-size:15px}.jv-support-cards p{margin:0;font-size:12px;color:var(--muted)}
-.jv-support-cards img{width:120px;height:120px;border-radius:6px}.jv-support-cards code{word-break:break-all;font-size:10px;opacity:.85}
-.jv-support-foot{margin:4px 0 0;font-size:11px;color:var(--muted)}
-.jv-wrapped{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.jv-wrapped div{border:1px solid var(--line);border-radius:12px;padding:12px;opacity:0;transform:translateY(12px);animation:jv-rise .6s forwards}
-.jv-wrapped div:nth-child(2){animation-delay:.3s}.jv-wrapped div:nth-child(3){animation-delay:.6s}
-.jv-wrapped big{display:block;font:800 32px/1.1 "Segoe UI",sans-serif;background:linear-gradient(90deg,var(--acc),color-mix(in srgb,var(--acc) 55%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}.jv-wrapped small{color:var(--muted);font-size:12px}
-@keyframes jv-rise{to{opacity:1;transform:none}}
-.jv-support .jv-punch{margin:6px 0 2px;font:600 19px/1.4 "Segoe UI",system-ui,sans-serif;letter-spacing:.01em;text-transform:none;color:var(--text)}
-.jv-cuppa{display:inline-block;min-width:3.4em;color:color-mix(in srgb,var(--acc) 55%,#fff);animation:jv-rise .3s forwards;opacity:0;transform:translateY(6px)}
-.jv-support-foot a{color:color-mix(in srgb,var(--acc) 55%,#fff)}.jv-later{background:none;border:none;color:var(--muted);text-decoration:underline dotted;cursor:pointer;font:inherit}
-.jv-support-cards .jv-reset{height:auto;padding:8px 16px;white-space:nowrap;text-decoration:none;font-size:13px;margin-top:auto}
 .jv-pair code{user-select:all;word-break:break-all;color:var(--acc)}
 .jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
 .jv-splash .jv-brand{font-size:34px}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -551,9 +552,9 @@ def test_orbe_iniciando_e_falha(monkeypatch):
 
 def test_lugar_e_tamanho_do_orbe():
     hp, hd = (0, 0, 2736, 1824), (0, 0, 1920, 1080)
-    assert d.orb_place(hp, 2, "centro", True) == (560, 1567, 622)  # sobre o reator do papel
+    assert d.orb_place(hp, 2, "centro", True) == (760, 988, 432)  # no meio dos aneis do papel
     assert d.orb_place(hd, 1, "centro", False) == (280, 820, 400)
-    assert d.orb_place(hd, 1, "papel", False)[1:] == (1156, 394)
+    assert d.orb_place(hd, 1, "papel", False)[1:] == (820, 341)
     assert d.orb_place(hd, 1, "direita", False) == d.orb_place(hd, 1, "canto", False) == (280, 1640, 744)
     assert d.orb_place((-1920, 100, 1920, 1080), 1, "esquerda", False) == (280, -1920, 844)
     assert d.orb_place(hd, 1, "centro", False, 50)[0] == 140 and d.orb_place(hd, 1, "centro", False, 9999)[0] == 840
@@ -596,6 +597,7 @@ def test_estado_pelo_titulo(monkeypatch):
     assert d._is_hud_title("LiaAI · falando") and not d._is_hud_title("LiaAI - Google Chrome")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="a bandeja usa o ctypes.windll")
 def test_tela_de_ponta_a_ponta_com_janela_de_mentira(monkeypatch):
     from unittest.mock import MagicMock
 

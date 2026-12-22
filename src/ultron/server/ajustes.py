@@ -139,8 +139,8 @@ CATALOGO: tuple[Opcao, ...] = (
           minimo=25, maximo=300, unidade="%"),
     Opcao("ASSISTANT_ORB_MONITOR", "Monitor do orbe", "Para quem usa mais de uma tela.", "escolha", "aparencia",
           escolhas=(("", "O principal"), ("mouse", "Onde está o mouse"), ("2", "Segundo"), ("3", "Terceiro"))),
-    Opcao("ASSISTANT_WALLPAPER", "Papel de parede da cor escolhida",
-          "Troca o papel de parede do Windows. Desligar volta ao anterior.", "liga", "aparencia", "0"),
+    Opcao("ASSISTANT_WALLPAPER", "Área de trabalho com o mesmo fundo da IA",
+          "O papel de parede fica igual à tela dela, na cor escolhida, e o orbe surge no meio ao chamar. Desligar volta ao anterior.", "liga", "aparencia", "0"),
     # Tela
     Opcao("ASSISTANT_SCREEN_WAKE", "Acender a tela ao chamar",
           "Liga o monitor quando você chama e apaga de novo depois.", "liga", "tela", "0"),

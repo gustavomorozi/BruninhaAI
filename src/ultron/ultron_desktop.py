@@ -1463,11 +1463,11 @@ def orb_place(
     screen: tuple[int, int, int, int], k: float, position: str, paper: bool, percent: float = 100
 ) -> tuple[int, int, int]:
     """(size, x, y) of the orb on a *screen* (left, top, width, height); *k* is its scale.
-    Over the assistant's wallpaper, "centro" is the reactor drawn there, and at its scale."""
+    Over the assistant's wallpaper, "centro" is the middle of the rings drawn there, and at their scale."""
     from ultron import reactor
 
     left, top, sw, sh = screen
-    # The drawing fills three quarters of its picture: this fits the wallpaper's reactor.
+    # The drawing fills three quarters of its picture: this fits the wallpaper's rings.
     size = sh * reactor.DIAMETRO * 14 / 13 if paper else 280 * k
     size = min(max(64, round(size * min(max(percent, 25), 300) / 100)), sw, sh)
     if position in ("canto", "direita", "esquerda"):

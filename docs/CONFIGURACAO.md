@@ -37,7 +37,7 @@ Nada é fixo de uma casa ou de um PC. "Sem casa" é o que acontece sem Home Assi
 | Separar conversa e pedidos da casa na mesma fala | Automático | sempre | Tudo é conversa |
 | Luzes ao conversar | Casa > Mais opções: nomes dos dois eventos; a automação se cria no Home Assistant | `assistant_listening` e `assistant_done` | Nenhum aviso é enviado |
 | Orbe ao chamar, posição, tamanho e monitor | Aparência | ligado, centro, 100%, monitor principal | Igual |
-| Papel de parede da cor escolhida | Aparência | desligado | Igual |
+| Área de trabalho com o mesmo fundo da IA | Aparência | desligado | Igual |
 | Cor | Assistente; passo 2 | `#2f9bff` | Igual |
 | Nome | Assistente; passo 1 | `Bruninha` | Igual |
 | Personalidade | Assistente | calorosa | Igual |
@@ -92,7 +92,7 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | `ASSISTANT_WALLPAPER_DIR` | Pasta das imagens do papel de parede | Vazia, usa a pasta de configuração. | texto | vazio | só no arquivo |
 | `ASSISTANT_ORB_SIZE` | Tamanho do orbe | 100 é o tamanho normal. | 25 a 300 % | `100` | - |
 | `ASSISTANT_ORB_MONITOR` | Monitor do orbe | Para quem usa mais de uma tela. | vazio, `mouse`, `2`, `3` | vazio | - |
-| `ASSISTANT_WALLPAPER` | Papel de parede da cor escolhida | Troca o papel de parede do Windows. Desligar volta ao anterior. | `0` ou `1` | desligado | - |
+| `ASSISTANT_WALLPAPER` | Área de trabalho com o mesmo fundo da IA | O papel de parede fica igual à tela dela, na cor escolhida, e o orbe surge no meio ao chamar. Desligar volta ao anterior. | `0` ou `1` | desligado | - |
 
 ### Tela
 
