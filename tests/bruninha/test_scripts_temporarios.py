@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 
 import pytest
 
@@ -18,6 +19,10 @@ def casa(monkeypatch):
     st._RODANDO.clear()
     st._TELA["vista"] = -1e9
     st._TAREFA.update(entidade="", fora=-1e9)
+    st._MAPA.update(itens={}, ate=-1e9)
+    st._PROCURA.update(rodando=False, fora=-1e9)
+    st._LUGAR.clear()
+    st._ORDEM.clear()
     feitos: list[str] = []
     c = st.Casa(
         proibido=cerebro._refused, pedir=lambda p: (feitos.append(p) or "Feito.", "quebrado" not in p),
@@ -204,6 +209,7 @@ def test_pela_resposta_da_assistente(ha, monkeypatch):
     monkeypatch.setattr(ultron_brain, "_chat", lambda *a, **k: {"content": ""})
     monkeypatch.setattr(st, "_nome_da_casa", lambda *a: False)
     monkeypatch.setattr(st, "_organiza", lambda *a: None)
+    monkeypatch.setattr(st, "mapa", lambda c: {})
     monkeypatch.setattr(st, "_tarefa_ha", lambda *a: "")
 
     def fala(t):
@@ -216,6 +222,9 @@ def test_pela_resposta_da_assistente(ha, monkeypatch):
     fala("filme bom")
     assert "Guardado" in fala("sim")
     assert not ha.chamadas  # nada foi acionado até aqui
+    for trabalho in threading.enumerate():  # o trabalho de fundo termina antes de o teste soltar as trocas
+        if trabalho is not threading.current_thread():
+            trabalho.join(2)
 
 
 FALA_SOLTA = (
@@ -304,3 +313,144 @@ def test_ia_que_falha_nao_esvazia_a_lista(casa):
     casa.pensar = lambda q: ""
     diz(casa, "quero assim tipo alguma coisa bonita")
     assert st.estado(casa)["rascunho"]["passos"] == ["liga a TV"]
+
+
+@pytest.mark.parametrize("fala, frases", [
+    ("é para ativar Isso vai ser por voz eu vou falar cheguei tô muito louco", ["cheguei tô muito louco"]),
+    ("quando eu falar cheguei cansado liga a luz", ["cheguei cansado"]),
+    ("você falar alguma coisa para mim quando eu chegar em casa eu falar assim cheguei tô muito bêbado ou tô muito louco",
+     ["cheguei tô muito bêbado", "tô muito louco"]),
+    ("quando eu chegar em casa tipo falar assim tô muito louco mas vai falar tipo alguma coisa", ["tô muito louco"]),
+    ("a frase de ativação é hora do filme", ["hora do filme"]),
+    ("você vai falar assim descansa um pouco", []), ("ligar a luz do quarto", []), ("o nome da música é Se Beber Não Case", []),
+    ("eu quero falar para você ligar a luz", []),
+])
+def test_acha_a_frase_que_ativa(fala, frases):
+    assert st.ativacao(fala)[0] == frases
+
+
+def test_ativacao_nao_vira_passo_nem_musica_vira_ativacao(casa):
+    diz(casa, "criar script temporário", "ligar a luz do quarto", "tocar Se Beber Não Case no YouTube da TV")
+    casa.pensar = lambda q: json.dumps({"nome": "Se Beber Não Case", "passos": ["ligar a luz do quarto", "tocar Se Beber Não Case no YouTube da TV"]})
+    diz(casa, "alguma coisa aí Se Beber Não Case o nome da música")
+    assert st.estado(casa)["rascunho"]["nome"] == ""
+    casa.pensar = None
+    assert "quando você disser Cheguei tô muito louco" in diz(casa, "é para ativar Isso vai ser por voz eu vou falar cheguei tô muito louco")
+    r = st.estado(casa)["rascunho"]
+    assert r["nome"] == "Cheguei tô muito louco" and len(r["passos"]) == 2
+    assert "Posso guardar?" in diz(casa, "só isso")
+    diz(casa, "sim")
+    for fala in ("Ana, cheguei tô muito louco", "cheguei estou muito louco", "cheguei tô muito loco"):
+        assert diz(casa, fala) == "Cheguei tô muito louco: tudo pronto."
+    casa.feitos.clear()
+    assert diz(casa, "cheguei") is None and diz(casa, "cheguei não tô muito louco") is None and not casa.feitos
+
+
+def test_sim_mas_aceita_a_sugestao_e_corrige_a_frase(casa):
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["falar: Eita! Toma uma água."]})
+    out = diz(casa, "criar script temporário", "você falar alguma coisa para mim quando eu falar assim tô muito louco")
+    assert "disser Tô muito louco" in out and "Coloco na lista?" in out and ".." not in out
+    assert "disser Cheguei tô muito louco" in diz(casa, "sim mas pode ser cheguei tô muito louco")
+    r = st.estado(casa)["rascunho"]
+    assert r["nome"] == "Cheguei tô muito louco" and r["passos"] == ["falar: Eita! Toma uma água."]
+
+
+def test_duas_frases_ativam_o_mesmo_script(casa):
+    diz(casa, "criar script temporário", "liga a TV", "eu vou falar cheguei cansado ou tô moído", "só isso", "sim")
+    assert diz(casa, "tô moído") == diz(casa, "cheguei cansado") == "Cheguei cansado: tudo pronto."
+
+
+def test_pergunta_onde_toca(casa):
+    assert "Em qual aparelho" in diz(casa, "criar script temporário", "tocar Cinema no YouTube")
+    assert "tocar Cinema no YouTube na TV do quarto" in diz(casa, "na TV do quarto")
+    assert "Em qual aparelho" not in diz(casa, "liga a luz")
+
+
+def test_script_ouvido_errado_ainda_abre(casa):
+    assert "montar juntos" in diz(casa, "quero criar um clipes temporário")
+
+
+ITENS = {
+    "light.fita": {"nome": "Fita", "area_id": "q", "area": "Quarto"}, "light.luz": {"nome": "Luz", "area_id": "q", "area": "Quarto"},
+    "script.stremio": {"nome": "Stremio: procurar", "area_id": "", "area": "", "sobre": "", "campos": {
+        "onde": {"obrigatorio": True, "opcoes": ["projetor", "tv"]}, "busca": {"obrigatorio": False, "opcoes": []}}},
+}
+
+
+@pytest.fixture
+def com_mapa(casa, monkeypatch):
+    casa.acesso = lambda: ("http://ha.test", "t")
+    monkeypatch.setattr(st, "mapa", lambda c: ITENS)
+    monkeypatch.setattr(st, "_tarefa_ha", lambda *a: "")
+    monkeypatch.setattr(st, "_nome_da_casa", lambda *a: False)
+    casa.posts = []
+    monkeypatch.setattr(st.httpx, "post", lambda url, **k: (casa.posts.append((url, k["json"])), Resposta({"service_response": {}}))[1])
+    return casa
+
+
+@pytest.mark.parametrize("passo, bruto, vale", [
+    ("ligar as fitas", {"alvo": ["light.fita", "light.luz"], "servico": "turn_on", "dados": {"color_name": "blue"}}, True),
+    ("ligar a luz", {"alvo": "light.luz", "servico": "turn_off"}, False),  # direção trocada
+    ("desligar a luz", {"alvo": "light.luz", "servico": "light.turn_off"}, True),
+    ("ligar a luz", {"alvo": "light.inventada", "servico": "turn_on"}, False),
+    ("ligar a luz", {"alvo": "light.luz", "servico": "turn_on", "dados": {"entity_id": "all"}}, False),
+    ("ligar a luz", {"alvo": "light.luz", "servico": "homeassistant.restart"}, False),
+    ("procurar X no Stremio", {"alvo": "script.stremio", "dados": {"onde": "projetor", "busca": "X"}}, True),
+    ("procurar X no Stremio", {"alvo": "", "servico": "script.stremio", "dados": {"onde": "tv"}}, True),
+    ("procurar X no Stremio", {"alvo": "script.stremio", "dados": {"onde": "garagem", "busca": "X"}}, False),
+    ("procurar X no Stremio", {"alvo": "script.stremio", "dados": {"busca": "X"}}, False),  # falta o obrigatório
+    ("abrir o portão", {"alvo": "light.luz", "servico": "turn_on"}, False), ("ligar a luz", None, False),
+])
+def test_confere_o_aparelho_escolhido(com_mapa, passo, bruto, vale):
+    assert bool(st._lugar_bom(passo, bruto, com_mapa)) is vale
+
+
+def test_passo_mostra_onde_mora_e_vira_comando_real(com_mapa):
+    com_mapa.pensar = lambda q: json.dumps({"passos": [{"n": 1, "alvo": "light.luz", "servico": "turn_on", "dados": {"color_name": "blue"}}, {"n": 2, "alvo": ""}]})
+    st.localizar(["ligar a luz em azul", "tocar X"], com_mapa)
+    assert st._onde_fala(["ligar a luz em azul", "tocar X", "falar: oi, tudo bem"]) == ["Luz · Quarto · light.turn_on", "Sem comando exato na casa: vai como frase", ""]
+    seq = st.corpo("N", ["ligar a luz em azul", "tocar X"], com_mapa)["sequence"]
+    assert seq[0] == {"alias": "ligar a luz em azul", "action": "light.turn_on", "target": {"entity_id": ["light.luz"]}, "data": {"color_name": "blue"}}
+    assert seq[1]["action"] == "conversation.process"
+    assert st._comodo({"passos": ["ligar a luz em azul", "tocar X"]}) == ("q", "Quarto")
+    assert st._roda({"nome": "N", "passos": ["ligar a luz em azul", "tocar X"]}, com_mapa) == "N: tudo pronto."
+    assert com_mapa.posts == [("http://ha.test/api/services/light/turn_on", {"entity_id": ["light.luz"], "color_name": "blue"})]
+    assert com_mapa.feitos == ["tocar X"]
+
+
+def test_ordem_na_hora_pergunta_o_que_falta_e_faz(com_mapa):
+    st.estado(com_mapa)  # a aba está aberta
+    com_mapa.pensar = lambda q: json.dumps({"passos": [], "pergunta": "Qual filme?"})
+    assert diz(com_mapa, "entrar no projetor abrir o Stremio e procurar um filme") == "Qual filme?"
+    pedidos = []
+    com_mapa.pensar = lambda q: pedidos.append(q) or json.dumps({"passos": [
+        {"texto": "procurar Matrix no Stremio do projetor", "alvo": "script.stremio", "dados": {"onde": "projetor", "busca": "Matrix"}}]})
+    assert diz(com_mapa, "Matrix") == "Pronto: procurar Matrix no Stremio do projetor."
+    assert "procurar um filme. Matrix" in pedidos[0]
+    assert com_mapa.posts == [("http://ha.test/api/services/script/stremio?return_response", {"onde": "projetor", "busca": "Matrix"})]
+    assert not st.guardados() and st.estado(com_mapa)["ordem"]["situacao"].startswith("Pronto")
+
+
+def test_ordem_com_portao_nao_faz_nada_e_fora_da_aba_segue_normal(com_mapa):
+    com_mapa.pensar = lambda q: json.dumps({"passos": [{"texto": "ligar a luz", "alvo": "light.luz", "servico": "turn_on"}, {"texto": "abrir o portão", "alvo": ""}]})
+    assert diz(com_mapa, "faz agora liga a luz e abre a TV") is None  # aba fechada
+    st.estado(com_mapa)
+    assert "não entram" in diz(com_mapa, "faz agora liga a luz e a TV")
+    assert "não entram" in diz(com_mapa, "faz agora: abre o portão")
+    assert not com_mapa.posts and not com_mapa.feitos
+
+
+def test_faz_agora_testa_a_lista_sem_guardar(com_mapa):
+    diz(com_mapa, "criar script temporário", "liga a luz")
+    st.estado(com_mapa)
+    st._LUGAR["liga a luz"] = None
+    assert diz(com_mapa, "faz agora") == "Pronto: liga a luz." and com_mapa.feitos == ["liga a luz"]
+    assert not st.guardados() and st.estado(com_mapa)["rascunho"]["passos"] == ["liga a luz"]
+
+
+def test_fala_alguma_coisa_pergunta_o_que_dizer(casa):
+    casa.pensar = lambda q: json.dumps({"nome": "", "passos": ["falar: Cheguei morto ou tô moído"]})
+    out = diz(casa, "criar script temporário", "você fala alguma coisa para mim quando eu falar assim cheguei morto ou tô moído")
+    assert "disser Cheguei morto ou Tô moído" in out and "O que você quer que eu fale?" in out
+    diz(casa, "fala assim descansa um pouco")
+    assert st.estado(casa)["rascunho"]["passos"] == ["falar: Descansa um pouco"]

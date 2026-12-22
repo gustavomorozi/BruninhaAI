@@ -9,19 +9,25 @@ interface Rascunho {
   passos: string[];
   sugestao: string[];
   conversa: { de: 'eu' | 'ela'; texto: string }[];
+  /** Aparelho, cômodo e comando de cada passo. */
+  onde?: string[];
   codigo?: string;
 }
 interface Script {
   id: string;
   nome: string;
+  /** O que a pessoa fala para ativar. */
+  frases?: string[];
   grupo: string;
   passos: string[];
   no_ha: boolean;
   desfaz: boolean;
+  onde?: string[];
   rodando: boolean;
   codigo?: string;
 }
 interface Estado {
+  ordem?: { texto: string; passos: string[]; onde: string[]; situacao: string } | null;
   rascunho: Rascunho | null;
   scripts: Script[];
   grupos: string[];
@@ -36,7 +42,7 @@ export function pedeScripts(frase: string): boolean {
   const t = frase.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   if (/\b(?:nao|nunca)\b/.test(t)) return false;
   return (
-    /\b(?:cri\w+|faz\w*|faca|mont\w+|abr\w+|mostr\w+)\b.{0,20}\be?scripts? temporarios?\b/.test(t) ||
+    /\b(?:cri\w+|faz\w*|faca|mont\w+|abr\w+|mostr\w+)\b.{0,20}\b(?:e?scripts?|e?scrip|e?strips?|clip(?:e|es|s)?|crip\w*|esquip\w*) temporarios?\b/.test(t) ||
     /\b(?:ativ\w+|abr\w+|entr\w+|lig\w+|inici\w+)\b.{0,12}\bmodo (?:de )?e?scripts?\b/.test(t)
   );
 }
@@ -92,6 +98,7 @@ export function ScriptsTemporarios(p: {
   const [aviso, setAviso] = useState('');
   const [texto, setTexto] = useState('');
   const [nome, setNome] = useState('');
+  const [ordem, setOrdem] = useState('');
   const [certeza, setCerteza] = useState(''); // "enviar:cinema": espera o segundo toque
   const [ocupado, setOcupado] = useState(false);
   const [verCodigo, setVerCodigo] = useState('');
@@ -116,7 +123,7 @@ export function ScriptsTemporarios(p: {
 
   const r = est?.rascunho ?? null;
   const falas = r?.conversa.length ?? 0;
-  const montando = aberta && !!r;
+  const montando = aberta; // nesta aba, depois de uma pergunta ("Qual filme?"), ela espera mais pela resposta
   useEffect(() => {
     onMontando(montando);
   }, [montando, onMontando]);
@@ -161,12 +168,38 @@ export function ScriptsTemporarios(p: {
             <ul className="st-frases">
               <li><b>Criar script temporário</b> começa um novo</li>
               <li><b>{p.nome}, cinema</b> usa o script chamado cinema</li>
+              <li><b>Eu vou falar cheguei cansado</b> define a frase que ativa</li>
+              <li><b>Você fala descansa um pouco</b> é o que ela vai dizer</li>
               <li><b>Tira o passo 2</b> ou <b>desfaz</b> corrige a lista</li>
               <li><b>Só isso</b> termina, e ela pergunta se pode guardar</li>
             </ul>
             <button className="st-forte" onClick={() => p.onFalar('Criar script temporário')}>
               <Plus size={16} aria-hidden /> Criar script temporário
             </button>
+            <h3>Ou dê uma ordem para agora</h3>
+            <p>Ela junta os comandos da casa e faz na hora, sem guardar. Por voz: “{p.nome}, faz agora” e a ordem.</p>
+            <form
+              className="st-linha"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (ordem.trim()) p.onFalar(`faz agora: ${ordem.trim()}`);
+                setOrdem('');
+              }}
+            >
+              <input value={ordem} onChange={(e) => setOrdem(e.target.value)} aria-label="Ordem para agora" placeholder="Abrir o Stremio no projetor e procurar um filme" />
+              <button>Fazer agora</button>
+            </form>
+            {est?.ordem && (
+              <div className="st-ordem" role="status">
+                <b>{est.ordem.texto}</b>
+                <ol className="st-passos">
+                  {est.ordem.passos.map((x, i) => (
+                    <li key={`${i}-${x}`}><span>{x}{est.ordem?.onde[i] && <small>{est.ordem.onde[i]}</small>}</span></li>
+                  ))}
+                </ol>
+                <p>{est.ordem.situacao}</p>
+              </div>
+            )}
             <h3>Travas de segurança</h3>
             <ul className="st-travas">
               <li>Ela só cria quando você pede e só guarda com o seu sim.</li>
@@ -184,10 +217,13 @@ export function ScriptsTemporarios(p: {
               ))}
               <div ref={fim} />
             </div>
+            <p className="st-ativa">
+              <small>Você fala</small> {r.nome ? <b>“{r.nome}”</b> : <span className="st-vazio">Diga “eu vou falar...” e a frase que ativa.</span>}
+            </p>
             <ol className="st-passos" aria-label="Passos">
               {r.passos.map((x, i) => (
                 <li key={`${i}-${x}`}>
-                  <span>{x}</span>
+                  <span>{x}{r.onde?.[i] && <small>{r.onde[i]}</small>}</span>
                   <button aria-label={`Tirar ${x}`} disabled={ocupado} onClick={() => void agir({ acao: 'tirar', n: i + 1 })}>
                     <X size={15} aria-hidden />
                   </button>
@@ -214,10 +250,11 @@ export function ScriptsTemporarios(p: {
               <button aria-label="Enviar passo"><Send size={16} aria-hidden /></button>
             </form>
             <div className="st-linha">
-              <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} aria-label="Nome do script" placeholder="Nome do script" />
+              <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={200} aria-label="Frase que ativa" placeholder="Frase que ativa" />
               <button className="st-forte" disabled={ocupado || !r.passos.length || !nome.trim()} onClick={() => void agir({ acao: 'guardar', nome })}>
                 Guardar
               </button>
+              <button disabled={ocupado || !r.passos.length} title="Faz tudo uma vez, sem guardar" onClick={() => p.onFalar('faz agora')}>Testar</button>
               <button disabled={ocupado} onClick={() => void agir({ acao: 'cancelar' })}>Cancelar</button>
             </div>
           </>
@@ -247,6 +284,7 @@ export function ScriptsTemporarios(p: {
                   <b>{s.nome}</b>
                   <small>{s.rodando ? 'Rodando' : s.no_ha ? 'Também no Home Assistant' : 'Só aqui'}</small>
                 </header>
+                {(s.frases?.length ?? 0) > 1 && <p>Você fala: {s.frases?.join(' ou ')}</p>}
                 <p>{s.passos.join(' → ')}</p>
                 <div className="st-botoes">
                   <button disabled={ocupado || s.rodando} onClick={() => void agir({ acao: 'rodar', id: s.id })}>
@@ -266,6 +304,11 @@ export function ScriptsTemporarios(p: {
                     <Trash2 size={14} aria-hidden /> {certeza === `excluir:${s.id}` ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
                 </div>
+                {verCodigo === s.id && s.onde?.some(Boolean) && (
+                  <ul className="st-onde">
+                    {s.passos.map((x, i) => s.onde?.[i] && <li key={x}>{x}: {s.onde[i]}</li>)}
+                  </ul>
+                )}
                 {verCodigo === s.id && s.codigo && <Codigo texto={s.codigo} />}
               </article>
             ))}
@@ -302,6 +345,11 @@ const CSS = `
 .st ol li span{flex:1}
 .st ol li button{border:0;padding:0 11px}
 .st ol .st-vazio{padding:10px 12px;border-style:dashed}
+.st .st-ativa{padding:10px 12px;border:1px solid var(--acc);border-radius:10px}
+.st-ativa small{display:block}
+.st ol li small{display:block;font-size:12.5px;overflow-wrap:anywhere}
+.st-ordem{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.st article .st-onde{margin:10px 0;color:var(--muted);font-size:13px}
 .st-sugestao{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px dashed var(--acc);border-radius:12px}
 .st-sugestao p{flex:1 0 100%}
 .st-linha{display:flex;gap:8px}

@@ -11,8 +11,11 @@ Home Assistant, até você decidir enviar.
 | "apaga a luz e liga a TV" | cada ação vira um passo na lista |
 | "quero um clima bom para um filme" | a IA **sugere** passos; só entram com o seu sim |
 | "quando eu falar cheguei cansado, fala descansa um pouco e liga a luz" | ela tira daí o nome, a frase que vai falar e as ações |
+| "eu vou falar cheguei cansado ou tô moído" | define o que **você** fala para ativar; pode ter até quatro frases |
+| "você fala descansa um pouco" | é o contrário: um passo em que **ela** fala |
+| "faz agora" | testa a lista uma vez, sem guardar |
 | "tira o passo 2", "troca o passo 1 por...", "desfaz" | corrige a lista |
-| "só isso" | ela pede o nome, lê tudo e pergunta se pode guardar |
+| "só isso" | ela pede a frase que ativa, se faltar, lê tudo e pergunta se pode guardar |
 | "(nome da assistente), cinema" | usa o script chamado cinema |
 | "adiciona o script cinema no Home Assistant" | cria lá, depois do seu sim |
 | "apaga o script cinema" | apaga, depois do seu sim |
@@ -20,10 +23,23 @@ Home Assistant, até você decidir enviar.
 Na aba, os scripts aparecem separados por contexto (Quarto, Sala, Cinema e TV...), que a IA escolhe de uma lista fixa.
 Cada um tem **Usar**, **Enviar pro HA**, **Desfazer** e **Excluir**. O último excluído pode ser trazido de volta.
 
+Embaixo de cada passo aparece **onde ele acontece na casa**: aparelho, cômodo e comando do Home Assistant. A IA escolhe, e o
+programa confere: só vale aparelho liberado para a voz, comando de uma lista curta e campo que existe. Na dúvida, o passo
+segue como frase. O script enviado usa esses comandos e fica no cômodo deles.
+
+## Dar uma ordem para agora
+
+Com a aba aberta, "faz agora" e uma ordem de várias partes ("abrir o Stremio no projetor e procurar Matrix") junta os comandos
+da casa e roda uma vez, sem guardar. Se faltar algo, como o nome do filme, ela pergunta. Se uma parte for proibida, nada roda.
+
+Ela só faz o que a casa já tem como comando. Setas e OK do controle ficam de fora: às cegas, apertariam a coisa errada.
+
+## O código
+
 Enquanto montam, a aba mostra o **código** (YAML) que iria para o Home Assistant, e dá para copiar.
 
 A montagem só escuta com a aba Scripts aberta. Na conversa normal ou na tela do Home Assistant, ela obedece como sempre, e o
-rascunho espera você voltar (até 15 minutos). Usar um script pelo nome funciona em qualquer tela.
+rascunho espera você voltar (até 2 horas). Usar um script pelo nome funciona em qualquer tela.
 
 Para entender a fala solta, ela usa uma tarefa de IA do Home Assistant (`ai_task`), que não tem acesso aos aparelhos. Sem ela,
 usa o modelo comum, também sem ferramentas.
