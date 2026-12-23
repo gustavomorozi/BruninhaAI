@@ -168,7 +168,7 @@ class AssistenteTest {
         a.parar()
         esperaIa!!.complete("tarde demais")
         assertEquals(Fase.ESPERA, a.estado.value.fase)
-        assertEquals(1, a.estado.value.mensagens.size)
+        assertEquals(listOf("quem descobriu o Brasil?", Assistente.PAREI), a.estado.value.mensagens.map { it.texto })
         assertTrue(ditas.isEmpty())
     }
 
