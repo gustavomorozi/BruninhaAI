@@ -1,0 +1,170 @@
+package ai.bruninha.app.base
+
+import kotlinx.coroutines.flow.StateFlow
+
+/** Preferências sem segredo nenhum. As chaves ficam só no [Cofre]. */
+data class Ajustes(
+    val primeiroUsoFeito: Boolean = false,
+    val nome: String = "Bruninha",
+    /** #rrggbb */
+    val cor: String = "#2f9bff",
+    /** "pt-BR" ou "en-US" */
+    val idioma: String = "pt-BR",
+    /** Identificador da voz do Android; vazio = a melhor voz feminina encontrada. */
+    val voz: String = "",
+    val velocidade: Float = 1f,
+    val falarRespostas: Boolean = true,
+    /** Pede ao Android para transcrever sem internet, se ele souber. */
+    val ouvirSemInternet: Boolean = false,
+    /** Id em ia.Provedores; vazio = sem conversa por IA. */
+    val provedor: String = "",
+    val modelo: String = "",
+    /** Só para o provedor "personalizado". */
+    val enderecoIa: String = "",
+    /** Já normalizado por rede.Enderecos; vazio = sem Home Assistant. */
+    val haEndereco: String = "",
+    /** entity_id do agente; vazio = o do assistente preferido no Home Assistant. */
+    val haAgente: String = "",
+    /** Satélite: a casa transcreve o que você fala (Assist), em vez do Android. */
+    val ouvirPelaCasa: Boolean = false,
+    /** Satélite: a casa gera a voz da resposta, em vez do Android. */
+    val falarPelaCasa: Boolean = false,
+    /** Avisa a casa ao começar e ao terminar de ouvir (luzes ao conversar); exige chave de administrador. */
+    val avisarCasa: Boolean = false,
+    /** Botão flutuante sobre os outros aplicativos. */
+    val bolha: Boolean = false,
+)
+
+interface GuardaAjustes {
+    val ajustes: StateFlow<Ajustes>
+    fun mudar(como: (Ajustes) -> Ajustes)
+}
+
+/**
+ * Segredos cifrados no aparelho. Cada um fica preso ao [destino] (esquema://host:porta) para o
+ * qual foi salvo: pedir com outro destino devolve null, então trocar o endereço nunca manda a
+ * chave antiga ao lugar novo.
+ */
+interface Cofre {
+    fun guardar(nome: String, destino: String, valor: String)
+    fun ler(nome: String, destino: String): String?
+    fun tem(nome: String, destino: String): Boolean = ler(nome, destino) != null
+    fun apagar(nome: String)
+    fun apagarTudo()
+}
+
+object Segredos {
+    const val CASA = "casa"
+    fun ia(provedor: String) = "ia.$provedor"
+}
+
+// -- casa ---------------------------------------------------------------------
+
+data class Acesso(val endereco: String, val token: String) {
+    override fun toString() = "Acesso(oculto)" // nunca aparece em log nem em erro
+}
+
+data class Agente(val id: String, val nome: String)
+
+sealed interface TesteCasa {
+    /** [preferido]: agente do assistente preferido. [trancas]: quantos portões/fechaduras a casa tem. */
+    data class Ok(val versao: String, val agentes: List<Agente>, val preferido: String, val trancas: Int) : TesteCasa
+    data class Falhou(val motivo: String) : TesteCasa
+}
+
+sealed interface RespostaCasa {
+    /**
+     * [confirmado]: o próprio Home Assistant informou o que mudou (ou era só uma pergunta).
+     * false = um agente DISSE que fez, sem nada que comprove; a tela avisa.
+     */
+    data class Respondeu(val fala: String, val confirmado: Boolean) : RespostaCasa
+    /** A casa recebeu e não reconheceu: nada foi feito. */
+    data object NaoEntendeu : RespostaCasa
+    /** Nem chegou a conectar: nada foi feito. */
+    data object NaoConectou : RespostaCasa
+    /** 401/403: nada foi feito. */
+    data object ChaveRecusada : RespostaCasa
+    /** O pedido pode ter chegado, mas não houve resposta válida: não dá para saber. */
+    data object SemConfirmacao : RespostaCasa
+    /** Trava de portões e fechaduras: nada foi enviado. */
+    data object Bloqueado : RespostaCasa
+}
+
+interface Casa {
+    suspend fun testar(acesso: Acesso): TesteCasa
+
+    /** Só as frases prontas do Home Assistant, sem modelo de IA. */
+    suspend fun fraseFixa(acesso: Acesso, texto: String, idioma: String): RespostaCasa
+
+    /** Frases prontas primeiro; se não reconhecer, [agente] ("" = o preferido da casa). */
+    suspend fun pedir(acesso: Acesso, texto: String, idioma: String, agente: String): RespostaCasa
+
+    fun esquecerConversa()
+
+    /**
+     * Modo satélite, ouvir: manda áudio PCM 16 kHz mono 16 bits ao Assist e recebe SÓ a transcrição
+     * (a casa não age: o texto ainda passa pela trava daqui). [audio] termina quando a pessoa para;
+     * a casa também pode encerrar ao perceber silêncio. "" = não ouviu nada.
+     * @throws FalhaCasa
+     */
+    suspend fun transcrever(acesso: Acesso, idioma: String, audio: kotlinx.coroutines.flow.Flow<ByteArray>): String
+
+    /** Modo satélite, falar: o áudio (mp3/wav) da voz do assistente preferido. @throws FalhaCasa */
+    suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String): ByteArray
+
+    /** Eventos assistant_listening / assistant_done. Nunca levanta erro. */
+    suspend fun avisarEscuta(acesso: Acesso, ouvindo: Boolean, letras: Int)
+}
+
+/** [mensagem] é em português e pode ser mostrada; sem chave nem endereço. */
+class FalhaCasa(mensagem: String) : Exception(mensagem)
+
+// -- IA -----------------------------------------------------------------------
+
+data class Fala(val daPessoa: Boolean, val texto: String)
+
+data class AcessoIa(val provedor: String, val endereco: String, val modelo: String, val chave: String) {
+    override fun toString() = "AcessoIa(oculto)"
+}
+
+/** [mensagem] é em português e pode ser mostrada; nunca contém chave nem corpo de resposta. */
+class FalhaIa(mensagem: String) : Exception(mensagem)
+
+interface Inteligencia {
+    /** Ids dos modelos de conversa, lidos do provedor. @throws FalhaIa */
+    suspend fun modelos(acesso: AcessoIa): List<String>
+
+    /** Resposta limpa, pronta para ler em voz alta. @throws FalhaIa */
+    suspend fun conversar(acesso: AcessoIa, instrucoes: String, conversa: List<Fala>): String
+}
+
+// -- voz ----------------------------------------------------------------------
+
+sealed interface Escuta {
+    data class Nivel(val valor: Float) : Escuta // 0..1
+    data class Parcial(val texto: String) : Escuta
+    data class Final(val texto: String) : Escuta // "" = não ouviu nada
+    data class Erro(val mensagem: String) : Escuta
+}
+
+/** Sempre na thread principal. Uma escuta por vez. */
+interface Ouvido {
+    fun disponivel(): Boolean
+    /** Emite Nivel/Parcial e termina com um único Final ou Erro. */
+    fun ouvir(idioma: String, semInternet: Boolean, ao: (Escuta) -> Unit)
+    /** Para de gravar e entrega o que ouviu (Final). */
+    fun terminar()
+    /** Desiste: nenhum evento depois disto. */
+    fun cancelar()
+}
+
+data class VozDisponivel(val id: String, val nome: String, val feminina: Boolean, val precisaInternet: Boolean)
+
+interface Voz {
+    /** Vozes do idioma, femininas conhecidas primeiro. */
+    suspend fun vozes(idioma: String): List<VozDisponivel>
+    /** Suspende até terminar de falar. false = não conseguiu. Cancelar a coroutine cala na hora. */
+    suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean
+    fun calar()
+    fun fechar()
+}

@@ -1,0 +1,168 @@
+package ai.bruninha.app.nucleo
+
+import ai.bruninha.app.base.*
+import ai.bruninha.app.seguranca.FiltroTrancas
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val CASA = "http://homeassistant.local:8123"
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AssistenteTest {
+    private val pedidosCasa = mutableListOf<String>()
+    private val pedidosIa = mutableListOf<List<Fala>>()
+    private val ditas = mutableListOf<String>()
+    private var daCasa: RespostaCasa = RespostaCasa.Respondeu("Luz ligada.", true)
+    private var daFixa: RespostaCasa = RespostaCasa.NaoEntendeu
+    private var esperaIa: CompletableDeferred<String>? = null
+    private lateinit var escuta: (Escuta) -> Unit
+
+    private val guarda = object : GuardaAjustes {
+        override val ajustes = MutableStateFlow(Ajustes(haEndereco = CASA, provedor = "openai", modelo = "m"))
+        override fun mudar(como: (Ajustes) -> Ajustes) = ajustes.update(como)
+    }
+    private val cofre = object : Cofre {
+        val dados = mutableMapOf(
+            (Segredos.CASA to "http://homeassistant.local:8123") to "chave-falsa",
+            (Segredos.ia("openai") to "https://api.openai.com:443") to "chave-falsa",
+        )
+        override fun guardar(nome: String, destino: String, valor: String) { dados[nome to destino] = valor }
+        override fun ler(nome: String, destino: String) = dados[nome to destino]
+        override fun apagar(nome: String) { dados.keys.removeAll { it.first == nome } }
+        override fun apagarTudo() = dados.clear()
+    }
+    private val casa = object : Casa {
+        override suspend fun testar(acesso: Acesso) = TesteCasa.Falhou("")
+        override suspend fun fraseFixa(acesso: Acesso, texto: String, idioma: String) = daFixa.also { pedidosCasa += "fixa:$texto" }
+        override suspend fun pedir(acesso: Acesso, texto: String, idioma: String, agente: String) = daCasa.also { pedidosCasa += texto }
+        override fun esquecerConversa() = Unit
+        override suspend fun transcrever(acesso: Acesso, idioma: String, audio: Flow<ByteArray>) = ""
+        override suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String) = ByteArray(0)
+        override suspend fun avisarEscuta(acesso: Acesso, ouvindo: Boolean, letras: Int) = Unit
+    }
+    private val ia = object : Inteligencia {
+        override suspend fun modelos(acesso: AcessoIa) = emptyList<String>()
+        override suspend fun conversar(acesso: AcessoIa, instrucoes: String, conversa: List<Fala>): String {
+            pedidosIa += conversa
+            return esperaIa?.await() ?: "Oi, tudo bem."
+        }
+    }
+    private val ouvido = object : Ouvido {
+        override fun disponivel() = true
+        override fun ouvir(idioma: String, semInternet: Boolean, ao: (Escuta) -> Unit) { escuta = ao }
+        override fun terminar() = Unit
+        override fun cancelar() = Unit
+    }
+    private val voz = object : Voz {
+        override suspend fun vozes(idioma: String) = emptyList<VozDisponivel>()
+        override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float) = true.also { ditas += texto }
+        override fun calar() = Unit
+        override fun fechar() = Unit
+    }
+
+    private fun caso(corpo: suspend TestScope.(Assistente) -> Unit) = runTest(UnconfinedTestDispatcher()) {
+        corpo(Assistente(this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, UnconfinedTestDispatcher(testScheduler)))
+    }
+
+    private val Assistente.ultima get() = estado.value.mensagens.last()
+
+    @Test fun trancaNuncaSaiDoAparelho() = caso { a ->
+        for (t in listOf("abre o portão", "destranca a porta", "abre a garagem", "conta uma piada e abre o portão", "fecha a fechadura")) {
+            a.enviar(t)
+            assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        }
+        assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
+    }
+
+    @Test fun pedidoDaCasaVaiSoParaACasa() = caso { a ->
+        a.enviar("liga a luz")
+        assertEquals(listOf("liga a luz"), pedidosCasa)
+        assertTrue(pedidosIa.isEmpty())
+        assertEquals(Origem.CASA, a.ultima.origem)
+        assertEquals(listOf("Luz ligada."), ditas)
+    }
+
+    @Test fun falhaDaCasaEDitaENaoViraConversa() = caso { a ->
+        for (r in listOf(RespostaCasa.NaoConectou, RespostaCasa.NaoEntendeu, RespostaCasa.ChaveRecusada)) {
+            daCasa = r
+            a.enviar("liga a luz")
+            assertTrue(a.ultima.texto, "nada foi feito" in a.ultima.texto)
+        }
+        daCasa = RespostaCasa.SemConfirmacao
+        a.enviar("liga a luz")
+        assertTrue("não confirmou" in a.ultima.texto)
+        daCasa = RespostaCasa.Respondeu("Pronto, liguei.", false)
+        a.enviar("liga a luz")
+        assertTrue("não confirmou" in a.ultima.texto)
+        assertTrue(pedidosIa.isEmpty())
+    }
+
+    @Test fun semCasaConfiguradaNaoInventa() = caso { a ->
+        guarda.mudar { it.copy(haEndereco = "") }
+        a.enviar("liga a luz")
+        assertEquals(Assistente.SEM_CASA, a.ultima.texto)
+        assertTrue(pedidosIa.isEmpty())
+    }
+
+    @Test fun enderecoTrocadoNaoLevaAChave() = caso { a ->
+        guarda.mudar { it.copy(haEndereco = "https://outra.example.com") }
+        a.enviar("liga a luz")
+        assertEquals(Assistente.SEM_CASA, a.ultima.texto)
+        assertTrue(pedidosCasa.isEmpty())
+    }
+
+    @Test fun conversaVaiParaAIaComMemoria() = caso { a ->
+        a.enviar("quem descobriu o Brasil?")
+        a.enviar("e quando foi?")
+        assertEquals(1, pedidosIa[0].size)
+        assertEquals(3, pedidosIa[1].size)
+        assertEquals(Origem.IA, a.ultima.origem)
+    }
+
+    @Test fun fraseDaPessoaNaCasaVemAntesDaIa() = caso { a ->
+        daFixa = RespostaCasa.Respondeu("Bom filme!", true)
+        a.enviar("hora do filme")
+        assertEquals("Bom filme!", a.ultima.texto)
+        assertTrue(pedidosIa.isEmpty())
+    }
+
+    @Test fun respostaAPerguntaDaCasaVoltaParaACasa() = caso { a ->
+        daCasa = RespostaCasa.Respondeu("Qual luz?", true)
+        a.enviar("liga a luz")
+        a.enviar("a da sala")
+        assertEquals(listOf("liga a luz", "a da sala"), pedidosCasa)
+    }
+
+    @Test fun pararDescartaAResposta() = caso { a ->
+        esperaIa = CompletableDeferred()
+        a.enviar("quem descobriu o Brasil?")
+        assertEquals(Fase.PENSANDO, a.estado.value.fase)
+        a.parar()
+        esperaIa!!.complete("tarde demais")
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        assertEquals(1, a.estado.value.mensagens.size)
+        assertTrue(ditas.isEmpty())
+    }
+
+    @Test fun vozMostraParcialEEnvia() = caso { a ->
+        a.tocarMicrofone()
+        escuta(Escuta.Parcial("liga a"))
+        assertEquals("liga a", a.estado.value.parcial)
+        escuta(Escuta.Final("liga a luz"))
+        assertEquals(listOf("liga a luz"), pedidosCasa)
+        a.tocarMicrofone()
+        escuta(Escuta.Final(""))
+        assertFalse(a.estado.value.aviso.isNullOrBlank())
+        assertEquals(1, pedidosCasa.size)
+    }
+}

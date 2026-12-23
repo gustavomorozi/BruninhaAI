@@ -1,0 +1,230 @@
+package ai.bruninha.app.nucleo
+
+import ai.bruninha.app.base.Acesso
+import ai.bruninha.app.base.AcessoIa
+import ai.bruninha.app.base.Ajustes
+import ai.bruninha.app.base.Casa
+import ai.bruninha.app.base.Cofre
+import ai.bruninha.app.base.Escuta
+import ai.bruninha.app.base.Fala
+import ai.bruninha.app.base.FalhaIa
+import ai.bruninha.app.base.GuardaAjustes
+import ai.bruninha.app.base.Inteligencia
+import ai.bruninha.app.base.Ouvido
+import ai.bruninha.app.base.RespostaCasa
+import ai.bruninha.app.base.Segredos
+import ai.bruninha.app.base.Voz
+import ai.bruninha.app.ia.Provedores
+import ai.bruninha.app.rede.Enderecos
+import ai.bruninha.app.seguranca.FiltroTrancas
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Fase { ESPERA, OUVINDO, PENSANDO, FALANDO }
+
+/** De onde veio a resposta; a tela mostra em letra pequena. */
+enum class Origem { PESSOA, CASA, IA, APP }
+
+data class Mensagem(val id: Long, val origem: Origem, val texto: String)
+
+data class EstadoTela(
+    val fase: Fase = Fase.ESPERA,
+    val nivel: Float = 0f,
+    val parcial: String = "",
+    val mensagens: List<Mensagem> = emptyList(),
+    val aviso: String? = null,
+)
+
+/**
+ * O caminho de um pedido: trava de portões, casa e só então a conversa por IA. A IA não tem
+ * ferramenta nenhuma: ela nunca aciona nada, e pedido da casa nunca chega a ela.
+ * Tudo roda na thread principal; a rede fica nos clientes.
+ */
+class Assistente(
+    private val escopo: CoroutineScope,
+    private val guarda: GuardaAjustes,
+    private val cofre: Cofre,
+    private val filtro: FiltroTrancas,
+    private val casa: Casa,
+    private val ia: Inteligencia,
+    private val ouvido: Ouvido,
+    private val voz: Voz,
+    private val fundo: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val _estado = MutableStateFlow(EstadoTela())
+    val estado: StateFlow<EstadoTela> = _estado
+    private var tarefa: Job? = null
+    private var proximo = 0L
+    private val conversa = ArrayDeque<Fala>()
+
+    fun tocarMicrofone() {
+        when (_estado.value.fase) {
+            Fase.OUVINDO -> ouvido.terminar()
+            else -> {
+                parar()
+                ouvir()
+            }
+        }
+    }
+
+    private fun ouvir() {
+        if (!ouvido.disponivel()) {
+            avisar("Este aparelho não tem reconhecimento de voz. Você pode digitar.")
+            return
+        }
+        val a = guarda.ajustes.value
+        _estado.update { it.copy(fase = Fase.OUVINDO, parcial = "", nivel = 0f, aviso = null) }
+        avisarEscuta(true)
+        ouvido.ouvir(a.idioma, a.ouvirSemInternet) { e ->
+            if (_estado.value.fase != Fase.OUVINDO) return@ouvir
+            when (e) {
+                is Escuta.Nivel -> _estado.update { it.copy(nivel = e.valor) }
+                is Escuta.Parcial -> _estado.update { it.copy(parcial = e.texto) }
+                is Escuta.Erro -> {
+                    avisarEscuta(false)
+                    descansar()
+                    avisar(e.mensagem)
+                }
+                is Escuta.Final -> {
+                    avisarEscuta(false, e.texto.length)
+                    descansar()
+                    if (e.texto.isBlank()) avisar("Não ouvi nada. Toque no microfone e fale de novo.") else enviar(e.texto)
+                }
+            }
+        }
+    }
+
+    fun enviar(texto: String) {
+        val pedido = texto.trim().take(MAXIMO)
+        if (pedido.isEmpty()) return
+        parar()
+        val ultima = _estado.value.mensagens.lastOrNull()?.takeIf { it.origem != Origem.PESSOA }
+        // "Qual luz?" ... "a da sala": a resposta volta para quem perguntou.
+        val respondeACasa = ultima?.origem == Origem.CASA && ultima.texto.trimEnd().endsWith("?")
+        mostrar(Origem.PESSOA, pedido)
+        _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
+        tarefa = escopo.launch {
+            val (origem, resposta) = try {
+                responder(pedido, ultima?.texto.orEmpty(), respondeACasa)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Origem.APP to "Algo deu errado aqui no aplicativo. Tente de novo."
+            }
+            mostrar(origem, resposta)
+            val a = guarda.ajustes.value
+            if (a.falarRespostas) {
+                _estado.update { it.copy(fase = Fase.FALANDO) }
+                if (!voz.falar(resposta, a.idioma, a.voz, a.velocidade)) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
+            }
+            descansar()
+        }
+    }
+
+    /** Cala, para de ouvir e desiste da resposta. */
+    fun parar() {
+        val pensando = _estado.value.fase == Fase.PENSANDO
+        if (_estado.value.fase == Fase.OUVINDO) avisarEscuta(false)
+        tarefa?.cancel()
+        tarefa = null
+        ouvido.cancelar()
+        voz.calar()
+        descansar()
+        if (pensando) avisar("Parei de esperar. Se era um pedido da casa, confira se ele já foi feito.")
+    }
+
+    fun limpar() {
+        parar()
+        conversa.clear()
+        casa.esquecerConversa()
+        _estado.update { EstadoTela() }
+    }
+
+    fun fecharAviso() = _estado.update { it.copy(aviso = null) }
+
+    private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean): Pair<Origem, String> {
+        val a = guarda.ajustes.value
+        if (filtro.recusa(pedido, a.nome, anterior)) return Origem.APP to FiltroTrancas.RECUSA
+        val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to acessoIa(a) }
+
+        if (respondeACasa || Rota.pedeCasa(pedido)) {
+            acesso ?: return Origem.APP to SEM_CASA
+            return Origem.CASA to dizer(casa.pedir(acesso, pedido, a.idioma, a.haAgente))
+        }
+        if (acesso != null && acessoIa == null) {
+            return Origem.CASA to dizer(casa.pedir(acesso, pedido, a.idioma, a.haAgente))
+        }
+        if (acesso != null) {
+            // Pode ser uma frase que a pessoa criou na casa ("hora do filme").
+            when (val r = casa.fraseFixa(acesso, pedido, a.idioma)) {
+                RespostaCasa.NaoEntendeu, RespostaCasa.NaoConectou, RespostaCasa.ChaveRecusada -> Unit
+                else -> return Origem.CASA to dizer(r)
+            }
+        }
+        acessoIa ?: return Origem.APP to SEM_IA
+        return try {
+            val recente = (conversa.toList() + Fala(true, pedido))
+            val resposta = ia.conversar(acessoIa, Instrucoes.montar(a.nome, a.idioma), recente)
+            conversa += Fala(true, pedido)
+            conversa += Fala(false, resposta)
+            while (conversa.size > MEMORIA) conversa.removeFirst()
+            Origem.IA to resposta
+        } catch (e: FalhaIa) {
+            Origem.APP to e.message.orEmpty()
+        }
+    }
+
+    private fun avisarEscuta(ouvindo: Boolean, letras: Int = 0) {
+        if (!guarda.ajustes.value.avisarCasa) return
+        escopo.launch { withContext(fundo) { acessoCasa() }?.let { casa.avisarEscuta(it, ouvindo, letras) } }
+    }
+
+    /** Lê o cofre: fora da thread principal. */
+    fun acessoCasa(): Acesso? {
+        val a = guarda.ajustes.value
+        val destino = Enderecos.destinoDe(a.haEndereco) ?: return null
+        return cofre.ler(Segredos.CASA, destino)?.let { Acesso(a.haEndereco, it) }
+    }
+
+    private fun acessoIa(a: Ajustes): AcessoIa? {
+        val p = Provedores.de(a.provedor) ?: return null
+        val endereco = p.endereco(a.enderecoIa)
+        val destino = Enderecos.destinoDe(endereco) ?: return null
+        val chave = cofre.ler(Segredos.ia(p.id), destino)
+        if ((chave == null && p.exigeChave) || a.modelo.isBlank()) return null
+        return AcessoIa(p.id, endereco, a.modelo, chave.orEmpty())
+    }
+
+    private fun mostrar(origem: Origem, texto: String) = _estado.update {
+        it.copy(mensagens = (it.mensagens + Mensagem(proximo++, origem, texto)).takeLast(100))
+    }
+
+    private fun avisar(texto: String) = _estado.update { it.copy(aviso = texto) }
+
+    private fun descansar() = _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "") }
+
+    companion object {
+        const val MAXIMO = 1000
+        private const val MEMORIA = 16
+        const val SEM_CASA = "O Home Assistant ainda não está configurado, então nada foi feito. Abra os ajustes, em Casa."
+        const val SEM_IA = "Ainda não tenho um provedor de IA para conversar. Abra os ajustes, em Conversa."
+
+        fun dizer(r: RespostaCasa): String = when (r) {
+            is RespostaCasa.Respondeu ->
+                if (r.confirmado) r.fala else "${r.fala.trimEnd()} Mas a casa não confirmou essa ação; confira."
+            RespostaCasa.NaoEntendeu -> "O Home Assistant não entendeu; nada foi feito."
+            RespostaCasa.NaoConectou -> "Não consegui falar com o Home Assistant; nada foi feito."
+            RespostaCasa.ChaveRecusada -> "O Home Assistant recusou a chave; nada foi feito. Confira nos ajustes, em Casa."
+            RespostaCasa.SemConfirmacao -> "Mandei o pedido, mas o Home Assistant não confirmou. Confira antes de repetir."
+            RespostaCasa.Bloqueado -> FiltroTrancas.RECUSA
+        }
+    }
+}
