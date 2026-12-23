@@ -1,0 +1,55 @@
+package ai.bruninha.app
+
+import ai.bruninha.app.nucleo.Fase
+import ai.bruninha.app.sistema.Sistema
+import ai.bruninha.app.ui.BoasVindas
+import ai.bruninha.app.ui.TelaAjustes
+import ai.bruninha.app.ui.TelaPrincipal
+import ai.bruninha.app.ui.TemaBruninha
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+class MainActivity : ComponentActivity() {
+    private val app get() = application as AppBruninha
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val transparente = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(transparente, transparente)
+        setContent {
+            val ajustes by app.guarda.ajustes.collectAsStateWithLifecycle()
+            val estado by app.assistente.estado.collectAsStateWithLifecycle()
+            var nosAjustes by rememberSaveable { mutableStateOf(false) }
+            TemaBruninha(ajustes.cor) {
+                when {
+                    !ajustes.primeiroUsoFeito -> BoasVindas {
+                        nosAjustes = false
+                        app.guarda.mudar { it.copy(primeiroUsoFeito = true) }
+                    }
+                    nosAjustes -> TelaAjustes { nosAjustes = false }
+                    else -> TelaPrincipal(estado, ajustes) { nosAjustes = true }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (app.guarda.ajustes.value.bolha) Sistema.ligarBolha(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Resposta em andamento continua; só o microfone não fica aberto fora da tela.
+        if (!isChangingConfigurations && app.assistente.estado.value.fase == Fase.OUVINDO) app.assistente.parar()
+    }
+}
