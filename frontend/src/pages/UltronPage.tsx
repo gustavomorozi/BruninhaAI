@@ -49,7 +49,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
-import { tocarSomDoNome } from '../lib/somNome';
+import { AvisoDoNome, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
@@ -718,6 +718,7 @@ export function UltronPage() {
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
   const recuoRef = useRef(new Recuo());
+  const vezRef = useRef(0); // conta tudo o que o navegador ouviu, em qualquer sessão
   const avisaQueOuviu = useCallback(() => {
     if (!settingsRef.current.somNome) return;
     try {
@@ -746,6 +747,12 @@ export function UltronPage() {
     let retryMs = 0;
     let timer: number | undefined;
     let telaPedida = false;
+    const aviso = new AvisoDoNome(avisaQueOuviu, () => {
+      // o pedido pode vir em outra sessão do navegador, já sem o nome
+      awakeRef.current = Math.max(awakeRef.current, Date.now() + SO_NOME_MS);
+    });
+    let espera = 0;
+    let minhaVez = 0;
     const abertaEm = Date.now();
     let ouviu = false;
     let uttFrom = -1; // where this sentence starts in the mic ring buffer
@@ -753,6 +760,7 @@ export function UltronPage() {
     const commit = () => {
       timer = undefined;
       telaPedida = false;
+      const jaSoou = aviso.fim();
       const said = semAviso(stripEcho(`${final} ${interim}`.replace(/\s+/g, ' ').trim()));
       final = '';
       interim = '';
@@ -762,6 +770,8 @@ export function UltronPage() {
       const inicio = comecou;
       comecou = 0;
       uttFrom = -1;
+      // só o nome, e o pedido já está chegando por outra sessão: não responde "Oi" por cima
+      if (minhaVez !== vezRef.current && pedido(said) === 'Oi') return;
       if (!said || isEcho(said)) {
         chamadoRef.current = false;
         return;
@@ -778,13 +788,14 @@ export function UltronPage() {
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
       const manda = (vezes = 0) => {
+        if (!vezes && !jaSoou) avisaQueOuviu(); // a frase acabou e é com ela: "entendi"
         // a emenda espera a resposta anterior, para não cortar o pedido que já está sendo feito
         if (emenda && vezes < 40 && ['thinking', 'speaking'].includes(phaseRef.current)) return void window.setTimeout(() => manda(vezes + 1), 200);
         heardRef.current(emenda ? `${getMarca().name}, ${said}` : said);
       };
       const check =
         ring && from >= 0
-          ? isOwnerVoice(ring, from, ring.pos - ring.rate * (settingsRef.current.pauseMs / 1000 - 0.3))
+          ? isOwnerVoice(ring, from, ring.pos - ring.rate * (espera / 1000 - 0.3))
           : checkNoAudio();
       void check.then((v) =>
         v.owner
@@ -796,6 +807,7 @@ export function UltronPage() {
     r.onresult = (e: any) => {
       if (recogRef.current !== r) return; // sessão trocada pelo vigia
       ouviu = true;
+      minhaVez = ++vezRef.current;
       vigiaRef.current.ouviu(Date.now());
       micErrRef.current = 0;
       // a voz da bandeja está tocando: não é ninguém falando com esta tela
@@ -832,7 +844,6 @@ export function UltronPage() {
       // Acende a tela do PC assim que ouve o nome (uma vez por frase).
       if (!telaPedida && chamou(live)) {
         telaPedida = true;
-        avisaQueOuviu();
         void fetch(`${hub()}/v1/ultron/tela`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
       }
       // Barge-in: stop Ultron when you talk over it, not after your sentence ends:
@@ -844,7 +855,8 @@ export function UltronPage() {
           bargeRef.current();
       }
       window.clearTimeout(timer);
-      timer = window.setTimeout(commit, settingsRef.current.pauseMs);
+      espera = aviso.ouviu(settingsRef.current.wakeWord && pedido(live) === 'Oi', settingsRef.current.pauseMs);
+      timer = window.setTimeout(commit, espera);
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     r.onerror = (e: any) => {

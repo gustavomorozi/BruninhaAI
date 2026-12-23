@@ -278,7 +278,7 @@ function Voz({ prefs, mudar, fala, opcoes, salvar }: {
       <Linha rotulo="Responder só quando ouvir o nome" ajuda={`Ela ignora o que não tiver “${name}”.`}>
         <Chave rotulo="Responder só quando ouvir o nome" ligada={prefs.wakeWord} mudar={(v) => mudar({ wakeWord: v })} />
       </Linha>
-      <Linha rotulo="Som ao ouvir o nome" ajuda={`Um toque curto avisa que ela ouviu “${name}”.`}>
+      <Linha rotulo="Som ao ouvir o nome" ajuda={`Um toque curto quando ela entende o pedido. Se você disser só “${name}”, toca e espera.`}>
         <Chave rotulo="Som ao ouvir o nome" ligada={prefs.somNome} mudar={(v) => mudar({ somNome: v })} />
       </Linha>
       <Linha rotulo="Responder às perguntas dela" ajuda="Quando ela pergunta algo, por quanto tempo você pode responder sem dizer o nome.">

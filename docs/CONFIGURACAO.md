@@ -32,7 +32,7 @@ Nada é fixo de uma casa ou de um PC. "Sem casa" é o que acontece sem Home Assi
 | Botões IA e HA na tela de voz | Aparecem quando há endereço em Casa | - | Não aparecem |
 | Ela pequena por cima do Home Assistant, canto e tamanho; tocar nela volta para a conversa | Casa, ou os botões ao lado dela | ligada, à direita, média | Não aparece |
 | Escutar (interruptor dos dois microfones) | Voz e ouvido > Escutar, botão da tela ou ícone perto do relógio | ligado; a escolha sobrevive ao reinício | Igual |
-| Toque curto quando ela ouve o nome | Voz e ouvido > Som ao ouvir o nome | ligado | Igual |
+| Toque curto quando ela entende que é com ela | Voz e ouvido > Som ao ouvir o nome | ligado | Igual |
 | Interromper falando ou pelo nome | Voz e ouvido > Interromper falando | ligado | Igual |
 | Responder a uma pergunta dela sem dizer o nome | Voz e ouvido > Responder às perguntas dela | 12 segundos | Igual |
 | Continuar a conversa fora da tela | Voz e ouvido > Continuar a conversa | 8 segundos | Igual |

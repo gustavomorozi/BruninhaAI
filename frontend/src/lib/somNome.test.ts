@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { tocarSomDoNome } from './somNome';
+import { AvisoDoNome, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
 
 function falso(state = 'running') {
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
@@ -12,6 +12,34 @@ function falso(state = 'running') {
   };
   return { ctx: ctx as unknown as AudioContext, oscs, ganhos, resume: ctx.resume };
 }
+
+it('falando tudo direto, não toca no meio da frase', () => {
+  vi.useFakeTimers();
+  const tocar = vi.fn();
+  const a = new AvisoDoNome(tocar, vi.fn());
+  expect(a.ouviu(true, 1600)).toBe(SO_NOME_MS); // "Bruninha"
+  vi.advanceTimersByTime(500);
+  expect(a.ouviu(false, 1600)).toBe(1600); // "Bruninha liga"
+  vi.advanceTimersByTime(3000);
+  expect(tocar).not.toHaveBeenCalled();
+  expect(a.fim()).toBe(false); // quem recebe toca agora, no fim
+  vi.useRealTimers();
+});
+
+it('só o nome e uma pausa: toca uma vez e espera o pedido', () => {
+  vi.useFakeTimers();
+  const tocar = vi.fn();
+  const esperar = vi.fn();
+  const a = new AvisoDoNome(tocar, esperar);
+  a.ouviu(true, 1600);
+  vi.advanceTimersByTime(SOM_SO_NOME_MS);
+  expect(tocar).toHaveBeenCalledTimes(1);
+  expect(esperar).toHaveBeenCalledTimes(1);
+  a.ouviu(false, 1600); // o pedido chegou depois
+  expect(a.fim()).toBe(true);
+  expect(a.fim()).toBe(false); // a próxima fala começa do zero
+  vi.useRealTimers();
+});
 
 it('é curto e sobe de tom', () => {
   const { ctx, oscs, ganhos } = falso();
