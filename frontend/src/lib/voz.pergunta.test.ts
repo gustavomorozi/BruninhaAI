@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { respondePergunta, terminaEmPergunta } from './voz';
+import { pedeRepetir, respondePergunta, terminaEmPergunta } from './voz';
 
 describe('terminaEmPergunta', () => {
   it('reconhece a pergunta no fim da resposta', () => {
@@ -8,6 +8,17 @@ describe('terminaEmPergunta', () => {
     expect(terminaEmPergunta('Você perguntou: "tudo bem?" ')).toBe(true);
     expect(terminaEmPergunta('Pronto. Alguma dúvida? Estou aqui.')).toBe(false);
   });
+  it.each(['Bora sim, so chamar. Quer jogar o que hoje', 'Certo. Qual dos dois', 'Prefere na sala ou no quarto'])('sem o sinal: %s', (r) =>
+    expect(terminaEmPergunta(r)).toBe(true),
+  );
+  it.each(['Posso ajudar com isso.', 'Liguei a luz', 'Quem descobriu foi Cabral.', 'Se quiser, é só chamar', 'Quer mais? Não. Fim'])('não é pergunta: %s', (r) =>
+    expect(terminaEmPergunta(r)).toBe(false),
+  );
+});
+
+describe('pedeRepetir', () => {
+  it.each(['Não entendi.', 'Desculpe, não entendi.', 'Hum. Não entendi direito.', 'Não ouvi'])('sim: %s', (r) => expect(pedeRepetir(r)).toBe(true));
+  it.each(['Não entendi por que caiu, mas já voltou.', 'Pronto.', 'Entendi.'])('não: %s', (r) => expect(pedeRepetir(r)).toBe(false));
 });
 
 describe('respondePergunta', () => {

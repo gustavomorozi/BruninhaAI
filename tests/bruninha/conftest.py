@@ -77,6 +77,9 @@ def ha(monkeypatch):
     monkeypatch.setitem(cerebro._STATE, "on", True)
     monkeypatch.setitem(cerebro._STATE, "down", 0.0)
     cerebro._CONV.clear()
+    cerebro._TURNO.clear()
+    cerebro._SOUBE.clear()
+    cerebro._DE_FORA.clear()
     cerebro._AGENT_DOWN.clear()
     from ultron.server import ha_assist
 

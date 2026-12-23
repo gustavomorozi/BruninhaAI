@@ -2166,7 +2166,7 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
     # The gate comes before everything (pending yes, instant, pilot, Home Assistant on or off).
     from ultron.server import home_assistant_brain
 
-    home_assistant_brain.TAINT.discard(conv)  # a new turn
+    home_assistant_brain.novo_turno(conv)
     # Fechaduras so com a opcao ligada pela pessoa, so neste PC, e nunca por um modelo.
     from ultron.server import portao
 
@@ -2176,6 +2176,7 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
         caminho.fecha(passo)
         if fala is not None:
             _DRAFTS.pop(conv, None)
+            home_assistant_brain.esquece_turnos(conv)
             yield fala
             return
     # What the assistant last said: "dez" may be the answer to its own question.
@@ -2191,6 +2192,7 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
     if refused is not None:
         _DRAFTS.pop(conv, None)
         caminho.fecha(caminho.abre("trava", "Bloqueado por segurança"))
+        home_assistant_brain.esquece_turnos(conv)
         yield refused
         return
     draft = _DRAFTS.pop(conv, None)
@@ -2250,7 +2252,7 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
             return
         yield {"type": "effort", "level": "easy", "round": 0}
         began = time.time()
-        answer = home_assistant_brain.ask(conv, question, asked)
+        answer = home_assistant_brain.ask(conv, question, asked, home_assistant_brain.contexto(conv, messages))
         if answer:
             _BRAIN["ms"] = int((time.time() - began) * 1000)
             yield model_guard.strip_invisible(answer)
