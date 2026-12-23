@@ -179,7 +179,7 @@ CATALOGO: tuple[Opcao, ...] = (
           aviso=f"{_SAI}texto da tela, área de transferência, arquivos, e-mails e agenda, para serviços "
           "grátis, que podem guardar ou usar esses dados."),
     Opcao("ASSISTANT_DEBUG_TRANSCRIPTS", "Anotar o que foi ouvido",
-          "Guarda neste PC as frases ditas a ela e o motivo de cada fala ignorada, só para descobrir um problema.", "liga",
+          "Guarda neste PC as frases ditas a ela, a gravação e o motivo de cada fala ignorada, só para descobrir um problema.", "liga",
           "privacidade", "0", detalhe=True,
           aviso="As frases ditas perto do microfone ficam gravadas em um arquivo neste PC."),
     Opcao("OPENJARVIS_WORKSPACE", "Pastas que ela pode ler",

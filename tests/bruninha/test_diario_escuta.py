@@ -47,3 +47,17 @@ def test_troca_o_arquivo_quando_enche(pasta, monkeypatch):
     diario.anota({"evento": "aceita"})
     diario.anota({"evento": "ignorada"})
     assert (pasta / "escuta.antigo.log").exists() and len(_linhas(pasta)) == 1
+
+
+def test_grava_a_voz_e_guarda_so_as_ultimas(pasta, monkeypatch):
+    monkeypatch.setattr(diario, "_VOZES", 2)
+    for evento in ("aceita", "ignorada", "../../fora"):
+        assert diario.grava_voz(b"\1\0" * 16000, 16000, evento)
+    vozes = sorted((pasta / "escuta_voz").glob("*.wav"))
+    assert len(vozes) == 2 and not list(pasta.parent.glob("*fora*"))
+
+
+def test_desligado_nao_grava_a_voz(pasta, monkeypatch):
+    monkeypatch.setenv("ASSISTANT_DEBUG_TRANSCRIPTS", "")
+    assert not diario.grava_voz(b"\1\0" * 16000, 16000, "aceita")
+    assert not (pasta / "escuta_voz").exists()

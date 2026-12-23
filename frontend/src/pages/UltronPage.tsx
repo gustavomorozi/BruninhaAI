@@ -50,7 +50,7 @@ import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
 import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
-import { anotaEscuta } from '../lib/diarioEscuta';
+import { anotaEscuta, gravaVoz, recorta, type Trecho } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
@@ -758,11 +758,13 @@ export function UltronPage() {
     let ouviu = false;
     let uttFrom = -1; // where this sentence starts in the mic ring buffer
     let comecou = 0;
+    let trecho: Trecho | null = null; // o som da fala que está sendo decidida
     // por que ela respondeu ou não; o texto só vai se a fala era, ou parecia ser, com ela
     const diario = (evento: string, motivo: string, said: string, inicio: number) => {
       const falta = Math.max(awakeRef.current, perguntaRef.current) - Date.now();
       const perto = falta > -90000 || chamou(said) || said.toLowerCase().includes(getMarca().name.toLowerCase().slice(0, 4));
       anotaEscuta({ evento, motivo, falta_ms: Math.max(falta, -999999), falou_ms: inicio ? Date.now() - inicio : 0, palavras: said.split(' ').length, texto: perto ? said : '' });
+      if (perto && !/port(?:ão|ao|ões|oes)/i.test(said)) gravaVoz(evento, trecho);
     };
     const commit = () => {
       timer = undefined;
@@ -775,6 +777,7 @@ export function UltronPage() {
       const ring = pcmRef.current;
       const from = uttFrom;
       const inicio = comecou;
+      trecho = ring && from >= 0 ? recorta(ring, from, ring.pos) : null;
       comecou = 0;
       uttFrom = -1;
       // só o nome, e o pedido já está chegando por outra sessão: não responde "Oi" por cima

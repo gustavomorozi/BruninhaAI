@@ -60,3 +60,32 @@ def anota(dados: dict[str, Any]) -> bool:
     except OSError:
         return False
     return True
+
+
+_VOZES = 60  # quantas gravacoes ficam; as mais velhas saem
+_DIAS = 3
+
+
+def grava_voz(som: bytes, taxa: int, evento: str) -> bool:
+    """Guarda a fala em WAV, em escuta_voz. A tela nunca manda as do portao."""
+    if not ligado() or len(som) < taxa // 2:
+        return False
+    import wave
+
+    pasta = get_config_dir() / "escuta_voz"
+    nome = f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 1000:03d}-{re.sub(r'[^a-z]', '', evento)[:12]}.wav"
+    try:
+        with _TRAVA:
+            pasta.mkdir(parents=True, exist_ok=True)
+            with wave.open(str(pasta / nome), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(taxa)
+                w.writeframes(som[: len(som) // 2 * 2])
+            todas = sorted(pasta.glob("*.wav"))
+            for velha in todas:
+                if velha in todas[:-_VOZES] or time.time() - velha.stat().st_mtime > _DIAS * 86400:
+                    velha.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return True

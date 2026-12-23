@@ -120,7 +120,7 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | --- | --- | --- | --- | --- | --- |
 | `VISION_ALLOW_CLOUD` | Enviar imagens à nuvem | Para entender melhor a câmera e a tela. Desligada, usa só o modelo deste PC. | `0` ou `1` | desligado | - |
 | `CLOUD_FREE_ALLOW_PRIVATE` | Dados pessoais em serviços grátis | Alguns pedidos, como clicar em algo da tela, só funcionam bem com serviços grátis se isto estiver ligado. | `0` ou `1` | desligado | - |
-| `ASSISTANT_DEBUG_TRANSCRIPTS` | Anotar o que foi ouvido | Guarda neste PC as frases ditas a ela e o motivo de cada fala ignorada, só para descobrir um problema. | `0` ou `1` | desligado | - |
+| `ASSISTANT_DEBUG_TRANSCRIPTS` | Anotar o que foi ouvido | Guarda neste PC as frases ditas a ela, a gravação e o motivo de cada fala ignorada, só para descobrir um problema. | `0` ou `1` | desligado | - |
 | `OPENJARVIS_WORKSPACE` | Pastas que ela pode ler | Para a tela Fontes de dados. Separe com ponto e vírgula; vazia, nenhuma. | texto | vazio | - |
 | `CLOUD_POLICY_OMNIROUTE` | Confiança em: OmniRoute | Automático usa a regra segura para este serviço. | vazio, `gratis`, `assinatura` | vazio | - |
 | `CLOUD_POLICY_GOOGLE` | Confiança em: Google Gemini | Automático usa a regra segura para este serviço. | vazio, `gratis`, `assinatura` | vazio | - |

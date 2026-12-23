@@ -3342,6 +3342,23 @@ def ultron_diario(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     return {"gravado": diario_escuta.anota(body)}
 
 
+@ultron_router.post("/v1/ultron/diario/voz")
+async def ultron_diario_voz(request: Request, rate: int = 16000, evento: str = "") -> dict[str, Any]:
+    """A gravacao da fala anotada: PCM 16 bits mono. Fica so neste PC."""
+    _check(request)
+    _local_only(request)
+    from ultron.server import diario_escuta
+
+    if not 8000 <= rate <= 96000:
+        raise HTTPException(status_code=400, detail="bad rate")
+    som = bytearray()
+    async for parte in request.stream():
+        som += parte
+        if len(som) > rate * 2 * 25:
+            raise HTTPException(status_code=413, detail="Clip too long")
+    return {"gravado": diario_escuta.grava_voz(bytes(som), rate, evento)}
+
+
 @ultron_router.post("/v1/ultron/escuta")
 def ultron_listening(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """One switch for both microphones: the screen's and the background app's."""
