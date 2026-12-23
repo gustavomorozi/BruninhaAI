@@ -10,3 +10,6 @@ export function ehEmenda(dito: string, comecou: number, ultimaAceita: number): b
   const passou = comecou - ultimaAceita;
   return ultimaAceita > 0 && passou >= 0 && passou <= EMENDA_MS && LIGA.test(dito) && ORDEM.test(dito);
 }
+
+/** Começa como uma ordem ("desliga a TV", "por favor, liga o ar"): vale conferir se o nome se perdeu. */
+export const pareceOrdem = (dito: string): boolean => ORDEM.test(dito.trim().split(/\s+/).slice(0, 3).join(' '));

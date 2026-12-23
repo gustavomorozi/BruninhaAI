@@ -91,7 +91,13 @@ describe('privacidade do microfone', () => {
     };
     // ouvido contínuo do navegador
     const commit = trecho('const commit = () => {', 'isOwnerVoice(');
-    expect(commit).toMatch(/!chamou\(said\)\)\s+return diario\('ignorada'/);
+    expect(commit).toMatch(/!chamou\(said\)\)\s+return void segundaChance\([^;]*comEla \|\| diario\('ignorada'/);
+    // a segunda chance: só ordem, nunca portão, só no modelo deste PC, e só segue se o som tiver o nome
+    const chance = trecho('const segundaChance = async', 'const commit = () => {');
+    expect(chance).toMatch(/!pareceOrdem\(said\) \|\| PORTAO\.test\(said\)/);
+    expect(chance).toMatch(/transcribeAudio\([^;]*, true\)/);
+    expect(chance.indexOf("if (!chamou(text || '')")).toBeLessThan(chance.indexOf('heardRef.current('));
+    expect(chance).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
     expect(commit).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
     // caminho comum aos dois ouvidos
     const comum = trecho('const handleHeard = useCallback(', 'await respond(said)');

@@ -1071,15 +1071,19 @@ async def transcribe_speech(request: Request):
     filename = getattr(audio_file, "filename", "audio.wav")
     ext = filename.rsplit(".", 1)[-1] if "." in filename else "wav"
 
+    # O plano B da escuta ouve a sala antes de saber se falavam com ela: esse som nunca sai deste PC.
+    so_aqui = form.get("rapido") == "1"
+    if so_aqui and ha_assist.location(str(getattr(backend, "backend_id", "") or "")) != "local":
+        raise HTTPException(status_code=501, detail="no local speech model")
     # The speech-to-text chosen in Home Assistant first; this PC's backend if it fails.
-    heard = await asyncio.to_thread(ha_assist.transcribe, audio_bytes)
+    heard = None if so_aqui else await asyncio.to_thread(ha_assist.transcribe, audio_bytes)
     if heard is not None:
         return {"text": heard[0], "language": heard[1], "confidence": None, "duration_seconds": 0.0}
     if backend is None:
         raise HTTPException(status_code=501, detail="Speech backend not configured")
 
     # Plano B da escuta: um por vez e sem fila; ocupado, a tela tenta na proxima fala.
-    rapido = form.get("rapido") == "1" and "rapido" in inspect.signature(backend.transcribe).parameters
+    rapido = so_aqui and "rapido" in inspect.signature(backend.transcribe).parameters
     if rapido and not _RAPIDO.acquire(blocking=False):
         raise HTTPException(status_code=503, detail="busy")
     try:

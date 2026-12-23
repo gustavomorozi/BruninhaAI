@@ -36,7 +36,7 @@ import {
   CONFERIR_MIC_MS,
   transcriptStandbyHint,
 } from '../lib/handsFree';
-import { ehEmenda } from '../lib/emenda';
+import { ehEmenda, pareceOrdem } from '../lib/emenda';
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
 import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, pedeRepetir, RESPOSTA_MS } from '../lib/voz';
@@ -736,6 +736,8 @@ export function UltronPage() {
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
   const recuoRef = useRef(new Recuo());
+  const freioRef = useRef(new Freio()); // o modelo local, usado fora da espera: uma fala por vez
+  const fronteiraRef = useRef(0); // onde, no som guardado, acabou a última fala já decidida (ou a voz dela)
   const vezRef = useRef(0); // conta tudo o que o navegador ouviu, em qualquer sessão
   const avisaQueOuviu = useCallback(() => {
     if (!settingsRef.current.somNome) return;
@@ -785,6 +787,34 @@ export function UltronPage() {
       anotaEscuta({ evento, motivo, falta_ms: Math.max(falta, -999999), falou_ms: inicio ? Date.now() - inicio : 0, palavras: said.split(' ').length, texto: perto && !segredo ? said : '' });
       if (perto && !segredo) gravaVoz(evento, trecho);
     };
+    // "Bruninha, desliga a TV" e o navegador só entrega "desliga a TV": antes de descartar uma ordem,
+    // o modelo local confere no som se o nome foi dito. Portão não tem segunda chance.
+    const segundaChance = async (said: string, ring: typeof pcmRef.current, inicio: number, fronteira: number): Promise<boolean> => {
+      const freio = freioRef.current;
+      if (!ring || !inicio || !pareceOrdem(said) || PORTAO.test(said) || !freio.livre(Date.now())) return false;
+      const vez = vezRef.current;
+      // o texto do navegador pode chegar uns 4 s depois da fala
+      const { pcm, rate } = recorta(ring, Math.max(fronteira, ring.pos - (ring.rate * (Date.now() - inicio + 5000)) / 1000), ring.pos);
+      let comEla = false;
+      freio.ocupado = true;
+      try {
+        const prazo = new Promise<never>((_, falha) => window.setTimeout(() => falha(new Error('demorou')), 8000));
+        const { text } = await Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav', settingsRef.current.lang.slice(0, 2), true), prazo]);
+        if (!chamou(text || '') || PORTAO.test(text || '')) return false;
+        comEla = true;
+        if (!(await checkOwnerPcm(pcm, Math.round(rate))).owner) return false;
+        if (vezRef.current !== vez || phaseRef.current !== 'listening') return false; // já veio outra fala
+        diario('aceita', 'o navegador perdeu o nome', said, inicio);
+        aceitaRef.current = Date.now();
+        avisaQueOuviu();
+        heardRef.current(`${getMarca().name}, ${said}`);
+        return true;
+      } catch {
+        return false; // sem prova de que era com ela, fica calada
+      } finally {
+        freio.acabou(Date.now(), comEla);
+      }
+    };
     const commit = () => {
       timer = undefined;
       telaPedida = false;
@@ -796,6 +826,8 @@ export function UltronPage() {
       const ring = pcmRef.current;
       const from = uttFrom;
       const inicio = comecou;
+      const fronteira = fronteiraRef.current;
+      if (ring) fronteiraRef.current = ring.pos;
       trecho = ring && from >= 0 ? recorta(ring, from, ring.pos) : null;
       comecou = 0;
       uttFrom = -1;
@@ -814,7 +846,7 @@ export function UltronPage() {
       // Exceção: "e desliga o ar", logo depois de um pedido aceito, é o resto dele.
       const emenda = settingsRef.current.wakeWord && !chamou(said) && ehEmenda(said, inicio, aceitaRef.current);
       if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said))
-        return diario('ignorada', 'sem o nome e fora do prazo', said, inicio);
+        return void segundaChance(said, ring, inicio, fronteira).then((comEla) => comEla || diario('ignorada', 'sem o nome e fora do prazo', said, inicio));
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
@@ -987,9 +1019,10 @@ export function UltronPage() {
   // resposta vale tudo; fora dela, só o que tiver o nome.
   useEffect(() => {
     const socorro = new Socorro();
-    const freio = new Freio();
+    const freio = freioRef.current;
     const id = window.setInterval(() => {
       const ring = pcmRef.current;
+      if (ring && phaseRef.current !== 'listening') fronteiraRef.current = ring.pos;
       if (!ring || !recogRef.current || phaseRef.current !== 'listening') return socorro.limpa();
       const agora = Date.now();
       const ate = Math.max(awakeRef.current, perguntaRef.current);

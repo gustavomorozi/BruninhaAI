@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMENDA_MS, ehEmenda } from './emenda';
+import { EMENDA_MS, ehEmenda, pareceOrdem } from './emenda';
 
 describe('emenda: o resto do pedido, dito depois da pausa', () => {
   it('aceita a continuação logo em seguida', () => {
@@ -11,5 +11,14 @@ describe('emenda: o resto do pedido, dito depois da pausa', () => {
     expect(ehEmenda('e aí ele falou que ligação ruim', 3000, 1000)).toBe(false);
     expect(ehEmenda('e desliga o ar', 1001 + EMENDA_MS, 1000)).toBe(false);
     expect(ehEmenda('e desliga o ar', 3000, 0)).toBe(false);
+  });
+});
+
+describe('ordem que chegou sem o nome', () => {
+  it('reconhece o começo de uma ordem', () => {
+    for (const t of ['Desligar TV', 'liga o ar', 'por favor, apaga a luz', 'e desliga o projetor']) expect(pareceOrdem(t)).toBe(true);
+  });
+  it('deixa a conversa da sala de fora', () => {
+    for (const t of ['eu acho que ela ligou', 'ontem eu fui lá desligar a TV', 'tinha uma ligação', '']) expect(pareceOrdem(t)).toBe(false);
   });
 });
