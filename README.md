@@ -190,8 +190,8 @@ e [segurança dos modelos](docs/SEGURANCA_MODELOS.md).
 
 - **Não exponha portões, portas, garagens e fechaduras ao Assist**: no Home Assistant,
   Configurações, Assistentes de voz, Expor. Essa é a proteção real.
-- Há também um filtro de palavras que recusa esses pedidos e não tem opção para desligar. É uma
-  proteção extra: uma transcrição errada ou um apelido do aparelho pode passar por ele.
+- Há também um filtro de palavras que recusa esses pedidos e vem ligado. Você pode liberar nos
+  ajustes, [sabendo o risco](docs/HOME_ASSISTANT.md#liberar-portões-trancas-e-fechaduras). É uma proteção extra: uma transcrição errada ou um apelido do aparelho pode passar por ele.
 - O satélite, que é **experimental**, aplica o mesmo filtro no modo padrão. No modo ESPHome o
   áudio vai direto ao Home Assistant e **não dá para garantir o filtro**: não exponha
   fechaduras, portas e portões ao Assist.

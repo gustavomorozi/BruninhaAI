@@ -275,13 +275,15 @@ os.environ.pop("ULTRON_REPLY_LANGUAGE")
 # portao: recusado antes de tudo e nas ferramentas que clicam e digitam
 sys.modules["httpx"] = types.ModuleType("httpx")  # sem rede no teste
 haiku = load_server("home_assistant_brain")
+os.environ.pop("ASSISTANT_LOCKS", None)  # o padrao: bloqueado
+sys.modules["ultron.server"].portao = load_server("portao")
 sys.modules["ultron.server.assistant_tools"] = sys.modules["ultron.server"].assistant_tools = (
     types.SimpleNamespace(is_own_echo=lambda t: False))
 sys.modules["ultron"].owner_lock = types.SimpleNamespace(allowed=lambda n: True)
 dc = types.SimpleNamespace(shown_name=lambda app, n: "Abrir portão" if n == 3 else "Salvar")
 sys.modules["ultron.server.desktop_control"] = sys.modules["ultron.server"].desktop_control = dc
 for n in body:
-    if any(x in ("reply_events", "_reply_events", "_run_tool_raw", "_HANDS", "_fix_heard", "_HEARD_FIXES", "PENDING_SECONDS") for x in names(n)):
+    if any(x in ("reply_events", "_reply_events", "_sem_frase_do_portao", "_run_tool_raw", "_HANDS", "_fix_heard", "_HEARD_FIXES", "PENDING_SECONDS") for x in names(n)):
         one = ast.Module([ast.ImportFrom("__future__", [ast.alias("annotations")], 0), n], [])
         exec(compile(ast.fix_missing_locations(one), "brain", "exec"), ns)
 

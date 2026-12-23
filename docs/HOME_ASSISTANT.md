@@ -93,10 +93,31 @@ São camadas. A primeira é a que garante; as outras reduzem o estrago se algo p
 | Camada | O que faz | Onde |
 | --- | --- | --- |
 | **1. O que você expõe** | Um modelo só alcança o que está exposto ao Assist. O resto nem aparece para ele | Home Assistant > Expor |
-| **2. Filtro de trancas** | Pedidos de portão, porta, garagem e cadeado são recusados antes de chegar ao Home Assistant ou a um modelo. Não tem opção para desligar | Fixo no programa |
+| **2. Filtro de trancas** | Pedidos de portão, porta, garagem e cadeado são recusados antes de chegar ao Home Assistant ou a um modelo. Vem ligado; liberar é uma escolha sua, na tela | Ajustes > Casa |
 | **3. Chave separada** | A chave do Home Assistant não vai nos pedidos ao modelo: é escondida se aparecer num texto, e a leitura do arquivo onde ela fica é recusada. Ela só é enviada ao endereço para o qual foi salva | Fixo no programa |
 | **4. Só o combinado** | O modelo só usa as ferramentas oferecidas naquela vez. Ação que você não pediu espera o seu "sim" falado | [Segurança dos modelos](SEGURANCA_MODELOS.md) |
 | **5. Menos dados para fora** | Senhas, códigos, cartões e CPF reconhecidos pelo formato são ocultados antes de sair do PC | [Segurança dos modelos](SEGURANCA_MODELOS.md) |
+
+### Liberar portões, trancas e fechaduras
+
+Vem **bloqueado**. Em **Ajustes > Casa > Portões, trancas e fechaduras** você pode escolher:
+
+- **Só com a frase e a palavra-chave.** Só vale para portão. Ela passa ao Home Assistant apenas uma frase completa,
+  como "abrir o portão esquerdo" mais uma palavra-chave que você inventou. Se faltar o lado ou a palavra, ela
+  pergunta. Quem confere é uma automação sua, com o gatilho **Frase**: sem ela, nada abre. Cinco erros em dez
+  minutos travam os pedidos por dez minutos.
+- **Permitir tudo.** Ela repete o que você pediu e só segue depois de um "sim". O aparelho precisa estar
+  exposto ao Assist, e aí os outros assistentes da sua casa também passam a enxergá-lo.
+
+Nos dois casos:
+
+- quem aciona é o assistente próprio do Home Assistant (`conversation.home_assistant`); a frase não vai ao modelo de IA;
+- só vale falando ou digitando no próprio PC, nunca pelo celular;
+- a aba Scripts, o modo Piloto e os modelos continuam sem acesso.
+
+**O risco é real**: quem estiver perto do microfone, ou uma gravação da sua voz, pode conseguir abrir. A voz
+passa pelo reconhecimento do navegador, que costuma ser um serviço na internet. Ligue a voz do dono, e confira com
+os olhos se abriu ou fechou: ela só sabe que o comando foi enviado.
 
 ### OmniRoute e modelos grátis
 

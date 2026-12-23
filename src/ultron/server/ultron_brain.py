@@ -2109,18 +2109,34 @@ def reply_stream(conv: str, messages: list[dict[str, Any]]):
             yield item
 
 
-def reply_events(conv: str, messages: list[dict[str, Any]]):
+def _sem_frase_do_portao(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pedidos antigos do portao saem do historico: a palavra-chave nunca vai a um modelo."""
+    from ultron.server import home_assistant_brain, portao
+
+    if portao.modo() != "frase":
+        return messages
+
+    ultima = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
+    return [
+        {**m, "content": "(pedido do port\u00e3o)"}
+        if i != ultima and m.get("role") == "user" and home_assistant_brain._PORTAO.search(str(m.get("content") or ""))
+        else m
+        for i, m in enumerate(messages)
+    ]
+
+
+def reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False):
     """_reply_events(), com o caminho do pedido anotado para a tela."""
     from ultron.server import caminho
 
     turno = caminho.comeca()
     try:
-        yield from _reply_events(conv, messages)
+        yield from _reply_events(conv, _sem_frase_do_portao(messages), local)
     finally:
         caminho.fim(turno)
 
 
-def _reply_events(conv: str, messages: list[dict[str, Any]]):
+def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False):
     """Like reply_stream, but also yields small status dicts for the HUD orb.
 
     Text comes as str. Status comes as dicts:
@@ -2143,7 +2159,7 @@ def _reply_events(conv: str, messages: list[dict[str, Any]]):
     from ultron.server import assistant_tools
 
     if assistant_tools.is_own_echo(last):  # the mic caught Ultron (either app)
-        logger.info("Ignored Ultron's own voice: %s", last[:80])
+        logger.info("Ignored her own voice")
         return
     from ultron.server import caminho
 
@@ -2151,6 +2167,17 @@ def _reply_events(conv: str, messages: list[dict[str, Any]]):
     from ultron.server import home_assistant_brain
 
     home_assistant_brain.TAINT.discard(conv)  # a new turn
+    # Fechaduras so com a opcao ligada pela pessoa, so neste PC, e nunca por um modelo.
+    from ultron.server import portao
+
+    if local and portao.ligado() and (home_assistant_brain._names_gate(last) or portao.aguarda(conv)):
+        passo = caminho.abre("casa", "Portão ou fechadura")
+        fala = portao.conversa(conv, brand.strip_vocative(last), home_assistant_brain._access())
+        caminho.fecha(passo)
+        if fala is not None:
+            _DRAFTS.pop(conv, None)
+            yield fala
+            return
     # What the assistant last said: "dez" may be the answer to its own question.
     asked = next(
         (str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "assistant"), ""
@@ -2798,7 +2825,12 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
                 "",
             )
             # Vision mode: look first, then the brain answers as usual (not for PC commands)
-            if req.image and not vision_mode.is_command(str(last)):
+            from ultron.server import home_assistant_brain, portao
+
+            segredo = portao.ligado() and (
+                home_assistant_brain._names_gate(str(last)) or portao.aguarda(req.conversation_id)
+            )
+            if req.image and not segredo and not vision_mode.is_command(str(last)):
                 if req.events:
                     yield event_frame(
                         {"type": "tool", "name": "look", "label": tool_label("look"), "phase": "start"}
@@ -2810,7 +2842,9 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
                 messages = vision_mode.with_view(messages, seen)
             from ultron.server import brand
 
-            for item in brand.spoken(reply_events(req.conversation_id, messages)):
+            for item in brand.spoken(
+                reply_events(req.conversation_id, messages, local=phone_link.is_local(request.headers))
+            ):
                 if isinstance(item, str):
                     said += item
                     if re.search(r"[.!?\u0964]\s*$", said):
@@ -3274,6 +3308,8 @@ def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]
     """Append chat lines (the PC after each reply, the phone when it reconnects).
     Each line has a client-made id, so a retried upload is not stored twice."""
     _check(request, json_body=True)
+    from ultron.server import home_assistant_brain, portao
+
     seen = {e.get("id") for e in _history_tail(2000)}
     added = []
     for e in (body.get("entries") or [])[:200]:
@@ -3283,6 +3319,8 @@ def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]
         if not isinstance(text, str) or not text.strip() or not eid or eid in seen:
             continue
         seen.add(eid)
+        if e["role"] == "user" and portao.modo() == "frase" and home_assistant_brain._PORTAO.search(text):
+            text = "(pedido do portão)"
         added.append(
             {
                 "id": eid,

@@ -80,7 +80,7 @@ describe('privacidade do microfone', () => {
 
   it('o diário só leva o texto de quem falava com ela', () => {
     expect(pagina).toMatch(/const perto = falta > -90000 \|\| chamou\(said\)/);
-    expect(pagina).toContain("texto: perto ? said : ''");
+    expect(pagina).toContain("texto: perto && !segredo ? said : ''");
   });
 
   it('frase sem o nome é descartada antes do chat, do histórico e da conferência de voz', () => {

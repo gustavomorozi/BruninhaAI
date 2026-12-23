@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import io
+import threading
 import json
 import logging
 from pathlib import Path
@@ -1000,6 +1001,9 @@ _SPEECH_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 speech_router = APIRouter(prefix="/v1/speech", tags=["speech"])
 
 
+_RAPIDO = threading.Lock()
+
+
 @speech_router.post("/transcribe")
 async def transcribe_speech(request: Request):
     """Transcribe uploaded audio to text."""
@@ -1074,12 +1078,17 @@ async def transcribe_speech(request: Request):
     if backend is None:
         raise HTTPException(status_code=501, detail="Speech backend not configured")
 
+    # Plano B da escuta: um por vez e sem fila; ocupado, a tela tenta na proxima fala.
+    rapido = form.get("rapido") == "1" and "rapido" in inspect.signature(backend.transcribe).parameters
+    if rapido and not _RAPIDO.acquire(blocking=False):
+        raise HTTPException(status_code=503, detail="busy")
     try:
         result = await asyncio.to_thread(
             backend.transcribe,
             audio_bytes,
             format=ext,
             language=language or None,
+            **({"rapido": True} if rapido else {}),
         )
     except Exception as exc:
         logger.exception("Speech transcription failed")
@@ -1087,6 +1096,9 @@ async def transcribe_speech(request: Request):
             status_code=500,
             detail=f"Speech transcription failed: {exc}",
         ) from exc
+    finally:
+        if rapido:
+            _RAPIDO.release()
 
     return {
         "text": result.text,

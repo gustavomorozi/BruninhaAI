@@ -379,7 +379,7 @@ export interface SpeechHealth {
   location?: 'local' | 'nuvem' | 'desconhecido';
 }
 
-export async function transcribeAudio(audioBlob: Blob, filename = 'recording.webm'): Promise<TranscriptionResult> {
+export async function transcribeAudio(audioBlob: Blob, filename = 'recording.webm', language = '', rapido = false): Promise<TranscriptionResult> {
   if (isTauri()) {
     try {
       const buffer = await audioBlob.arrayBuffer();
@@ -394,6 +394,8 @@ export async function transcribeAudio(audioBlob: Blob, filename = 'recording.web
   }
   const formData = new FormData();
   formData.append('file', audioBlob, filename);
+  if (language) formData.append('language', language);
+  if (rapido) formData.append('rapido', '1');
   const res = await apiFetch(`/v1/speech/transcribe`, {
     method: 'POST',
     body: formData,

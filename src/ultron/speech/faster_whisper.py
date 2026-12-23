@@ -101,8 +101,9 @@ class FasterWhisperBackend(SpeechBackend):
         *,
         format: str = "wav",
         language: Optional[str] = None,
+        rapido: bool = False,
     ) -> TranscriptionResult:
-        """Transcribe audio bytes using Faster-Whisper."""
+        """Transcribe audio bytes using Faster-Whisper. *rapido*: one pass, and only where there is speech."""
         try:
             model = self._ensure_model()
 
@@ -119,6 +120,8 @@ class FasterWhisperBackend(SpeechBackend):
                 kwargs = {}
                 if language:
                     kwargs["language"] = language
+                if rapido:
+                    kwargs.update(beam_size=1, temperature=0.0, vad_filter=True, condition_on_previous_text=False)
                 if hotwords := os.environ.get("ULTRON_STT_HOTWORDS", "").strip():
                     kwargs["hotwords"] = hotwords  # names Whisper mishears
 

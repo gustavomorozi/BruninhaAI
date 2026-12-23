@@ -67,7 +67,9 @@ def test_catalogo_coerente():
     for chave in ("ASSISTANT_PILOT", "ASSISTANT_VISION", "VISION_ALLOW_CLOUD", "CLOUD_FREE_ALLOW_PRIVATE"):
         assert ajustes.POR_CHAVE[chave].padrao == "0" and ajustes.POR_CHAVE[chave].aviso
     # a trava de portões não é opção
-    assert not re.search(r"port[aã]o|fechadura|cadeado|LOCK", json.dumps(ajustes.estado(), ensure_ascii=False))
+    trancas = ajustes.POR_CHAVE["ASSISTANT_LOCKS"]  # liberar e escolha da pessoa, com aviso
+    assert trancas.padrao == "" and trancas.aviso and not trancas.exporta and trancas.escolhas[0] == ("", "Bloqueado")
+    assert [o.chave for o in ajustes.CATALOGO if re.search("LOCK|fechadura", o.chave + o.rotulo)] == ["ASSISTANT_LOCKS"]
 
 
 def test_so_minha_voz_segue_a_voz_gravada(cliente, monkeypatch):

@@ -27,6 +27,7 @@ Windows. Trate-a como alguém sentado no seu computador.
 - **Portões, portas, garagens e fechaduras**: a proteção real é não expô-los ao Assist, o
   assistente do Home Assistant. A recusa da assistente é um filtro de palavras, só uma
   proteção extra: pode falhar com uma transcrição errada ou um apelido do aparelho. No
+  computador ela só cai se você liberar nos ajustes (vem bloqueado). No
   satélite, ela vale no modo WebSocket e não é garantida no modo ESPHome.
 - **O token do Home Assistant** fica em texto simples em
   `%USERPROFILE%\.openjarvis\cloud-keys.env`. Crie um só para a assistente, com um usuário

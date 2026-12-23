@@ -60,6 +60,7 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | Variável | Na tela | Para quê | Valores | Padrão | Observação |
 | --- | --- | --- | --- | --- | --- |
 | `HOME_ASSISTANT_URL` | Endereço do Home Assistant | O mesmo que você usa no navegador. | texto | vazio | - |
+| `ASSISTANT_LOCKS` | Portões, trancas e fechaduras | Vem bloqueado. Liberado, só vale falando ou digitando neste PC, e quem aciona é o Home Assistant, nunca o modelo de IA. | vazio, `frase`, `tudo` | vazio | - |
 | `HOME_ASSISTANT_TOKEN` | Chave do Home Assistant | No Home Assistant: seu perfil > Segurança > Tokens de acesso de longa duração. | segredo | vazio | - |
 | `HOME_ASSISTANT_AGENT` | Assistente da casa | Quem responde quando a frase não é um comando simples. | texto | vazio | - |
 | `HOME_ASSISTANT_FALLBACK_AGENTS` | Assistentes reservas | Tentados em ordem quando o principal falha, separados por vírgula. | texto | vazio | - |

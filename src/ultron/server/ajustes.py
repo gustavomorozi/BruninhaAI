@@ -3,8 +3,8 @@
 Cada opção vive em uma linha do cloud-keys.env. O catálogo alimenta a tela, a tabela de
 docs/CONFIGURACAO.md (``python -m ultron.server.ajustes``) e o teste que confere o .env.example.
 
-Segredos entram e nunca saem: a leitura só diz se estão configurados. A recusa de portões,
-portas e cadeados não é opção e não aparece aqui.
+Segredos entram e nunca saem: a leitura só diz se estão configurados. Portões, trancas e
+fechaduras vêm bloqueados; liberar é uma escolha, confirmada na tela.
 """
 
 from __future__ import annotations
@@ -121,6 +121,14 @@ CATALOGO: tuple[Opcao, ...] = (
     # Casa
     Opcao("HOME_ASSISTANT_URL", "Endereço do Home Assistant", "O mesmo que você usa no navegador.",
           "endereco", "casa", exemplo="http://homeassistant.local:8123", maximo=200),
+    Opcao("ASSISTANT_LOCKS", "Portões, trancas e fechaduras",
+          "Vem bloqueado. Liberado, só vale falando ou digitando neste PC, e quem aciona é o Home "
+          "Assistant, nunca o modelo de IA.", "escolha", "casa", exporta=False,
+          escolhas=(("", "Bloqueado"),
+                    ("frase", "Só com a frase e a palavra-chave que eu criei no Home Assistant"),
+                    ("tudo", "Permitir tudo, com um \"sim\" antes de abrir ou fechar")),
+          aviso="Quem estiver perto do microfone, ou uma gravação, pode conseguir abrir sua casa. "
+          "Confira sempre com os olhos se abriu ou fechou."),
     Opcao("HOME_ASSISTANT_TOKEN", "Chave do Home Assistant",
           "No Home Assistant: seu perfil > Segurança > Tokens de acesso de longa duração.", "segredo", "casa"),
     Opcao("HOME_ASSISTANT_AGENT", "Assistente da casa",

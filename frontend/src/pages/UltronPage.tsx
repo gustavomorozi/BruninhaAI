@@ -156,6 +156,10 @@ function comNomes(fonte: (nomes: string) => string) {
   };
 }
 const NEW_CHAT = comNomes((NOMES) => String.raw`^\W*((?:${NOMES})\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*((?:${NOMES})\W+)?forget (this|our) (conversation|chat)\W*$|^\W*((?:${NOMES})\W+)?((começar|comece|iniciar|inicie) )?(uma )?(nova conversa|conversa nova)\W*$|^\W*((?:${NOMES})\W+)?(esqueça|esquece|apague|apaga) (essa|esta|a nossa|nossa) conversa\W*$`);
+// A frase do portão pode levar a palavra-chave da casa: não aparece na tela, no histórico nem no diário.
+const PORTAO = /port(?:ão|ao|ãozinho|aozinho|ões|oes)(?![a-zà-ú])/i;
+// ela perguntou o lado ou a palavra-chave: a próxima fala também é segredo
+const PEDE_PORTAO = /(?:dois portões|palavra-chave)\?\s*$/;
 const FOLLOW_UP_MS = 0; // sempre exige "Ultron" (sem janela de continuação)
 // Saying just one of these while Ultron talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b|\b(aprenda|aprende|aprender|grave|grava|gravar|registre|registrar) (a )?minha voz\b/i;
@@ -490,6 +494,7 @@ export function UltronPage() {
   const vigiaRef = useRef(new VigiaEscuta());
   const ouviuEmRef = useRef(0); // quando o navegador deu o último texto
   const heardRef = useRef<(said: string) => void>(() => {});
+  const portaoRef = useRef(0); // até quando a fala pode ser o resto do pedido do portão
   const soNomeRef = useRef(false); // disse só o nome: o pedido vem na fala seguinte
   const awakeRef = useRef(0); // follow-ups skip the wake word until this time
   const confirmaRef = useRef(0); // até quando um "sim" ou "não" vale sem o nome
@@ -676,6 +681,8 @@ export function UltronPage() {
     }
     // After Ultron stops, a short answer like "send"/"cancel" is the user,
     // even though the draft read-back contains those words.
+    // "portão esquerdo" responde a "dois portões?", não é ela repetindo
+    if (phaseRef.current === 'listening' && Date.now() < portaoRef.current && /\d|esquerd|direit/i.test(heard)) return false;
     if (phaseRef.current === 'listening' && /^\s*(send|yes|yeah|ok|cancel|no|nope|haan|nahi|stop|envia|enviar|sim|pode|cancela|cancelar|não|nao|pare|chega)(?![\p{L}\p{N}])/iu.test(heard)) return false;
     const reply: string[] = plain(spokenRef.current).match(WORD) ?? [];
     const all: string[] = plain(heard).match(WORD) ?? [];
@@ -773,8 +780,9 @@ export function UltronPage() {
     const diario = (evento: string, motivo: string, said: string, inicio: number) => {
       const falta = Math.max(awakeRef.current, perguntaRef.current) - Date.now();
       const perto = falta > -90000 || chamou(said) || said.toLowerCase().includes(getMarca().name.toLowerCase().slice(0, 4));
-      anotaEscuta({ evento, motivo, falta_ms: Math.max(falta, -999999), falou_ms: inicio ? Date.now() - inicio : 0, palavras: said.split(' ').length, texto: perto ? said : '' });
-      if (perto && !/port(?:ão|ao|ões|oes)/i.test(said)) gravaVoz(evento, trecho);
+      const segredo = PORTAO.test(said) || Date.now() < portaoRef.current;
+      anotaEscuta({ evento, motivo, falta_ms: Math.max(falta, -999999), falou_ms: inicio ? Date.now() - inicio : 0, palavras: said.split(' ').length, texto: perto && !segredo ? said : '' });
+      if (perto && !segredo) gravaVoz(evento, trecho);
     };
     const commit = () => {
       timer = undefined;
@@ -998,10 +1006,10 @@ export function UltronPage() {
         recogRef.current.abort(); // o fim normal abre uma sessão nova
       }
       const prazo = new Promise<never>((_, falha) => window.setTimeout(() => falha(new Error('demorou')), 12000));
-      void Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav'), prazo])
+      void Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav', settingsRef.current.lang.slice(0, 2), true), prazo])
         .then(async ({ text }) => {
           const said = semAviso(stripEcho((text || '').trim()));
-          const segredo = /port(?:ão|ao|ões|oes)/i.test(said);
+          const segredo = PORTAO.test(said) || Date.now() < portaoRef.current;
           const nota = (evento: string, motivo: string) =>
             anotaEscuta({ evento, motivo: segredo ? `${motivo} (portão)` : motivo, palavras: said.split(' ').length, texto: segredo ? '' : said });
           if (vezRef.current !== vez || phaseRef.current !== 'listening') return; // o navegador acordou
@@ -1176,7 +1184,9 @@ export function UltronPage() {
       orbRef.current.effort = 'easy';
       orbRef.current.tools = 0;
       go('thinking');
-      say({ role: 'user', text });
+      const segredo = PORTAO.test(text) || Date.now() < portaoRef.current;
+      const visivel = segredo ? '(pedido do portão)' : text;
+      say({ role: 'user', text: visivel });
       if (LEARN_VOICE.test(text)) setTour(VOICE);
 
       if (NEW_CHAT.test(text)) {
@@ -1201,6 +1211,7 @@ export function UltronPage() {
         { role: 'assistant', content: `I am ${getMarca().name}, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
       ];
       const messages = [{ role: 'system', content: systemPrompt(s) }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
+      if (segredo) historyRef.current[historyRef.current.length - 1] = { role: 'user', content: visivel };
 
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
@@ -1336,8 +1347,9 @@ export function UltronPage() {
         // desktop app) and dropped it: take the misheard line back out, quietly.
         // (Real failures never come back empty: they say sorry or use the local model.)
         historyRef.current.pop();
-        setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignorado “${text}” (minha própria voz).` }]);
+        setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignorado “${visivel}” (minha própria voz).` }]);
       }
+      portaoRef.current = PEDE_PORTAO.test(full) ? Date.now() + 60000 : 0;
       speak(pending);
       await playing;
 
@@ -1346,7 +1358,7 @@ export function UltronPage() {
       orbRef.current.effort = 'easy';
       // History goes back to the cloud, so store it without the creator's name.
       historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full) });
-      if (full) void logTurn(text, cleanForSpeech(full, s.creator)); // PC and phone share it
+      if (full) void logTurn(visivel, cleanForSpeech(full, s.creator)); // PC and phone share it
       awakeRef.current = Date.now() + (pediuEscuta(full) ? ESCUTA_MS : soNomeRef.current ? SO_NOME_DEPOIS_MS : FOLLOW_UP_MS);
       // conta do fim da fala; interromper antes disso já saiu pelo runId
       confirmaRef.current = pendente ? Date.now() + pendente * 1000 : 0;
@@ -1460,7 +1472,7 @@ export function UltronPage() {
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('parecia ruído');
       confirmaRef.current = 0; // a janela vale para uma resposta só
       perguntaRef.current = 0;
-      console.info('[ultron] heard:', JSON.stringify(said));
+      console.info('[ultron] heard:', PORTAO.test(said) || Date.now() < portaoRef.current ? '(portão)' : JSON.stringify(said));
       setDigitado(false);
       await respond(said);
     },

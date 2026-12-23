@@ -71,8 +71,9 @@ palavra de ativação é gerada do nome, sempre com escape. "Ultron" só acorda 
 ## Caminho de um pedido
 
 1. A tela ouve o tempo todo e só reage a uma frase com o nome da assistente.
-2. Antes de tudo, um filtro de palavras recusa pedidos sobre portões, portas e cadeados. Não há
-   opção para desligar, mas ele é só uma proteção extra: a real é não expô-los ao Assist.
+2. Antes de tudo, um filtro de palavras recusa pedidos sobre portões, portas e cadeados. Vem
+   ligado e só a pessoa o libera, nos ajustes (`ASSISTANT_LOCKS`, em `portao.py`). É só uma
+   proteção extra: a real é não expô-los ao Assist.
 3. Comandos do PC ficam nas ferramentas locais.
 4. O resto vai ao HA: primeiro as frases fixas (`conversation.home_assistant`), depois o
    agente de `HOME_ASSISTANT_AGENT`.
