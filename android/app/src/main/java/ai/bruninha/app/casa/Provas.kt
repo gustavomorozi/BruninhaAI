@@ -2,7 +2,6 @@ package ai.bruninha.app.casa
 
 import ai.bruninha.app.seguranca.FiltroTrancas
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 import java.text.Normalizer
 import java.time.DateTimeException
@@ -33,7 +32,8 @@ internal object Falas {
         """\b(?:(?:re|des)?lig(?:a|ar|ue|uem)|acend(?:e|er|a)|apag(?:a|ar|ue)|(?:des)?ativ(?:a|ar|e)|aument(?:a|ar|e)|""" +
             """abaix(?:a|ar|e)|diminu(?:i|ir|a)|sob(?:e|ir)|suba|desc(?:e|er|a)|paus(?:a|ar|e)|par(?:ar|e)|coloc(?:a|ar)|coloque|""" +
             """bot(?:a|ar|e)|poe|mud(?:a|ar|e)|troc(?:a|ar)|troque|deix(?:a|ar|e)|ajust(?:a|ar|e)|abr(?:e|ir|a)|fech(?:a|ar|e)|""" +
-            """inici(?:a|ar|e)|toc(?:a|ar)|toque|regul(?:a|ar|e)|execut(?:a|ar|e)|rod(?:a|ar|e)|limp(?:a|ar|e)|aspir(?:a|ar|e)|""" +
+            """inici(?:a|ar|e)|toc(?:a|ar)|toque|regul(?:a|ar|e)|escurec\w+|clare(?:ia|ar|ie)|silenci(?:a|ar|e)|reduz\w*|defin(?:a|e|ir)|esquent(?:a|ar|e)|""" +
+            """esfri(?:a|ar|e)|resfri(?:a|ar|e)|aquec(?:e|er|a)|execut(?:a|ar|e)|rod(?:a|ar|e)|limp(?:a|ar|e)|aspir(?:a|ar|e)|""" +
             """turn|switch|dim|set|open|close|start|stop|play|pause|run|activate)\b""",
     )
     private val PERGUNTA = Regex("""\?|\b(?:esta|estao|ta|tao|ficou|ficaram|tem|qual|quais|quant\w+|como|onde|quando|sera|is|are|what|which|how)\b""")
@@ -47,11 +47,13 @@ internal object Falas {
         """\b(?:pronto(?! para)|prontinho|feito|(?:re|des)?lig(?:uei|ando|amos)|apag(?:uei|ando|amos)|acend(?:i|endo|emos)|""" +
             """(?:des)?ativ(?:ei|ando)|coloquei|colocando|ajust(?:ei|ando)|aument(?:ei|ando)|diminui|diminuindo|abaix(?:ei|ando)|""" +
             """inici(?:ei|ando)|paus(?:ei|ando)|toquei|tocando|execut(?:ei|ando)|mud(?:ei|ando)|troquei|deixei|parei|abri|abrindo|""" +
-            """fech(?:ei|ando)|regulei|done|i(?:'ve| have)? (?:turned|set|started|stopped|paused|opened|closed))\b""",
+            """fech(?:ei|ando)|regulei|reduz(?:i|indo)|defin(?:i|indo)|subi|subindo|baix(?:ei|ando)|escureci|clareei|silenciei|""" +
+            """configurei|alterei|esquentei|esfriei|acion(?:ei|ando)|done|all set|""" +
+            """i(?:'ve| have)? (?:turned|switched|set|started|stopped|paused|opened|closed|dimmed|lowered|raised|adjusted|changed))\b""",
     )
     private val RESULTADO = Regex(
         """\b(?:(?:re|des)?ligad|apagad|acendid|acionad|(?:des)?ativad|ajustad|colocad|aumentad|diminuid|executad|iniciad|""" +
-            """pausad|fechad|mudad|alterad|definid|configurad)[oa]s?\b|\baces[oa]s?\b|\babert[oa]s?\b|\bturned\b|\bis (?:now )?(?:on|off)\b""",
+            """pausad|fechad|mudad|alterad|definid|configurad|escurecid|claread|reduzid|silenciad|baixad|esquentad|esfriad)[oa]s?\b|\baces[oa]s?\b|\babert[oa]s?\b|\bturned\b|\bis (?:now )?(?:on|off)\b""",
     )
 
     fun erroDeProvedor(fala: String) = ERRO.containsMatchIn(fala)
@@ -65,7 +67,16 @@ internal object Falas {
         val p = liso(pedido)
         // "boa noite" ... "luzes apagadas": só uma pergunta de estado explica o resultado sem ação.
         if (!ORDEM.containsMatchIn(p)) return PERGUNTA.containsMatchIn(p) || !RESULTADO.containsMatchIn(dito)
-        return !RESULTADO.containsMatchIn(dito) && (f.trimEnd().endsWith("?") || NEGA.containsMatchIn(f))
+        // "Baixei a luz. Quer mais algo?" não é só uma pergunta.
+        return !RESULTADO.containsMatchIn(dito) && (SO_PERGUNTA.matches(f) || NEGA.containsMatchIn(f))
+    }
+
+    private val SO_PERGUNTA = Regex("""[^.!?;:\n]*\?\s*""")
+
+    /** A IA de conversa não aciona nada: true se a fala parece dizer que acionou. */
+    fun fingeAcao(pedido: String, fala: String): Boolean {
+        val dito = NEGADO.replace(liso(fala), " ")
+        return ORDEM.containsMatchIn(liso(pedido)) && (AFIRMA.containsMatchIn(dito) || RESULTADO.containsMatchIn(dito))
     }
 
     // Cortesia e ligação nas pontas: "e desliga também o ar por favor" é a frase pronta "desliga o ar".
@@ -197,8 +208,5 @@ internal object Mudancas {
     }
 }
 
-internal fun json(texto: String): JSONObject? = try {
-    JSONObject(texto)
-} catch (_: JSONException) {
-    null
-}
+/** runCatching: um JSON muito aninhado estoura a pilha, e isso não é uma Exception. */
+internal fun json(texto: String): JSONObject? = runCatching { JSONObject(texto) }.getOrNull()

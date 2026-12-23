@@ -66,7 +66,7 @@ class VozCasa(
             if (withTimeoutOrNull(PRAZO_PREPARAR) { pronto.await() } != true) return false
             // calar() durante o preparo já encerrou o fim.
             if (fim.isCompleted) return fim.await()
-            return comFoco(contexto) {
+            return comFoco(contexto, ::calar) {
                 if (velocidade != 1f) {
                     runCatching { tocador.playbackParams = PlaybackParams().setSpeed(velocidade) }
                 }

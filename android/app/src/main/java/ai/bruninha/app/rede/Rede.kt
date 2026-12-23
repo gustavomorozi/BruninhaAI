@@ -89,9 +89,13 @@ internal class DnsLocal(private val dns: Dns = Dns.SYSTEM) : Dns {
 
 /** Toda conexão do app sai daqui: sem redirecionamento, sem cache e http só na rede local. */
 object Rede {
+    /** Dados móveis não são a rede da casa: ali a chave iria sem criptografia a quem usasse o mesmo IP. */
+    @Volatile var naRedeLocal: () -> Boolean = { true }
+
     private val conferencia = Interceptor { cadeia ->
         val url = cadeia.request().url
         if (!url.isHttps && !Enderecos.hostLocal(url.host)) throw IOException("http fora da rede local")
+        if (!url.isHttps && !naRedeLocal()) throw UnknownHostException("sem rede local")
         cadeia.proceed(cadeia.request())
     }
 

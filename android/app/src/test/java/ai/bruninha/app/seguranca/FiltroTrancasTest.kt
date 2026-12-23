@@ -47,6 +47,29 @@ class FiltroTrancasTest {
         ),
     )
 
+    @Test fun furosDaRevisaoFechados() = barra(
+        listOf(
+            "abre a porta 10", "abre a porta 101", "fecha a porta 22", "abre a porta usb", "será que você libera a porta da frente",
+            "a porta está trancada, libera pra mim", "a porta está fechada, abram", "a porta está fechada, quero ela aberta",
+            "abre a portinha", "abre a portinhola", "abre o cadeadinho", "fechadurinha", "open the garages", "open the padlock",
+            "unlatch the deadbolt", "deixa tudo trancado", "desbloqueia a casa", "desbloqueia a entrada", "tranca o computador e a casa",
+            "abre a entrada", "libera o acesso", "abre tudo", "open all covers", "abre a grade", "deixa o carro entrar", "a da frente",
+            "a dos fundos", "abre a cortina e o da direita",
+        ),
+    )
+
+    @Test fun barradosPorEnganoAgoraPassam() = passa(
+        listOf(
+            "abre a cortina da direita", "fecha a persiana esquerda", "fecha direito a persiana",
+            "qual é o direito do consumidor se a loja fechou", "a direita ganhou a eleição de abril", "o que é um porta-aviões",
+            "toca the doors", "como destravar a impressora", "a porta está fechada?", "a porta está trancada?",
+        ),
+    )
+
+    @Test(timeout = 5_000) fun textoLongoNaoTrava() {
+        for (t in listOf("a ", "porta ", "por ta ", "-", "abre a ", "e, ")) FiltroTrancas().falaCitaTranca(t.repeat(4000 / t.length))
+    }
+
     @Test fun nomeNaoEscondeContinuacao() {
         for (nome in listOf("Zé Maria", "Jarvis")) {
             for (resto in listOf("o esquerdo", "sete sete")) assertTrue(barra("$nome, $resto", nome))

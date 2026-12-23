@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 
 /** O que depende do sistema: assistente digital do aparelho e botão sobre outros apps. */
@@ -25,6 +26,23 @@ object Sistema {
             .map { Intent(it) }
             .firstOrNull { it.resolveActivity(c.packageManager) != null }
             ?: Intent(Settings.ACTION_SETTINGS)
+
+    private var toque = Long.MIN_VALUE / 2
+
+    /** Antes de abrir o painel por um toque na bolha ou no atalho. */
+    fun marcarToque() {
+        toque = SystemClock.elapsedRealtime()
+    }
+
+    /**
+     * O painel pode ser aberto por qualquer aplicativo. Só ouve sozinho se a pessoa tocou aqui ou se
+     * escolheu a BruninhaAI como assistente do aparelho; senão espera o toque no microfone.
+     */
+    fun podeOuvirSozinho(c: Context): Boolean {
+        val tocou = SystemClock.elapsedRealtime() - toque < 5_000
+        toque = Long.MIN_VALUE / 2
+        return tocou || eAssistente(c)
+    }
 
     fun podeSobrepor(c: Context): Boolean = Settings.canDrawOverlays(c)
 

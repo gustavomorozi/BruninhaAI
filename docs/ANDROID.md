@@ -68,8 +68,9 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
 - **Chaves**: cifradas com uma chave do cofre do Android (Keystore), que não sai do aparelho. Não aparecem na tela
   depois de salvas e ficam fora de backup. Cada uma só vai ao endereço para o qual foi salva: mudou o endereço, é
   preciso pôr a chave de novo.
-- **Sem criptografia (http)**: só para endereço de rede local, com aviso. O aplicativo não sabe em qual Wi-Fi você
-  está: em outra rede, um aparelho com o mesmo endereço receberia o pedido e a chave da casa. Para usar fora de casa, use um endereço `https`.
+- **Sem criptografia (http)**: só para endereço de rede local, com aviso. Com dados
+  móveis ele nem tenta. Mas o aplicativo não sabe em qual Wi-Fi você está: em outro, um aparelho com o mesmo endereço
+  receberia o pedido e a chave da casa. Saindo muito com o celular, prefira `https`. Para usar fora de casa, use um endereço `https`.
 - **Certificado próprio** (autoassinado) não é aceito.
 - **Portões e fechaduras**: não há opção de liberar no celular.
 

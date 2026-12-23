@@ -69,7 +69,7 @@ class VozAndroid(contexto: Context) : Voz {
         motorAberto.setSpeechRate(velocidade)
         motorAberto.setAudioAttributes(ATRIBUTOS_FALA)
 
-        return comFoco(contexto) {
+        return comFoco(contexto, ::calar) {
             var ok = true
             for (parte in dividir(limpo, TextToSpeech.getMaxSpeechInputLength() - 1)) {
                 if (minha != geracao) break

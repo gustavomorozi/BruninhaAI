@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        window.decorView.filterTouchesWhenObscured = true
     }
 
     override fun onResume() {

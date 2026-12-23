@@ -14,6 +14,7 @@ import ai.bruninha.app.base.Ouvido
 import ai.bruninha.app.base.RespostaCasa
 import ai.bruninha.app.base.Segredos
 import ai.bruninha.app.base.Voz
+import ai.bruninha.app.casa.Falas
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Enderecos
 import ai.bruninha.app.seguranca.FiltroTrancas
@@ -63,6 +64,7 @@ class Assistente(
     private val _estado = MutableStateFlow(EstadoTela())
     val estado: StateFlow<EstadoTela> = _estado
     private var tarefa: Job? = null
+    private var ultimoAviso: Job? = null
     private var proximo = 0L
     private var casaFora: Pair<Acesso, Long>? = null
     private val conversa = ArrayDeque<Fala>()
@@ -140,7 +142,8 @@ class Assistente(
         ouvido.cancelar()
         voz.calar()
         descansar()
-        if (pensando) avisar("Parei de esperar. Se era um pedido da casa, confira se ele já foi feito.")
+        // No histórico, e não como aviso: o próximo pedido apagaria o aviso.
+        if (pensando) mostrar(Origem.APP, PAREI)
     }
 
     fun limpar() {
@@ -154,10 +157,10 @@ class Assistente(
 
     private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean): Pair<Origem, String> {
         val a = guarda.ajustes.value
-        if (filtro.recusa(pedido, a.nome, anterior)) return Origem.APP to FiltroTrancas.RECUSA
+        if (withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) return Origem.APP to FiltroTrancas.RECUSA
         val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to acessoIa(a) }
 
-        if (respondeACasa || Rota.pedeCasa(pedido)) {
+        if (respondeACasa || Rota.pedeCasa(pedido, a.nome)) {
             acesso ?: return Origem.APP to SEM_CASA
             return Origem.CASA to dizer(casa.pedir(acesso, pedido, a.idioma, a.haAgente))
         }
@@ -180,7 +183,7 @@ class Assistente(
             conversa += Fala(true, pedido)
             conversa += Fala(false, resposta)
             while (conversa.size > MEMORIA) conversa.removeFirst()
-            Origem.IA to resposta
+            Origem.IA to if (Falas.fingeAcao(pedido, resposta)) "${resposta.trimEnd()} $NADA_FEITO" else resposta
         } catch (e: FalhaIa) {
             Origem.APP to e.message.orEmpty()
         }
@@ -188,7 +191,11 @@ class Assistente(
 
     private fun avisarEscuta(ouvindo: Boolean, letras: Int = 0) {
         if (!guarda.ajustes.value.avisarCasa) return
-        escopo.launch { withContext(fundo) { acessoCasa() }?.let { casa.avisarEscuta(it, ouvindo, letras) } }
+        val antes = ultimoAviso
+        ultimoAviso = escopo.launch {
+            antes?.join() // na ordem: senão a luz ficaria em "ouvindo"
+            withContext(fundo) { acessoCasa() }?.let { casa.avisarEscuta(it, ouvindo, letras) }
+        }
     }
 
     /** Lê o cofre: fora da thread principal. */
@@ -219,6 +226,8 @@ class Assistente(
         const val MAXIMO = 1000
         private const val MEMORIA = 16
         private const val DESCANSO = 180_000L
+        const val NADA_FEITO = "Atenção: aqui eu só converso, e nada foi acionado na casa."
+        const val PAREI = "Parei de esperar. Se era um pedido da casa, confira se ele já foi feito."
         const val SEM_CASA = "O Home Assistant ainda não está configurado, então nada foi feito. Abra os ajustes, em Casa."
         const val SEM_IA = "Ainda não tenho um provedor de IA para conversar. Abra os ajustes, em Conversa."
 

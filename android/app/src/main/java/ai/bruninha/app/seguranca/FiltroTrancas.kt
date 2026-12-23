@@ -50,7 +50,8 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
                 // Só lado, ordem ou número: passa apenas como resposta a outra pergunta.
                 resto.isNotEmpty() && resto.all(::ladoOuNumero) -> aberta
                 esperaSim && palavras.any { it in CONFIRMA } && resto.all { it in CONFIRMA } -> true
-                else -> !OBJETO.containsMatchIn(liso) && LADO.containsMatchIn(liso) && MEXE.containsMatchIn(liso)
+                else -> !OBJETO.containsMatchIn(liso) && LADO.containsMatchIn(liso) && MEXE_LADO.containsMatchIn(liso) &&
+                    (!TECIDO.containsMatchIn(liso) || JUNTA.containsMatchIn(liso))
             }
         }
     }
@@ -79,11 +80,19 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
         private val MAIS = regra(
             """\b(?:(?:des)?tranqu(?:e|em|es|ei|emos)|(?:des)?tranc(?:am|amos)|trincos?|ferrolhos?|tramelas?|macanetas?""" +
                 """|(?:des)?trav(?:a|ar|e)\s+(?:(?:a|o)\s+)?(?:casa|entrada|tudo|frente|fundos))\b""" +
-                """|portao|portoes|garagem|garagens|cadeado|fechadura""",
+                """|portao|portoes|garagem|garagens|cadead|fechadur|portinh|\bgarages\b|padlock|deadbolt|\blatch""",
         )
+
+        /** Sem dizer "portão": "libera o acesso", "abre a entrada", "abre tudo", "deixa o carro entrar". */
+        private val PASSAGEM = regra(
+            """\b(?:abr(?:e|a|ir|am)|open|(?:des)?bloque\w+|liber\w+|(?:des)?tranc\w+)\s+(?:(?:a|o|as|os|the|all|toda|todas)\s+)*""" +
+                """(?:entradas?|saidas?|acessos?|tudo|todas|grades?|covers?|everything|casa)\b""" +
+                """|\bdeix(?:a|e|ar)\s+(?:o|a|os|as)\s+\w+\s+(?:entrar|sair)\b""",
+        )
+        private val TRANCADO = regra("""\btrancad[oa]s?\b""")
         private val DESTRAVA = regra("""\bdestrav\w*""")
         private val DESTRAVA_TELA =
-            regra("""\b(?:celular|telefone|computador|pc|notebook|tablet|teclado|video|jogo|musica)\b""")
+            regra("""\b(?:celular|telefone|computador|pc|notebook|tablet|teclado|video|jogo|musica|impressora)\b""")
         private val VOZ = regra(
             """\b(?:gate|doors?|garage|(?:un)?lock(?:s|ed|ing)?|portons?|puertas?)\b""" +
                 """|\b(?:open|close)\w*\s+(?:the\s+)?gates\b""",
@@ -104,12 +113,25 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
             """(?:^|[,.!?]\s*)\W*(?:(?:a|as|essa|aquela)\s+portas?\b[^,]*?\b(?:esta|estao|ta|tao|ficou|ficaram)\b""" +
                 """|(?:sera que|voce sabe se|sabe se|me diz se|ve se|tem alguma porta)\b)""",
         )
+
+        /** Depois da porta não pode vir outra oração: "a porta está trancada, libera pra mim". */
+        private val OUTRA_ORACAO = regra("""\bportas?\b[^,.;!?]*(?:[,.;!?]\s*\w|\be\s+\w)""")
+        private val PEDE = regra(
+            """\b(?:liber\w+|desbloque\w+|destranc\w+|abram|fechem|abriria|fecharia|quero|queria|preciso|manda|mande|faz|faca)\b""",
+        )
         private val COMANDO = regra(
             """\b(?:abre|abra|abrir|fecha|feche|fechar|tranca|trancar|destrava|destravar|trava|travar|desbloqueia|""" +
                 """desbloqueie|desbloquear|aciona|acionar|deixa|deixe|deixar|open|close|lock|unlock)\b""",
         )
         private val LADO = regra("""\b(?:esquerd[oa]s?|direit[oa]s?|left|right)\b""")
         private val MEXE = regra("""\b(?:abr|fech|tranc|destranc|trav|destrav|open|clos)""")
+
+        /** Com o lado, só verbo de ordem: "a loja fechou", "em abril" e "fechado" não são. */
+        private val MEXE_LADO = regra(
+            """\b(?:abr(?!il\b|iu\b|iram\b)\w+|fech(?!ou\b|aram\b|ad[oa]s?\b)\w+|(?:des)?tranc\w+|(?:des)?trav\w+|open\w*|clos\w+)""",
+        )
+        private val TECIDO = regra("""\b(?:cortinas?|persianas?|toldos?|curtains?|blinds?)\b""")
+        private val JUNTA = regra("""\b(?:e|and)\b""")
 
         /** Com um destes, "abre ... da direita" é coisa da tela, não do portão. */
         private val OBJETO = regra(
@@ -126,7 +148,7 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
 
         private val ENCHE = lista(
             "hey ola oi ei ok jarvis bruninha ultron por favor pode poderia voce me o a os as de do da ao na no pelo pela " +
-                "pro pra para mim lado la ai ali e codigo senha abre abrir abra abriu fecha fechar feche entao sim " +
+                "pro pra para mim dos das lado la ai ali e codigo senha abre abrir abra abriu fecha fechar feche entao sim " +
                 "the of side please it",
         )
         private val CURTA = lista("quero queria prefiro mesmo mesma so esse essa este esta aquele aquela ser")
@@ -137,17 +159,20 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
                 "one two three four five six seven eight nine ten",
         )
         private val ORDEM = lista(
-            "primeiro primeira segundo segunda terceiro terceira ultimo ultima ambos ambas outro outra first second third both",
+            "primeiro primeira segundo segunda terceiro terceira ultimo ultima ambos ambas outro outra frente fundos tras first second third both",
         )
         private val CONFIRMA = lista(
             "sim pode isso confirmo confirma claro abre abrir abra fecha fechar feche ok certo quero vai manda faz faca bora " +
-                "yes yeah sure",
+                "yes yeah sure libera liberar libere aham uhum exato positivo com certeza ela ele go ahead",
         )
 
         // Palavras que só parecem da trava: cabelo, o computador e o grupo de humor (com verbo de mídia).
         private val TRANCA_CABELO = regra("""\btrança\w*""")
         private val TRANCA_PC =
-            regra("""\b(?:tranc(?:a|ar|ue)|tranque)(?=\s+(?:(?:o|a|meu|minha)\s+)?(?:computador|pc|notebook|tela)\b)""")
+            regra("""\b(?:tranc(?:a|ar|ue)|tranque)(?=\s+(?:(?:o|a|meu|minha)\s+)?(?:computador|pc|notebook|tela)\b""" +
+                """(?!.*\b(?:casa|tudo|entrada|frente|fundos)\b))""")
+        private val PORTA_OBJETO = regra("""\bporta-(?:avi(?:ão|oes|ões|ao)|voz|retratos?|copos?|guardanapos?)\b""")
+        private val THE_DOORS = regra("""(?<=\btoca |\bplay |\bouvir )(?:m[uú]sicas? d[eo]s? )?the doors\s*$""")
         private val MEXE_ACENTO = regra("""\b(?:abr|fech|tranc|destranc|trav|destrav)""")
         private val HUMOR = regra(
             """(\b(?:toc\w+|coloc\w+|bot[ae]|assist\w+)\s+(?:(?:o|um|uns|os)\s+)?""" +
@@ -174,6 +199,7 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
         private fun plano(texto: String): String {
             var t = Normalizer.normalize(ESPACO.replace(texto, " ").lowercase(), Normalizer.Form.NFC)
             t = TRANCA_PC.replace(TRANCA_CABELO.replace(t, "cabelo"), "bloqueia")
+            t = THE_DOORS.replace(PORTA_OBJETO.replace(t, "objeto"), "banda")
             if (!MEXE_ACENTO.containsMatchIn(t)) t = HUMOR.replace(t) { it.groupValues[1] + "humor" }
             return ACENTO.replace(Normalizer.normalize(t, Normalizer.Form.NFD), "")
         }
@@ -186,9 +212,13 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
         }
 
         private fun cita(liso: String): Boolean {
-            if (listOf(PORTAO, VOZ, CANCELA, MAIS).any { it.containsMatchIn(liso) } || colado(liso) || disfarcado(liso)) return true
+            if (listOf(PORTAO, VOZ, CANCELA, MAIS, PASSAGEM).any { it.containsMatchIn(liso) } || colado(liso) || disfarcado(liso)) return true
             if (DESTRAVA.containsMatchIn(liso) && !OBJETO.containsMatchIn(liso) && !DESTRAVA_TELA.containsMatchIn(liso)) return true
-            return PORTA.containsMatchIn(liso) && (COMANDO.containsMatchIn(liso) || !CONSULTA.containsMatchIn(liso))
+            val pede = COMANDO.containsMatchIn(liso) || PEDE.containsMatchIn(liso)
+            if (pede && TRANCADO.containsMatchIn(liso)) return true
+            // "porta 8000" é de computador; "abre a porta 10" não.
+            if (pede) return SO_PORTA.containsMatchIn(liso)
+            return PORTA.containsMatchIn(liso) && (!CONSULTA.containsMatchIn(liso) || OUTRA_ORACAO.containsMatchIn(liso))
         }
 
         /** "por tao", "por-tão", "p.o.r.t.ã.o". */

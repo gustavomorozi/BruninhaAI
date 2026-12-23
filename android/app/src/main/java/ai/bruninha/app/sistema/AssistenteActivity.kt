@@ -54,7 +54,7 @@ class AssistenteActivity : ComponentActivity() {
             return
         }
         // Só uma vez por abertura: girar a tela não volta a ouvir.
-        ouvirPendente = savedInstanceState?.getBoolean(OUVIR) ?: true
+        ouvirPendente = savedInstanceState?.getBoolean(OUVIR) ?: Sistema.podeOuvirSozinho(this)
         pedindoMicrofone = savedInstanceState?.getBoolean(PEDINDO) ?: false
         val transparente = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(transparente, transparente)
@@ -82,17 +82,17 @@ class AssistenteActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         indoParaOApp = false
-        ouvirPendente = true // o onResume vem em seguida
+        ouvirPendente = Sistema.podeOuvirSozinho(this) // o onResume vem em seguida
     }
 
     override fun onStart() {
         super.onStart()
-        if (ouvirPendente && bloqueado()) desbloquear()
+        if (bloqueado()) desbloquear()
     }
 
     override fun onResume() {
         super.onResume()
-        ouvirSeDer()
+        if (bloqueado()) desbloquear() else ouvirSeDer()
     }
 
     override fun onPause() {

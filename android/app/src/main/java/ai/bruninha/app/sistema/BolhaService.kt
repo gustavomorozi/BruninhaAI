@@ -243,6 +243,7 @@ class BolhaService : Service() {
     }
 
     private fun abrirPainel() {
+        Sistema.marcarToque()
         runCatching {
             startActivity(Intent(this, AssistenteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }

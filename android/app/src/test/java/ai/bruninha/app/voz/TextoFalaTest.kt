@@ -17,6 +17,12 @@ class TextoFalaTest {
         assertEquals("", limparParaFala("\uD83D\uDC4D"))
     }
 
+    @Test(timeout = 5_000)
+    fun textoHostilNaoTrava() {
+        assertEquals("a. b", limparParaFala("a\n|---|:--|\nb"))
+        for (t in listOf("-", "\n", "[", "_", "*", " ", "www.", "```\n")) limparParaFala(t.repeat(20_000) + "x")
+    }
+
     @Test
     fun mantemGrausENumeros() {
         assertEquals("Faz 25 °C e 3-4 mm.", limparParaFala("Faz 25 °C e 3-4 mm."))

@@ -1,10 +1,9 @@
 package ai.bruninha.app.voz
 
-private val LINK = Regex("!?\\[([^\\]]*)\\]\\([^)]*\\)")
+private val LINK = Regex("!?\\[([^\\]]{0,300})\\]\\([^)]{0,2000}\\)")
 private val URL = Regex("<?(https?://|www\\.)[^\\s)>\\]]*[^\\s)>\\].,;:!?]>?")
-private val CERCA = Regex("(?m)^\\s*```.*$")
-private val INICIO = Regex("(?m)^\\s*(#{1,6}\\s+|>\\s*|[-*+•]\\s+)")
-private val SEPARADOR = Regex("(?m)^[\\s|:-]*-{3,}[\\s|:-]*$")
+private val INICIO = Regex("^(#{1,6}\\s+|>\\s*|[-*+•]\\s+)")
+private const val MAXIMO = 8000
 private val SUBLINHA = Regex("(?<![\\p{L}\\p{N}])_+|_+(?![\\p{L}\\p{N}])")
 private val MARCAS = Regex("\\*+|`+|~~")
 private val ESPACOS = Regex("\\s+")
@@ -13,12 +12,13 @@ private val FIM_DE_FRASE = Regex("(?<=[.!?…;:])\\s+")
 
 /** Tira o que não se lê em voz alta: marcação, endereços de internet e emojis. */
 fun limparParaFala(texto: String): String {
-    val limpo = texto
-        .replace(CERCA, "")
+    // Linha a linha: uma regra só para o texto todo levava minutos com milhares de hifens ou linhas vazias.
+    val limpo = texto.take(MAXIMO).lineSequence()
+        .map { it.trim() }
+        .filterNot { it.isEmpty() || it.startsWith("```") || ("---" in it && it.all { c -> c in " \t|:-" }) }
+        .joinToString("\n") { INICIO.replace(it, "") }
         .replace(LINK, "$1")
         .replace(URL, "")
-        .replace(SEPARADOR, "")
-        .replace(INICIO, "")
         .replace(MARCAS, "")
         .replace(SUBLINHA, "")
         .replace('|', ' ')

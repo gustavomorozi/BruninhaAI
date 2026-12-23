@@ -56,6 +56,16 @@ class EnderecosTest {
         assertEquals(listOf(InetAddress.getByName("10.0.0.5")), dns("2001:4860:4860::8888", "10.0.0.5").lookup("casa.local"))
     }
 
+    @Test fun semRedeLocalNaoMandaHttp() {
+        val url = "http://192.168.77.77/".toHttpUrl()
+        Rede.naRedeLocal = { false }
+        try {
+            assertThrows(UnknownHostException::class.java) { Rede.para(url).newCall(Request.Builder().url(url).build()).execute() }
+        } finally {
+            Rede.naRedeLocal = { true }
+        }
+    }
+
     @Test fun clienteBarraHttpDeForaENaoSegueRedirecionamento() {
         val url = "http://8.8.8.8/".toHttpUrl()
         val erro = assertThrows(IOException::class.java) {

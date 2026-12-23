@@ -6,6 +6,7 @@ import ai.bruninha.app.base.Casa
 import ai.bruninha.app.base.FalhaCasa
 import ai.bruninha.app.base.RespostaCasa
 import ai.bruninha.app.base.TesteCasa
+import ai.bruninha.app.ia.limparResposta
 import ai.bruninha.app.rede.textoLimitado
 import ai.bruninha.app.seguranca.FiltroTrancas
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 
@@ -214,9 +214,12 @@ class ClienteHomeAssistant(
         val dados = json(corpo)
         val r = dados?.optJSONObject("response") ?: return Troca.Acabou(RespostaCasa.SemConfirmacao)
         val tipo = r.texto("response_type")
-        val fala = r.optJSONObject("speech")?.optJSONObject("plain")?.texto("speech").orEmpty().trim()
+        val inteira = r.optJSONObject("speech")?.optJSONObject("plain")?.texto("speech").orEmpty().trim()
+        val bruta = inteira.take(MAXIMO_FALA)
+        val fala = limparResposta(bruta)
         val detalhes = r.optJSONObject("data")
-        val cita = filtro.falaCitaTranca(fala)
+        // Longa demais para conferir inteira: vale como se citasse.
+        val cita = inteira.length > MAXIMO_FALA || filtro.falaCitaTranca(bruta)
         if (cita) {
             filtro.casaFalouDeTranca()
             esquecerConversa()
@@ -226,7 +229,7 @@ class ClienteHomeAssistant(
             val noMeio = detalhes?.texto("code") in setOf("failed_to_handle", "unknown")
             return Troca.Acabou(if (noMeio) RespostaCasa.SemConfirmacao else RespostaCasa.NaoEntendeu)
         }
-        if (Falas.erroDeProvedor(fala)) return Troca.Acabou(RespostaCasa.SemConfirmacao)
+        if (Falas.erroDeProvedor(bruta)) return Troca.Acabou(RespostaCasa.SemConfirmacao)
         if (fala.isEmpty() && tipo != "action_done") return Troca.Acabou(RespostaCasa.NaoEntendeu)
         return Troca.Falou(
             fala, tipo, if (cita) "" else dados.texto("conversation_id"),
@@ -369,10 +372,9 @@ class ClienteHomeAssistant(
         } ?: throw ErroCasa(ErroCasa.Tipo.DEMOROU)
     }
 
-    private suspend fun estados(acesso: Acesso, relogio: Relogio? = null): JSONArray = try {
-        JSONArray(ler(acesso, "api/states", relogio))
-    } catch (_: JSONException) {
-        throw ErroCasa(ErroCasa.Tipo.NAO_E_HA)
+    private suspend fun estados(acesso: Acesso, relogio: Relogio? = null): JSONArray {
+        val corpo = ler(acesso, "api/states", relogio)
+        return runCatching { JSONArray(corpo) }.getOrNull() ?: throw ErroCasa(ErroCasa.Tipo.NAO_E_HA)
     }
 
     private suspend fun <T> chamar(pedido: Request, ler: (Response) -> T): T = try {
@@ -405,6 +407,7 @@ class ClienteHomeAssistant(
         const val CONVERSA = 300_000L
         const val CACHE = 60_000L
         const val PEDACO = 3_200 // 100 ms de áudio
+        const val MAXIMO_FALA = 4_000
         const val MAXIMO_AUDIO = 5_000_000L
         const val MAXIMO_ESTADOS = 16_000_000L // uma casa grande passa de 2 MB
         const val SEM_ESCUTA = "O assistente preferido da casa não transcreve voz. Escolha um no Home Assistant ou ouça pelo celular."

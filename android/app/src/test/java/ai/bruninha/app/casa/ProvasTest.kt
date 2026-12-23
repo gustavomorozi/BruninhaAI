@@ -20,6 +20,11 @@ class ProvasTest {
             "boa noite" to "Luzes apagadas. Boa noite!",
             "a da sala" to "Certo, liguei a luz da sala.",
             "turn on the light" to "Done!",
+            "diminui a luz" to "Reduzi a luz para 20%. Quer mais alguma coisa?",
+            "coloca o ar em 22" to "Defini o ar em 22 graus. Posso ajudar em algo mais?",
+            "liga a luz" to "A sala está clara agora. Algo mais?",
+            "turn on the light" to "I switched on the light. Anything else?",
+            "escurece a sala" to "Sala escurecida.",
         )) assertFalse(fala, Falas.naoAfirmaAcao(pedido, fala))
     }
 
@@ -32,6 +37,26 @@ class ProvasTest {
             "quem descobriu o Brasil" to "Pedro Álvares Cabral.",
             "turn on the light" to "Sorry, I couldn't find that light.",
         )) assertTrue(fala, Falas.naoAfirmaAcao(pedido, fala))
+    }
+
+    @Test fun iaQueFingeAcionar() {
+        assertTrue(Falas.fingeAcao("abaixa a luz", "Pronto, abaixei a luz."))
+        assertFalse(Falas.fingeAcao("abaixa a luz", "Não consigo mexer nos aparelhos por aqui."))
+        assertFalse(Falas.fingeAcao("me conta uma história", "Então abri o livro e pronto."))
+    }
+
+    @Test(timeout = 5_000) fun textoLongoNaoTrava() {
+        for (t in listOf("rate limit ", "nao ", "e ", ", ", "\n", "por favor ")) {
+            val longo = t.repeat(4000 / t.length)
+            Falas.erroDeProvedor(longo)
+            Falas.naoAfirmaAcao("liga a luz", longo)
+            Falas.semCortesia(longo.take(1000))
+        }
+    }
+
+    @Test fun jsonHostilNaoDerruba() {
+        json("{\"a\":".repeat(200_000))
+        assertNull(json("[["))
     }
 
     @Test fun erroDoProvedorERecusa() {

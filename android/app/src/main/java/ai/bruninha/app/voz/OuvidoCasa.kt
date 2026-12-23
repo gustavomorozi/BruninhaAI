@@ -40,6 +40,7 @@ class OuvidoCasa(
 
     private class Gravacao(val ao: (Escuta) -> Unit) {
         @Volatile var parar = false
+        @Volatile var gravador: AudioRecord? = null
         @Volatile var falhaMicrofone: String? = null
         var tarefa: Job? = null
     }
@@ -75,7 +76,10 @@ class OuvidoCasa(
     }
 
     override fun terminar() {
-        atual?.parar = true
+        val g = atual ?: return
+        g.parar = true
+        // Já: com a casa lenta, quem grava pode estar parado esperando vaga.
+        runCatching { g.gravador?.stop() }
     }
 
     override fun cancelar() {
@@ -91,11 +95,13 @@ class OuvidoCasa(
             g.falhaMicrofone = OCUPADO
             return@flow
         }
+        g.gravador = gravador
         try {
             val bloco = ByteArray(BLOCO)
             val fim = FimDeFala()
             while (!g.parar && currentCoroutineContext().isActive) {
                 val lidos = gravador.read(bloco, 0, bloco.size)
+                if (g.parar && lidos <= 0) break
                 if (lidos <= 0) {
                     g.falhaMicrofone = OCUPADO
                     break
@@ -107,6 +113,7 @@ class OuvidoCasa(
                 if (fim.bloco(volume, lidos / 32)) break
             }
         } finally {
+            g.gravador = null
             runCatching { gravador.stop() }
             gravador.release()
         }
