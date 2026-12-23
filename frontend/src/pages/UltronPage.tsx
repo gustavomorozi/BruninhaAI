@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
-import { Recuo, VigiaEscuta, volumeRecente } from '../lib/vigiaEscuta';
+import { inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
 import { minhaVez } from '../lib/janelaUnica';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
@@ -488,6 +488,7 @@ export function UltronPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recogRef = useRef<any>(null);
   const vigiaRef = useRef(new VigiaEscuta());
+  const ouviuEmRef = useRef(0); // quando o navegador deu o último texto
   const heardRef = useRef<(said: string) => void>(() => {});
   const soNomeRef = useRef(false); // disse só o nome: o pedido vem na fala seguinte
   const awakeRef = useRef(0); // follow-ups skip the wake word until this time
@@ -833,6 +834,7 @@ export function UltronPage() {
       ouviu = true;
       minhaVez = ++vezRef.current;
       vigiaRef.current.ouviu(Date.now());
+      ouviuEmRef.current = Date.now();
       micErrRef.current = 0;
       // a voz da bandeja está tocando: não é ninguém falando com esta tela
       if (bandejaFalando(bandejaRef.current)) {
@@ -971,6 +973,42 @@ export function UltronPage() {
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Esperando a sua resposta e o navegador ficou surdo: o modelo local transcreve no lugar dele.
+  useEffect(() => {
+    const socorro = new Socorro();
+    const id = window.setInterval(() => {
+      const ring = pcmRef.current;
+      if (!ring || !recogRef.current || phaseRef.current !== 'listening') return socorro.limpa();
+      const agora = Date.now();
+      const ate = Math.max(awakeRef.current, perguntaRef.current);
+      const de = socorro.mede(agora, volumeRecente(ring.buf, ring.pos, ring.rate / 5), agora < ate, ouviuEmRef.current);
+      if (de === null) return;
+      const vez = vezRef.current;
+      const { pcm, rate } = recorta(ring, ring.pos - (ring.rate * (agora - de + 500)) / 1000, ring.pos);
+      awakeRef.current = Math.max(awakeRef.current, agora + 12000); // não perde o prazo enquanto transcreve
+      setAwakeUntil(awakeRef.current);
+      recogRef.current.abort(); // o fim normal abre uma sessão nova
+      const prazo = new Promise<never>((_, falha) => window.setTimeout(() => falha(new Error('demorou')), 12000));
+      void Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav'), prazo])
+        .then(async ({ text }) => {
+          const said = semAviso(stripEcho((text || '').trim()));
+          const segredo = /port(?:ão|ao|ões|oes)/i.test(said);
+          const nota = (evento: string, motivo: string) =>
+            anotaEscuta({ evento, motivo: segredo ? `${motivo} (portão)` : motivo, palavras: said.split(' ').length, texto: segredo ? '' : said });
+          if (vezRef.current !== vez || phaseRef.current !== 'listening') return; // o navegador acordou
+          if (!said || inventado(said) || isEcho(said)) return nota('ignorada', 'o navegador não ouviu, nem o modelo local');
+          const v = await checkOwnerPcm(pcm, Math.round(rate));
+          if (vezRef.current !== vez || phaseRef.current !== 'listening') return;
+          if (!v.owner) return nota('ignorada', 'não pareceu a sua voz');
+          nota('aceita', 'pelo modelo local');
+          aceitaRef.current = Date.now();
+          heardRef.current(said);
+        })
+        .catch((e) => anotaEscuta({ evento: 'erro', motivo: `modelo local: ${(e as Error).message}`.slice(0, 80) }));
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [isEcho, stripEcho]);
 
   /** Back to listening if the mic is live, else standby. */
   const resume = useCallback(() => {

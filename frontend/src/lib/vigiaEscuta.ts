@@ -66,3 +66,66 @@ export class Recuo {
     return this.curtas < 3 ? 0 : Math.min(250 * 2 ** (this.curtas - 3), 8000);
   }
 }
+
+const FALA_MIN_MS = 350; // menos que isso é estalo, não fala
+const FIM_MS = 1300; // silêncio que encerra a fala
+const FALA_MAX_MS = 15000;
+
+/**
+ * Ela está esperando a resposta, há voz no microfone e o navegador não devolve uma palavra:
+ * acha o trecho falado, para o modelo local transcrever no lugar dele.
+ */
+export class Socorro {
+  private de = 0;
+  private alto = 0;
+  private ultimoAlto = 0;
+  private antes = 0;
+  private piso = 0;
+
+  /** Volume medido agora. `ouviuEm`: quando o navegador deu o último texto. Devolve o começo da fala perdida. */
+  mede(agora: number, rms: number, esperando: boolean, ouviuEm: number): number | null {
+    const passou = this.antes ? Math.min(agora - this.antes, 1000) : 0;
+    this.antes = agora;
+    this.piso = !this.piso || rms < this.piso ? rms : this.piso + (rms - this.piso) * 0.005;
+    if (!esperando && !this.de) return null;
+    if (rms > Math.max(0.008, this.piso * 3)) {
+      if (!this.de) {
+        this.de = agora;
+        this.alto = 0;
+      }
+      this.alto += passou;
+      this.ultimoAlto = agora;
+    }
+    if (!this.de || (agora - this.ultimoAlto < FIM_MS && agora - this.de < FALA_MAX_MS)) return null;
+    const { de, alto } = this;
+    this.de = 0;
+    return alto >= FALA_MIN_MS && ouviuEm < de ? de : null;
+  }
+
+  /** Ela voltou a falar ou a pensar: o que vinha não conta. */
+  limpa() {
+    this.de = 0;
+  }
+}
+
+/** O que o modelo local inventa quando só há ruído. */
+export const inventado = (s: string) => !/[\p{L}\p{N}]/u.test(s) || /legendas? (?:pela|por)|inscreva-se|obrigad[oa] por assistir|amara\.org/i.test(s);
+
+/** PCM 16 bits mono em um arquivo WAV. */
+export function wav(pcm: Int16Array, rate: number): Blob {
+  const cab = new DataView(new ArrayBuffer(44));
+  const texto = (em: number, s: string) => [...s].forEach((c, i) => cab.setUint8(em + i, c.charCodeAt(0)));
+  texto(0, 'RIFF');
+  cab.setUint32(4, 36 + pcm.length * 2, true);
+  texto(8, 'WAVEfmt ');
+  cab.setUint32(16, 16, true);
+  cab.setUint16(20, 1, true);
+  cab.setUint16(22, 1, true);
+  cab.setUint32(24, rate, true);
+  cab.setUint32(28, rate * 2, true);
+  cab.setUint16(32, 2, true);
+  cab.setUint16(34, 16, true);
+  texto(36, 'data');
+  cab.setUint32(40, pcm.length * 2, true);
+  return new Blob([cab.buffer, new Int16Array(pcm).buffer], { type: 'audio/wav' });
+}

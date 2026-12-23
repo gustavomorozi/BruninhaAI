@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Recuo, VigiaEscuta, volumeRecente } from './vigiaEscuta';
+import { inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
 
 const FALA = 0.05;
 const SALA = 0.002;
@@ -67,4 +67,33 @@ describe('escuta caindo em laço', () => {
     for (let i = 0; i < 9; i++) r.fim(50, false);
     expect(r.fim(60000, false)).toBe(0);
   });
+});
+
+describe('navegador surdo enquanto ela espera a resposta', () => {
+  /** Sala quieta, fala de 2 s até 4 s, sala quieta. */
+  const roda = (esperando: (t: number) => boolean, ouviuEm: (t: number) => number, dura = 2000) => {
+    const s = new Socorro();
+    const achou: number[] = [];
+    for (let t = 1000; t <= 9000; t += 200) {
+      const de = s.mede(t, t >= 2000 && t < 2000 + dura ? FALA : SALA, esperando(t), ouviuEm(t));
+      if (de !== null) achou.push(de);
+    }
+    return achou;
+  };
+  it('acha a fala que o navegador perdeu, uma vez', () => expect(roda(() => true, () => 0)).toEqual([2000]));
+  it('não repete o que o navegador já ouviu', () => expect(roda(() => true, (t) => (t > 3000 ? 3000 : 0))).toEqual([]));
+  it('fora da espera não grava nada', () => expect(roda(() => false, () => 0)).toEqual([]));
+  it('estalo não é fala', () => expect(roda(() => true, () => 0, 200)).toEqual([]));
+  it('começou a falar no fim do prazo: vale', () => expect(roda((t) => t < 2500, () => 0)).toEqual([2000]));
+});
+
+it('descarta o que o modelo inventa no ruído', () => {
+  expect(inventado('...')).toBe(true);
+  expect(inventado('Legendas pela comunidade')).toBe(true);
+  expect(inventado('5, 6, 7')).toBe(false);
+});
+
+it('monta o WAV', async () => {
+  const b = new DataView(await new Response(wav(new Int16Array([1, -1]), 16000)).arrayBuffer());
+  expect([b.byteLength, b.getUint32(24, true), b.getUint32(40, true), b.getInt16(46, true)]).toEqual([48, 16000, 4, -1]);
 });
