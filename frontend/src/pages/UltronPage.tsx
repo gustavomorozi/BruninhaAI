@@ -25,7 +25,7 @@ import {
 import { authHeaders, fetchSpeechHealth, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, stopNative, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
-import { isBargeIn, isPastEcho, plain, WORD } from '../lib/echo';
+import { depoisDaPergunta, isBargeIn, isPastEcho, plain, WORD } from '../lib/echo';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
 import {
   AVISO_MICROFONE,
@@ -688,13 +688,20 @@ export function UltronPage() {
     return words.filter(inReply).length / words.length >= 0.5;
   }, []);
 
+  /** Sem a pergunta dela na frente: a resposta dada logo em seguida vem colada. */
+  const semPergunta = useCallback(
+    (s: string) => (Date.now() - spokeAtRef.current < 15000 || phaseRef.current === 'speaking' ? depoisDaPergunta(s, spokenRef.current) : s),
+    [],
+  );
+
   /**
    * Cut Ultron's own words out of what was heard, keeping the user's. isEcho
    * judges the whole utterance, so when you talk over the tail of a reply the
    * mix ("…I said bug bounty. Could you please repeat the request…") slips
    * through. Any run of 3+ words that also runs in the reply is echo.
    */
-  const stripEcho = useCallback((heard: string): string => {
+  const stripEcho = useCallback((tudo: string): string => {
+    const heard = semPergunta(tudo);
     const recent = phaseRef.current === 'speaking' || phaseRef.current === 'thinking' || Date.now() - spokeAtRef.current < 4000;
     if (!recent) return heard;
     const norm = (w: string) => plain(w).replace(/[^\p{L}\p{M}\p{N}']/gu, '');
@@ -749,6 +756,7 @@ export function UltronPage() {
     let retryMs = 0;
     let timer: number | undefined;
     let telaPedida = false;
+    let ecoAnotado = false;
     const aviso = new AvisoDoNome(avisaQueOuviu, () => {
       // o pedido pode vir em outra sessão do navegador, já sem o nome
       awakeRef.current = Math.max(awakeRef.current, Date.now() + SO_NOME_MS);
@@ -844,8 +852,13 @@ export function UltronPage() {
         if (e.results[i].isFinal) final += ` ${t}`;
         else interim += t;
       }
-      const live = semAviso(`${final} ${interim}`.replace(/\s+/g, ' ').trim());
-      if (isEcho(live)) {
+      const live = semAviso(semPergunta(`${final} ${interim}`.replace(/\s+/g, ' ').trim()));
+      if (!live || isEcho(live)) {
+        // descartou algo enquanto esperava você falar: fica anotado, sem o texto
+        if (live && phaseRef.current === 'listening' && Date.now() < Math.max(awakeRef.current, perguntaRef.current) && !ecoAnotado) {
+          ecoAnotado = true;
+          anotaEscuta({ evento: 'ignorada', motivo: 'pareceu a voz dela, dentro do prazo', falta_ms: Math.max(awakeRef.current, perguntaRef.current) - Date.now(), palavras: live.split(' ').length });
+        }
         final = '';
         interim = '';
         uttFrom = -1;
@@ -934,7 +947,7 @@ export function UltronPage() {
     recogRef.current = r;
     vigiaRef.current.abriu(Date.now());
     return true;
-  }, [avisaQueOuviu, isEcho, stripEcho, startRecorder]);
+  }, [avisaQueOuviu, isEcho, semPergunta, stripEcho, startRecorder]);
   const startRecognitionRef = useRef(startRecognition);
   startRecognitionRef.current = startRecognition;
 

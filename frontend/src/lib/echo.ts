@@ -48,3 +48,26 @@ export function isBargeIn(heard: string, speaking: string): boolean {
 export function tooShortToJudge(heard: string): boolean {
   return (heard.match(/[\p{L}\p{N}']+/gu) ?? []).length <= 2;
 }
+
+/**
+ * Quem responde logo depois da pergunta dela sai colado nela: "e a palavra-chave 10 de maio".
+ * Devolve só o que veio depois do fim da pergunta ('' se foi só a pergunta), ou o texto
+ * inteiro quando ele não começa por ela.
+ */
+export function depoisDaPergunta(ouvido: string, fala: string): string {
+  if (!/\?\s*$/.test(fala)) return ouvido;
+  const palavras = (s: string) => [...s.matchAll(WORD)].map((m) => ({ w: plain(m[0]), fim: m.index + m[0].length }));
+  const h = palavras(ouvido);
+  const p = palavras(fala).slice(-8);
+  const igual = (a: string, b: string) => a === b || (a.length >= 4 && b.startsWith(a.slice(0, 4)));
+  let j = 0;
+  let bateu = 0;
+  for (let i = 0; i < h.length && i < p.length + 1 && j < p.length; i++) {
+    const k = p.findIndex((x, n) => n >= j && igual(h[i].w, x.w));
+    if (k < 0) continue; // uma palavra mal ouvida no meio
+    bateu++;
+    j = k + 1;
+    if (j === p.length && bateu >= Math.min(2, p.length)) return ouvido.slice(h[i].fim).replace(/^[\s\p{P}]+/u, '');
+  }
+  return ouvido;
+}
