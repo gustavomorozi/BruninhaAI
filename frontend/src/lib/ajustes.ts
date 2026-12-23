@@ -103,6 +103,7 @@ export type Prefs = {
   rate: number;
   autoListen: boolean;
   wakeWord: boolean;
+  somNome: boolean;
   replyStyle: 'short' | 'detailed';
   callMe: string;
   bargeIn: boolean;
@@ -118,6 +119,7 @@ export const PREFS_PADRAO: Prefs = {
   rate: 1.05,
   autoListen: false,
   wakeWord: true,
+  somNome: true,
   replyStyle: 'short',
   callMe: '',
   bargeIn: true,
@@ -136,6 +138,7 @@ export function limparPrefs(dados: unknown): Partial<Prefs> {
   if (typeof d.rate === 'number' && d.rate >= 0.7 && d.rate <= 1.5) saida.rate = d.rate;
   if (typeof d.autoListen === 'boolean') saida.autoListen = d.autoListen;
   if (typeof d.wakeWord === 'boolean') saida.wakeWord = d.wakeWord;
+  if (typeof d.somNome === 'boolean') saida.somNome = d.somNome;
   if (d.replyStyle === 'short' || d.replyStyle === 'detailed') saida.replyStyle = d.replyStyle;
   if (typeof d.callMe === 'string' && d.callMe.length <= 40) saida.callMe = d.callMe;
   if (typeof d.bargeIn === 'boolean') saida.bargeIn = d.bargeIn;
@@ -187,7 +190,7 @@ export type Importacao = Estado & {
 
 const ROTULOS: Partial<Record<keyof Prefs, string>> = {
   ears: 'Quem entende a sua fala', engine: 'Voz dela', rate: 'Velocidade da fala', autoListen: 'Mãos livres',
-  wakeWord: 'Responder só quando ouvir o nome', replyStyle: 'Respostas', bargeIn: 'Interromper falando',
+  wakeWord: 'Responder só quando ouvir o nome', somNome: 'Som ao ouvir o nome', replyStyle: 'Respostas', bargeIn: 'Interromper falando',
   respostaS: 'Responder às perguntas dela', viva: 'Ela por cima do Home Assistant', vivaLado: 'Canto', vivaTamanho: 'Tamanho',
 };
 const paraLer = (v: unknown) =>

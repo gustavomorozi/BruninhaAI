@@ -20,7 +20,6 @@ import re
 import threading
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -580,6 +579,7 @@ _CORTESIA = re.compile(
     r"^\W*(?:por (?:favor|gentileza)\W+)+|(?:\W+(?:por (?:favor|gentileza)|p(?:a)?ra mim|obrigad[oa]))+\W*$",
     re.I,
 )
+_VARIOS = re.compile(r",|\b(?:e|depois|tamb[eé]m)\b", re.I)
 # O modelo nao fez nada, so recusou: o proximo da fila ainda pode atender.
 _RECUSA = re.compile(r"^\W*(?:desculp\w+\W+)?n[aã]o reconhe(?:ci|[cç]o) (?:esse|este|o) (?:comando|pedido)", re.I)
 
@@ -618,7 +618,8 @@ def ask(conv: str, question: str, asked: str = "") -> str | None:
     host, token = access
     language = _language()
     body = {"text": _sem_cortesia(question), "language": language, "agent_id": LOCAL_AGENT}
-    state, speech, _ = _talk(conv, host, token, body, 12)
+    # varios pedidos numa frase: a casa faz um por vez e so responde no fim
+    state, speech, _ = _talk(conv, host, token, body, 60 if _VARIOS.search(question) else 12)
     if state == "ok":
         ANSWERED["agent"] = LOCAL_AGENT
         logger.warning("Frase fixa do HA atendida")
@@ -873,7 +874,7 @@ def casa(conv: str, pensar: Any = None) -> Any:
 
 
 def _in_steps(conv: str, question: str) -> str | None:
-    """Separa a fala, faz cada pedido em paralelo e so entao conversa sabendo o resultado.
+    """Separa a fala, faz cada pedido na ordem falada e so entao conversa sabendo o resultado.
     None = fala simples (ou nao deu para separar): segue o caminho de uma chamada so."""
     if not _is_mixed(question):
         return None
@@ -893,8 +894,7 @@ def _in_steps(conv: str, question: str) -> str | None:
     if any(_refused(o) for o in orders) or not _all_from_speech(orders, question):
         return None  # na duvida nao se separa: a fala inteira segue numa chamada so
     split_at = time.monotonic()
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        done = list(pool.map(lambda o: _order(conv, o, question), orders))
+    done = [_order(conv, o, question) for o in orders]  # um por vez: a ordem falada importa
     ran_at = time.monotonic()
     result = "; ".join(f"{o}: {r}" for o, (r, _) in zip(orders, done))
     failed = [o for o, (_, ok) in zip(orders, done) if not ok]

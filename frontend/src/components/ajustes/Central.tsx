@@ -278,6 +278,9 @@ function Voz({ prefs, mudar, fala, opcoes, salvar }: {
       <Linha rotulo="Responder só quando ouvir o nome" ajuda={`Ela ignora o que não tiver “${name}”.`}>
         <Chave rotulo="Responder só quando ouvir o nome" ligada={prefs.wakeWord} mudar={(v) => mudar({ wakeWord: v })} />
       </Linha>
+      <Linha rotulo="Som ao ouvir o nome" ajuda={`Um toque curto avisa que ela ouviu “${name}”.`}>
+        <Chave rotulo="Som ao ouvir o nome" ligada={prefs.somNome} mudar={(v) => mudar({ somNome: v })} />
+      </Linha>
       <Linha rotulo="Responder às perguntas dela" ajuda="Quando ela pergunta algo, por quanto tempo você pode responder sem dizer o nome.">
         <select aria-label="Responder às perguntas dela" value={prefs.respostaS} onChange={(e) => mudar({ respostaS: Number(e.target.value) })}>
           {[...new Set([0, 6, 12, 20, 30, prefs.respostaS])].sort((a, b) => a - b).map((s) => (

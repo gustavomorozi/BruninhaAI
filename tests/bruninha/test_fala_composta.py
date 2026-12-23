@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import httpx
 import pytest
@@ -17,7 +18,7 @@ FALA = "hoje foi um dia puxado, liga o ventilador em 15 graus e a luminaria"
 
 @pytest.fixture
 def casa(ha, monkeypatch):
-    """HA de mentira que responde conforme o agente e o texto (os pedidos correm em paralelo)."""
+    """HA de mentira que responde conforme o agente e o texto (os pedidos correm um por vez)."""
     ha.configurar("conversation.um")
     plano = {"pedidos": ["ligar o ventilador em 15 graus", "ligar a luminaria"], "conversa": "hoje foi um dia puxado"}
     estado = {"plano": plano, "final": "Que dia, hein. Liguei os dois. Quer contar?", "pedidos": {}, "textos": []}
@@ -45,9 +46,36 @@ def casa(ha, monkeypatch):
 
 def test_separa_executa_e_conversa(casa):
     assert cerebro.ask("c", FALA) == casa["final"]
-    assert sorted(casa["executados"]()) == ["ligar a luminaria", "ligar o ventilador em 15 graus"]
+    assert casa["executados"]() == ["ligar o ventilador em 15 graus", "ligar a luminaria"]  # na ordem falada
     final = casa["textos"][-1][1]
     assert final.startswith("[Instrucoes") and "hoje foi um dia puxado" in final and FALA not in final
+
+
+def test_um_pedido_so_comeca_quando_o_anterior_termina(casa, monkeypatch):
+    abertos, juntos = [], []
+    post = cerebro.httpx.post
+
+    def lento(url, **kwargs):
+        abertos.append(1)
+        juntos.append(len(abertos))
+        try:
+            time.sleep(0.02)
+            return post(url, **kwargs)
+        finally:
+            abertos.pop()
+
+    monkeypatch.setattr(cerebro.httpx, "post", lento)
+    cerebro.ask("c", FALA)
+    assert max(juntos) == 1
+
+
+def test_varios_pedidos_esperam_a_casa_terminar(casa, monkeypatch):
+    esperas = []
+    talk = cerebro._talk
+    monkeypatch.setattr(cerebro, "_talk", lambda c, h, t, b, s: esperas.append(s) or talk(c, h, t, b, s))
+    cerebro.ask("c", FALA)
+    cerebro.ask("c", "liga a luminaria")
+    assert esperas[0] == 60 and esperas[-1] == 12
 
 
 def test_comando_simples_nao_paga_a_chamada_extra(casa):

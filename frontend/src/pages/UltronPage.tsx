@@ -49,6 +49,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
+import { tocarSomDoNome } from '../lib/somNome';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
@@ -99,6 +100,7 @@ type Settings = {
   creator: string; // used only on this PC, never sent to the cloud model
   autoListen: boolean; // start listening automatically without pressing Space
   wakeWord: boolean;
+  somNome: boolean; // toque curto assim que ouve o nome
   sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
   pauseMs: number; // silence that ends your sentence
   respostaS: number; // segundos para responder a uma pergunta dela sem o nome; 0: nunca
@@ -122,6 +124,7 @@ const DEFAULTS: Settings = {
   creator: '',
   autoListen: false, // só liga por escolha da pessoa, depois do aviso de privacidade
   wakeWord: true,
+  somNome: true,
   sensitivity: 3,
   pauseMs: 1600,
   respostaS: RESPOSTA_MS / 1000,
@@ -715,6 +718,15 @@ export function UltronPage() {
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
   const recuoRef = useRef(new Recuo());
+  const avisaQueOuviu = useCallback(() => {
+    if (!settingsRef.current.somNome) return;
+    try {
+      ctxRef.current ??= new AudioContext();
+      tocarSomDoNome(ctxRef.current);
+    } catch (e) {
+      console.warn('[ultron] som do nome:', e); // o som nunca derruba a escuta
+    }
+  }, []);
   const aceitaRef = useRef(0); // quando ela aceitou a última fala: o resto dela pode vir sem o nome
   const startRecognition = useCallback((): boolean => {
     // no modo servidor de voz, ou sem o aceite do aviso, o áudio não vai para o navegador
@@ -820,6 +832,7 @@ export function UltronPage() {
       // Acende a tela do PC assim que ouve o nome (uma vez por frase).
       if (!telaPedida && chamou(live)) {
         telaPedida = true;
+        avisaQueOuviu();
         void fetch(`${hub()}/v1/ultron/tela`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
       }
       // Barge-in: stop Ultron when you talk over it, not after your sentence ends:
@@ -887,7 +900,7 @@ export function UltronPage() {
     recogRef.current = r;
     vigiaRef.current.abriu(Date.now());
     return true;
-  }, [isEcho, stripEcho, startRecorder]);
+  }, [avisaQueOuviu, isEcho, stripEcho, startRecorder]);
   const startRecognitionRef = useRef(startRecognition);
   startRecognitionRef.current = startRecognition;
 
@@ -1373,6 +1386,7 @@ export function UltronPage() {
         say({ role: 'system', text: ignoredNote(said, owner) });
         return resume();
       }
+      if (settingsRef.current.wakeWord && chamou(said)) avisaQueOuviu();
       transcrevendoRef.current = false;
       chamadoRef.current = false;
       await handleHeard(text || '');
@@ -1382,7 +1396,7 @@ export function UltronPage() {
       say({ role: 'system', text: `Não entendi: ${(e as Error).message}` });
       resume();
     }
-  }, [go, handleHeard, orbBeat, resume, say, stopRecorder]);
+  }, [avisaQueOuviu, go, handleHeard, orbBeat, resume, say, stopRecorder]);
 
   // ---------------------------------------------------------------- session
   const tentativaRef = useRef(0); // cada pedido de microfone; parar ou pedir de novo invalida o anterior
@@ -2544,6 +2558,10 @@ export function UltronPage() {
             <label className="jv-check">
               <input type="checkbox" checked={settings.wakeWord} onChange={(e) => update({ wakeWord: e.target.checked })} />
               Só responder quando a frase tiver “{NOME}”
+            </label>
+            <label className="jv-check">
+              <input type="checkbox" checked={settings.somNome} onChange={(e) => update({ somNome: e.target.checked })} />
+              Tocar um som quando ouvir “{NOME}”
             </label>
 
             <fieldset>
