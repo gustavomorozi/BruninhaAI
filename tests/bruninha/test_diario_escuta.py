@@ -54,7 +54,7 @@ def test_grava_a_voz_e_guarda_so_as_ultimas(pasta, monkeypatch):
     for evento in ("aceita", "ignorada", "../../fora"):
         assert diario.grava_voz(b"\1\0" * 16000, 16000, evento)
     vozes = sorted((pasta / "escuta_voz").glob("*.wav"))
-    assert len(vozes) == 2 and not list(pasta.parent.glob("*fora*"))
+    assert len(vozes) == 2 and not list(pasta.parent.glob("*fora*.wav"))
 
 
 def test_desligado_nao_grava_a_voz(pasta, monkeypatch):

@@ -69,7 +69,14 @@ export function toqueNoDesenho(maosLivres: boolean, escutando: boolean, fase: st
 
 /** Depois que a resposta dela termina em pergunta, por quanto tempo a fala vale sem o nome. */
 export const RESPOSTA_MS = 12_000;
-export const terminaEmPergunta = (resposta: string): boolean => /\?["'”’)\s]*$/.test(resposta);
+// O modelo às vezes esquece o "?": vale a última frase sem pontuação no fim que começa perguntando.
+const PERGUNTA_SEM_SINAL = /(?:^|[.!?…\n]\s*)(?:e |então |mas )?(?:quer|prefere|posso|qual|quais|quem|onde|o que|que tal)\s[^.!?…\n]*[^.!?…\s"'”’)]\s*$/i;
+export const terminaEmPergunta = (resposta: string): boolean =>
+  /\?["'”’)\s]*$/.test(resposta) || PERGUNTA_SEM_SINAL.test(resposta);
+
+/** Ela não entendeu: a pessoa vai repetir, e não deve precisar do nome de novo. */
+export const pedeRepetir = (resposta: string): boolean =>
+  /(?:^|[.!?]\s*)(?:desculp\S*\s+)?(?:eu )?não (?:entendi|compreendi|peguei|ouvi)(?: (?:direito|bem|o que você disse))?[.!…\s]*$/i.test(resposta.normalize('NFC'));
 
 // Conversa claramente com outra pessoa, ou TV: chamar alguém da casa, ou falar com a plateia.
 const COM_OUTRO = /^(?:o |a )?(?:mae|mamae|pai|papai|amor|filho|filha|gente|pessoal|galera)\b|\b(?:telespectador|inscreva se|se inscreva|boa noite a todos|voces viram|a seguir|nos comerciais)\b/;

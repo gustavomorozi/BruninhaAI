@@ -39,7 +39,7 @@ import {
 import { ehEmenda } from '../lib/emenda';
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
-import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, RESPOSTA_MS } from '../lib/voz';
+import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, pedeRepetir, RESPOSTA_MS } from '../lib/voz';
 import { VozViva, criarViva, type LadoViva, type TamanhoViva } from '../components/VozViva';
 import { lerPonte, pedidoDeTela } from '../lib/casa';
 import { tituloDaJanela } from '../lib/titulo';
@@ -583,6 +583,7 @@ export function UltronPage() {
     return next;
   });
 
+  const repetiuRef = useRef(false); // ela já pediu para repetir: a segunda vez seguida não reabre o prazo (uma TV faria isso sem fim)
   const perguntaRef = useRef(0); // ela perguntou algo: até quando a resposta vale sem o nome
   /** Sem o nome só passa o "sim" pedido pelo servidor ou a resposta a uma pergunta dela. */
   const semNome = (frase: string) =>
@@ -1365,7 +1366,9 @@ export function UltronPage() {
       markSpoke();
       // Ela perguntou algo: a resposta vale sem dizer o nome de novo.
       // (esperando um "sim" vale a regra curta da confirmação, não esta)
-      perguntaRef.current = !pendente && terminaEmPergunta(full) ? Date.now() + Math.max(settingsRef.current.respostaS, montandoRef.current ? 45 : 0) * 1000 : 0;
+      const repetir = pedeRepetir(full) && !repetiuRef.current;
+      repetiuRef.current = pedeRepetir(full);
+      perguntaRef.current = !pendente && (terminaEmPergunta(full) || repetir) ? Date.now() + Math.max(settingsRef.current.respostaS, montandoRef.current ? 45 : 0) * 1000 : 0;
       setAwakeUntil(Math.max(awakeRef.current, perguntaRef.current));
       anotaEscuta({ evento: 'respondeu', prazo_s: Math.round((Math.max(awakeRef.current, perguntaRef.current) - Date.now()) / 1000) });
       abortRef.current = null;

@@ -994,3 +994,65 @@ def test_ligacao_nao_esconde_o_comando_da_casa(fala, vira):
     from ultron.server import home_assistant_brain as hb
 
     assert hb._sem_cortesia(fala) == vira
+
+
+# -- a casa respondeu "pronto", mas o aparelho nao mudou ----------------------------------------------
+AR = {
+    "climate.ar": {"nome": "Ar Condicionado", "area_id": "q", "area": "Quarto"},
+    "media_player.projetor": {"nome": "Projetor", "area_id": "q", "area": "Quarto"},
+    "script.projetor_desligar": {"nome": "Projetor: desligar", "area_id": "", "area": "", "sobre": "", "campos": {}},
+}
+OS_DOIS = "ligar ar condicionado e desligar o projetor"
+
+
+@pytest.fixture
+def quarto(com_mapa, monkeypatch):
+    estados = {"climate.ar": "off", "media_player.projetor": "playing", "script.projetor_desligar": "off"}
+    monkeypatch.setattr(st, "mapa", lambda c: AR)
+    monkeypatch.setattr(st, "ESPERA_MUDAR", 0)
+    monkeypatch.setattr(st.httpx, "get", lambda url, **k: Resposta({"state": estados[url.rsplit("/", 1)[-1]], "attributes": {}}))
+    com_mapa.estados = estados
+    return com_mapa
+
+
+@pytest.mark.parametrize("fala", ["Concluído", "Ligando o ar condicionado e desligando o projetor.", "Ar condicionado em vinte e quatro graus."])
+def test_casa_diz_pronto_e_nada_mudou(quarto, fala):
+    out = st.conferir(OS_DOIS, fala, quarto)
+    assert out == "Mandei o pedido, mas não vi mudar: Ar Condicionado aparece desligado e Projetor aparece ligado." and not quarto.posts
+
+
+def test_conta_so_o_que_ficou_para_tras_e_cala_quando_mudou(quarto):
+    quarto.estados["climate.ar"] = "cool"
+    assert st.conferir(OS_DOIS, "Concluído", quarto) == "Mandei o pedido, mas não vi mudar: Projetor aparece ligado."
+    quarto.estados["script.projetor_desligar"] = "on"  # a rotina dele ainda está no meio
+    assert st.conferir(OS_DOIS, "Concluído", quarto) == "Concluído"
+    quarto.estados.update({"script.projetor_desligar": "off", "media_player.projetor": "off"})
+    assert st.conferir(OS_DOIS, "Concluído", quarto) == "Concluído"
+
+
+@pytest.mark.parametrize("pedido, fala", [
+    ("o ar está ligado?", "Não, está desligado."), ("não liga o ar", "Certo."), ("liga o ar às 7 horas", "Agendado."),
+    ("liga o ar", "Não consegui ligar o ar."), ("liga o ar", "Em quantos graus?"), ("aumenta o som", "Feito."),
+])
+def test_nao_desmente_o_que_nao_da_para_provar(quarto, pedido, fala):
+    assert st.conferir(pedido, fala, quarto) == fala
+
+
+def test_sem_ler_o_estado_vale_o_que_a_casa_disse(quarto, monkeypatch):
+    monkeypatch.setattr(st.httpx, "get", lambda *a, **k: 1 / 0)
+    assert st.conferir("liga o ar", "Feito.", quarto) == "Feito."
+
+
+def test_frase_direta_da_casa_tambem_e_conferida(quarto, ha, monkeypatch):
+    from ultron.server import home_assistant_brain as cerebro
+
+    ha.configurar()
+    ha.respostas[:] = [Resposta({"response": {"response_type": "action_done", "speech": {"plain": {"speech": "Concluído"}}}})]
+    assert cerebro.ask("c", OS_DOIS).startswith("Mandei o pedido, mas não vi mudar")
+
+
+def test_ar_vai_mesmo_que_o_estado_ja_mostre(quarto):
+    pedidos = []
+    quarto.pensar = lambda q: pedidos.append(q) or ""
+    st._planeja("liga o ar", quarto, onde={})
+    assert "mande o comando mesmo que o estado já mostre isso" in pedidos[0]
