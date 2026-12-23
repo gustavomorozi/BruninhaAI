@@ -57,13 +57,12 @@ def is_hindi(text: str) -> bool:
 
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
-    from scipy.signal import butter, lfilter
-
     k = float(os.environ.get("ULTRON_FX", "0")) if amount is None else amount
     x = audio.mean(axis=1) if audio.ndim > 1 else audio
     x = x.astype(np.float32)
     if k <= 0:
         return x
+    from scipy.signal import butter, lfilter
     d = int(sr * 0.0085)  # ~118 Hz comb = hollow metal-mask ring
     a = np.zeros(d + 1)
     a[0], a[d] = 1.0, -0.5

@@ -60,7 +60,7 @@ jobs:
           pytest==9.2.0 fastapi==0.136.3 starlette==1.6.0 pydantic==2.14.3
           httpx==0.28.1 uvicorn==0.54.0 python-multipart==0.0.32
           click==8.5.1 rich==14.3.2 tomlkit==0.15.2 tzdata==2025.3 psutil==7.2.2
-          numpy==2.2.6 pillow==13.0.0 openai==2.54.0 pyyaml==6.0.3 requests==2.33.0
+          numpy==2.2.6 scipy==1.17.0 soundfile==0.14.0 pillow==13.0.0 openai==2.54.0 pyyaml==6.0.3 requests==2.33.0
       - name: Testes do BruninhaAI
         # O controle da área de trabalho só existe no Windows (ctypes.windll ao importar).
         run: >
