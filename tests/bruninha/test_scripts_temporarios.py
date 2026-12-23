@@ -1002,6 +1002,7 @@ AR = {
     "media_player.projetor": {"nome": "Projetor", "area_id": "q", "area": "Quarto"},
     "script.projetor_desligar": {"nome": "Projetor: desligar", "area_id": "", "area": "", "sobre": "", "campos": {}},
 }
+MAPA_REAL = st.mapa
 OS_DOIS = "ligar ar condicionado e desligar o projetor"
 
 
@@ -1028,6 +1029,22 @@ def test_conta_so_o_que_ficou_para_tras_e_cala_quando_mudou(quarto):
     assert st.conferir(OS_DOIS, "Concluído", quarto) == "Concluído"
     quarto.estados.update({"script.projetor_desligar": "off", "media_player.projetor": "off"})
     assert st.conferir(OS_DOIS, "Concluído", quarto) == "Concluído"
+
+
+def test_estado_suposto_nao_desmente(quarto, monkeypatch):
+    """Aparelho por infravermelho não conta ao HA se ligou: vale o que a casa disse, e o resto segue conferido."""
+    monkeypatch.setattr(st, "mapa", lambda c: {**AR, "climate.ar": {**AR["climate.ar"], "supoe": True}})
+    assert st.conferir("liga o ar", "Pronto", quarto) == "Pronto"
+    assert st.conferir(OS_DOIS, "Pronto", quarto) == "Mandei o pedido, mas não vi mudar: Projetor aparece ligado."
+
+
+@pytest.mark.parametrize("atributos, supoe", [({"supported_controller": "Broadlink"}, True), ({"assumed_state": True}, True), ({}, None)])
+def test_mapa_marca_estado_suposto(com_mapa, monkeypatch, atributos, supoe):
+    monkeypatch.setattr(st, "mapa", MAPA_REAL)
+    monkeypatch.setattr(st, "_MAPA", {"itens": {}, "ate": -1e9})
+    vivo = [{"entity_id": "climate.ar", "state": "off", "attributes": {"friendly_name": "Ar", **atributos}}]
+    monkeypatch.setattr(st, "_pelo_ws", lambda *a, **k: [{"exposed_entities": {"climate.ar": {"conversation": True}}}, [], [], [], vivo, {}])
+    assert st.mapa(com_mapa)["climate.ar"].get("supoe") is supoe
 
 
 @pytest.mark.parametrize("pedido, fala", [

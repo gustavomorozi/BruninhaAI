@@ -699,6 +699,9 @@ def mapa(casa: Casa) -> dict[str, dict[str, Any]]:
             e = reg.get(eid, {})
             area = e.get("area_id") or dev.get(e.get("device_id"))
             item = {"nome": nome, "area_id": area or "", "area": nomes.get(area, "")}
+            atributos = vivos[eid].get("attributes", {})
+            if atributos.get("assumed_state") or "supported_controller" in atributos:  # infravermelho: o HA supõe, não sabe
+                item["supoe"] = True
             if dominio == "light" and (efeitos := vivos[eid].get("attributes", {}).get("effect_list")):
                 item["efeitos"] = [str(x)[:60] for x in efeitos][:80]
             if dominio == "script":
@@ -2001,8 +2004,10 @@ def _sem_mudar(pedido: str, casa: Casa) -> list[str]:
                 for eid, i in mapa(casa).items() if eid.split(".")[0] in _TEM_ESTADO
             ]
             melhor = max((n for n, _ in achados), default=0)
-            if melhor:  # nomes empatados: só conta se nenhum deles mudou
-                partes.append((m[1] in ("lig", "ativ", "acend"), [e for n, e in achados if n == melhor][:4], parte))
+            eids = [e for n, e in achados if n == melhor][:4]
+            # nomes empatados: só conta se nenhum deles mudou; estado suposto não prova nada
+            if melhor and not any(mapa(casa)[e].get("supoe") for e in eids):
+                partes.append((m[1] in ("lig", "ativ", "acend"), eids, parte))
     fim = time.monotonic() + ESPERA_MUDAR
     while partes:
         faltam = []
