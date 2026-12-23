@@ -559,7 +559,10 @@ def _send(conv: str, host: str, token: str, body: dict, timeout: float) -> tuple
         logger.warning("Home Assistant devolveu erro %s", exc.response.status_code)
         return "erro", "", ""
     except Exception as exc:  # noqa: BLE001 - nunca registrar o texto nem o token
-        _STATE["down"] = time.monotonic() + 30
+        if isinstance(exc, httpx.ReadTimeout) and body["agent_id"] != LOCAL_AGENT:
+            _AGENT_DOWN[body["agent_id"]] = time.monotonic() + 60  # so a IA travou: a casa continua atendendo
+        else:
+            _STATE["down"] = time.monotonic() + 30
         logger.warning("Home Assistant falhou (%s)", type(exc).__name__)
         return "fora", "", ""
     kind = response.get("response_type")

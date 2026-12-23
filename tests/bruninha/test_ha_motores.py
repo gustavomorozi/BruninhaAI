@@ -74,6 +74,18 @@ def test_tempo_esgotado_nao_repete_em_outro(fila):
     assert _agentes(fila) == [LOCAL, "conversation.um"]
 
 
+def test_ia_travada_nao_tira_a_casa_do_ar(fila):
+    fila.respostas[:] = [NAO, httpx.ReadTimeout("x")]
+    cerebro.ask("c", "quem descobriu o brasil")
+    fila.chamadas.clear()
+    fila.respostas[:] = [fala("Liguei a luz.")]
+    assert cerebro.ask("c", "liga a luz da sala") == "Liguei a luz."
+    fila.chamadas.clear()
+    fila.respostas[:] = [NAO, fala("resposta", "query_answer")]
+    assert cerebro.ask("c", "quem descobriu o brasil") == "resposta"
+    assert _agentes(fila) == [LOCAL, "conversation.dois"]  # a que travou descansa um minuto
+
+
 def test_fila_esgotada_pedido_da_casa_nao_vai_ao_modelo_comum(fila):
     fila.respostas[:] = [NAO] * 4
     assert cerebro.ask("c", "liga a luz da sala").startswith(cerebro.NOT_UNDERSTOOD)
