@@ -8,7 +8,9 @@ val keystore: String? = System.getenv("BRUNINHA_KEYSTORE")?.takeIf { it.isNotBla
 
 android {
     namespace = "ai.bruninha.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 } // exigido pelo Compose
+    }
 
     defaultConfig {
         applicationId = "io.github.gustavomorozi.bruninha"
