@@ -102,6 +102,13 @@ CATALOGO: tuple[Opcao, ...] = (
     Opcao("DEFAULT_CITY", "Sua cidade", "Usada em “como está o tempo?”. Vazia, ela pergunta.", "texto",
           "assistente", maximo=100),
     # Voz e ouvido
+    Opcao("ULTRON_VOICE", "Voz dela",
+          "As do Google soam mais naturais, demoram um pouco mais e precisam da Chave do Google Gemini. "
+          "Se o limite de uso acabar, ela fala com a Francisca.", "escolha", "voz", "pt-BR-FranciscaNeural",
+          escolhas=(("pt-BR-FranciscaNeural", "Francisca (Microsoft)"), ("pt-BR-AntonioNeural", "Antônio (Microsoft)"),
+                    ("en-US-ChristopherNeural", "Christopher, inglês (Microsoft)"),
+                    ("gemini:Sulafat", "Sulafat (Google)"), ("gemini:Aoede", "Aoede (Google)"),
+                    ("gemini:Leda", "Leda (Google)"), ("gemini:Kore", "Kore (Google)"))),
     Opcao("ASSISTANT_ONLY_MY_VOICE", "Só a minha voz",
           "Ignora outras pessoas e a TV. Liga sozinha quando você grava a sua voz na tela da assistente.",
           "liga", "voz"),  # vazio: ligada se há voz gravada (voice_id.only_mine)

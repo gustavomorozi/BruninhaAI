@@ -2905,6 +2905,7 @@ def ultron_sentinel(request: Request, on: bool = True) -> dict[str, Any]:
 
 def _voice_models() -> dict[str, str]:
     """Os modelos de voz em uso, para a tela. Nunca espera a rede."""
+    from ultron import ultron_voice
     from ultron.server import ha_assist
 
     stt = brand.setting("ULTRON_DESKTOP_STT") or "base.en"
@@ -2913,7 +2914,7 @@ def _voice_models() -> dict[str, str]:
     return {
         "stt": stt,
         "wake": "tiny",
-        "tts": brand.setting("ULTRON_VOICE"),
+        "tts": ultron_voice.em_uso(),
         "house_stt": ha_assist.house_stt(),
     }
 

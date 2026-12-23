@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { AvisoDoNome, pediuEscuta, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
+import { AvisoDoNome, pediuEscuta, seguraEscuta, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
 import { pedido } from './marca';
 
 function falso(state = 'running') {
@@ -67,4 +67,12 @@ it('só a resposta "Pode falar." abre a escuta', () => {
 it('"Bruninha, me escuta" chega ao servidor sem o nome', () => {
   for (const f of ['Bruninha me escuta', 'Bruninha, me escuta.', 'oi Bruninha me escuta', 'me escuta Bruninha'])
     expect(pedido(f)?.toLowerCase().replace(/\W+$/, '')).toBe('me escuta');
+});
+
+it('uma resposta comprida não perde o prazo no meio', () => {
+  let ate = 12000; // ela perguntou no instante 0
+  for (let t = 10000; t <= 40000; t += 1000) ate = seguraEscuta(ate, 10000, t);
+  expect(ate).toBe(46000);
+  expect(seguraEscuta(12000, 12500, 12500)).toBe(12000); // começou tarde demais
+  expect(seguraEscuta(80000, 0, 70000)).toBe(80000); // passou de um minuto falando: não estica mais
 });

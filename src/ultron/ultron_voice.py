@@ -8,14 +8,29 @@ Tune with ULTRON_VOICE / ULTRON_PITCH / ULTRON_RATE / ULTRON_FX (0 = natural, 1 
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
+import logging
 import os
 import re
 import threading
+import time
+from collections import OrderedDict
 
 import numpy as np
 
-VOICE = os.environ.get("ULTRON_VOICE", "en-US-ChristopherNeural")
+logger = logging.getLogger(__name__)
+
+
+def _ajuste(chave: str) -> str:
+    from ultron.server import brand
+
+    return brand.setting(chave)
+
+
+_INGLES = _ajuste("HOME_ASSISTANT_LANGUAGE") == "en"
+VOICE = "en-US-ChristopherNeural" if _INGLES else "pt-BR-FranciscaNeural"  # sem escolha
+RESERVA = VOICE  # quando a voz do Google nao pode falar
 PITCH = os.environ.get("ULTRON_PITCH", "+0Hz")
 RATE = os.environ.get("ULTRON_RATE", "+0%")
 # Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
@@ -80,8 +95,78 @@ def warm() -> None:
     threading.Thread(target=load, name="ultron-voice-warm", daemon=True).start()
 
 
+# --- voz do Google (ULTRON_VOICE=gemini:Sulafat) -------------------------------------
+# Mais natural, mas precisa de GEMINI_API_KEY e tem limite de uso. Sem chave, sem limite
+# ou sem resposta, a fala sai na hora pela voz reserva: ela nunca fica muda por isso.
+GEMINI = "gemini:"
+_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+_CURTA = 60  # frases ate este tamanho ficam guardadas na memoria ("Pode falar.")
+_guardadas: OrderedDict[tuple[str, str, str], bytes] = OrderedDict()
+_ESTADO = {"pausa": 0.0, "reserva": False}
+
+
+def _modelo() -> str:
+    return _ajuste("ULTRON_GEMINI_TTS_MODEL") or "gemini-3.8-flash-lite-tts"
+
+
+def _descansa(segundos: float, motivo: str) -> None:
+    _ESTADO["pausa"] = time.monotonic() + segundos
+    logger.warning("Voz do Google fora por %d s (%s); usando a reserva", segundos, motivo)
+
+
+def _google(text: str, nome: str) -> bytes | None:
+    """O audio do Google (WAV), ou None para falar pela reserva."""
+    modelo = _modelo()
+    ficha = (modelo, nome, text.strip())
+    if ficha in _guardadas:
+        _guardadas.move_to_end(ficha)
+        return _guardadas[ficha]
+    chave = _ajuste("GEMINI_TTS_API_KEY") or _ajuste("GEMINI_API_KEY")
+    if not chave or time.monotonic() < _ESTADO["pausa"]:
+        return None
+    import httpx
+
+    try:
+        r = httpx.post(
+            _GEMINI_URL.format(modelo),
+            headers={"x-goog-api-key": chave},
+            json={
+                "contents": [{"parts": [{"text": text}]}],
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": nome}}},
+                },
+            },
+            timeout=httpx.Timeout(min(30, 8 + len(text) / 25), connect=3),
+        )
+        if r.status_code == 429:
+            _descansa(3600 if "PerDay" in r.text else 60, "limite de uso")
+            return None
+        r.raise_for_status()
+        dado = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+        som = base64.b64decode(dado["data"])
+        if not som.startswith(b"RIFF"):  # PCM puro, 24 kHz
+            som = wav_bytes(np.frombuffer(som[: len(som) // 2 * 2], np.int16), 24000)
+    except (httpx.HTTPError, ValueError, LookupError, TypeError) as exc:
+        _descansa(60, type(exc).__name__)  # so o tipo: a mensagem pode trazer o pedido
+        return None
+    if len(ficha[2]) <= _CURTA:
+        _guardadas[ficha] = som
+        while len(_guardadas) > 64:
+            _guardadas.popitem(last=False)
+    return som
+
+
+def em_uso() -> str:
+    """O nome real da voz que esta falando agora, para a tela."""
+    voz = _ajuste("ULTRON_VOICE") or VOICE
+    if not voz.startswith(GEMINI):
+        return voz
+    return f"{RESERVA} (reserva)" if _ESTADO["reserva"] else f"{_modelo()} \u00b7 {voz[len(GEMINI):]}"
+
+
 def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
-    """Text -> (mono float32 audio with the Ultron effect, sample rate). Needs internet (Edge TTS)."""
+    """Text -> (mono float32 audio with the Ultron effect, sample rate). Needs internet."""
     import edge_tts
     import soundfile as sf
 
@@ -89,11 +174,20 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
 
     text = brand.say(text)  # last step before the voice
 
+    escolhida = voice or _ajuste("ULTRON_VOICE") or VOICE
+    if escolhida.startswith(GEMINI):
+        som = _google(text, escolhida[len(GEMINI) :])
+        _ESTADO["reserva"] = som is None
+        if som is not None:
+            data, sr = sf.read(io.BytesIO(som), dtype="float32")
+            return fx(data, sr), sr
+        escolhida = RESERVA
+
     async def grab() -> bytes:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            HINDI_VOICE if is_hindi(text) else voice or VOICE,
+            HINDI_VOICE if is_hindi(text) else escolhida,
             rate=RATE,
             pitch=PITCH,
         ).stream():

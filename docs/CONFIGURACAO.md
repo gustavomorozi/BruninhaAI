@@ -82,6 +82,7 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 
 | Variável | Na tela | Para quê | Valores | Padrão | Observação |
 | --- | --- | --- | --- | --- | --- |
+| `ULTRON_VOICE` | Voz dela | As do Google soam mais naturais, demoram um pouco mais e precisam da Chave do Google Gemini. Se o limite de uso acabar, ela fala com a Francisca. | `pt-BR-FranciscaNeural`, `pt-BR-AntonioNeural`, `en-US-ChristopherNeural`, `gemini:Sulafat`, `gemini:Aoede`, `gemini:Leda`, `gemini:Kore` | `pt-BR-FranciscaNeural` | - |
 | `ASSISTANT_ONLY_MY_VOICE` | Só a minha voz | Ignora outras pessoas e a TV. Liga sozinha quando você grava a sua voz na tela da assistente. | `0` ou `1` | vazio: automático | - |
 | `ASSISTANT_FOLLOW_UP_S` | Continuar a conversa | Depois de responder, por quanto tempo ela ouve sem você repetir o nome. | 0 a 60 segundos | `8` | - |
 | `HOME_ASSISTANT_STT` | Ouvir pelo Home Assistant | Fora do modo Navegador, a fala é entendida pelo reconhecimento escolhido no Home Assistant. | `0` ou `1` | ligado | - |

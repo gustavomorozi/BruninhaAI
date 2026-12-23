@@ -49,7 +49,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
-import { AvisoDoNome, ESCUTA_MS, pediuEscuta, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
+import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
@@ -838,6 +838,11 @@ export function UltronPage() {
       netErrRef.current = 0;
       chamadoRef.current = chamou(live) || !settingsRef.current.wakeWord;
       // o que não é com ela nem chega a aparecer na tela
+      if (phaseRef.current === 'listening') {
+        awakeRef.current = seguraEscuta(awakeRef.current, comecou);
+        perguntaRef.current = seguraEscuta(perguntaRef.current, comecou);
+        setAwakeUntil(Math.max(awakeRef.current, perguntaRef.current));
+      }
       const comEla = chamadoRef.current || Date.now() < awakeRef.current || semNome(live);
       setHeardLive(comEla ? live : '');
       atualizarTitulo();

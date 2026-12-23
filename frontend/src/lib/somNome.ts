@@ -13,6 +13,11 @@ export const SO_NOME_MS = 5000;
 export const ESCUTA_MS = 15000;
 export const pediuEscuta = (resposta: string) => /^\W*pode falar\W*$/i.test(resposta);
 
+/** O prazo para falar sem o nome não acaba no meio da fala: cada trecho ouvido o empurra um pouco.
+ * Só para quem começou dentro dele, e por até um minuto (uma TV ligada não segura para sempre). */
+export const seguraEscuta = (ate: number, comecou: number, agora = Date.now()) =>
+  agora < ate && agora - comecou < 60000 ? Math.max(ate, agora + 6000) : ate;
+
 /** Quando tocar: no fim da frase inteira, ou logo, se a pessoa disse só o nome e parou. */
 export class AvisoDoNome {
   private timer: ReturnType<typeof setTimeout> | undefined;
