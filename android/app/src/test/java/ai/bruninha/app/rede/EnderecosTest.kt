@@ -57,7 +57,7 @@ class EnderecosTest {
     }
 
     @Test fun semRedeLocalNaoMandaHttp() {
-        val url = "http://192.168.77.77/".toHttpUrl()
+        val url = "http://192.168.1.100/".toHttpUrl()
         Rede.naRedeLocal = { false }
         try {
             assertThrows(UnknownHostException::class.java) { Rede.para(url).newCall(Request.Builder().url(url).build()).execute() }
