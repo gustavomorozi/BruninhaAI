@@ -37,9 +37,14 @@ class CofreCifrado(
             try {
                 selar(nome, destino, valor)
             } catch (_: Exception) {
-                // Chave do aparelho perdida ou invalidada: faz outra.
-                aoPerderChave()
-                selar(nome, destino, valor)
+                // O Keystore às vezes falha por um instante, e trocar a chave perderia as outras entradas.
+                Thread.sleep(300)
+                try {
+                    selar(nome, destino, valor)
+                } catch (_: Exception) {
+                    aoPerderChave()
+                    selar(nome, destino, valor)
+                }
             }
         } catch (_: Exception) {
             throw IOException(NAO_SALVOU)
@@ -111,11 +116,11 @@ private class ArmazemPrefs(contexto: Context) : Armazem {
     }
 
     override fun apagar(nome: String) {
-        prefs.edit().remove(nome).commit()
+        if (!prefs.edit().remove(nome).commit()) throw IOException("Não consegui apagar a chave. Tente de novo.")
     }
 
     override fun limpar() {
-        prefs.edit().clear().commit()
+        if (!prefs.edit().clear().commit()) throw IOException("Não consegui apagar as chaves. Tente de novo.")
     }
 }
 

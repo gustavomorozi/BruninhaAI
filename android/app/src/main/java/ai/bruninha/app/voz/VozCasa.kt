@@ -10,6 +10,8 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Modo satélite: a casa gera o áudio; se ela falhar, fala a [reserva]. */
@@ -29,7 +31,7 @@ class VozCasa(
         val minha = geracao
         val limpo = limparParaFala(texto)
         if (limpo.isEmpty()) return true
-        val audio = acesso()?.let { a ->
+        val audio = withContext(Dispatchers.IO) { acesso() }?.let { a ->
             try {
                 withTimeoutOrNull(PRAZO_GERAR) { casa.sintetizar(a, limpo, idioma) }
             } catch (e: CancellationException) {

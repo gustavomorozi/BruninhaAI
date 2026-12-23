@@ -1,5 +1,6 @@
 package ai.bruninha.app.casa
 
+import ai.bruninha.app.seguranca.FiltroTrancas
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -10,7 +11,7 @@ import java.time.OffsetDateTime
 /** Texto de um campo; "" se faltar ou for null (o org.json do Android devolveria "null"). */
 internal fun JSONObject.texto(campo: String): String = if (isNull(campo)) "" else optString(campo)
 
-internal fun JSONArray.objetos(): List<JSONObject> = (0 until length()).mapNotNull(::optJSONObject)
+internal fun JSONArray.objetos(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 
 private fun regra(padrao: String) = Regex(padrao, RegexOption.IGNORE_CASE)
 
@@ -92,10 +93,38 @@ internal object Falas {
 
     private fun nomes(texto: String) = NOME.findAll(liso(texto)).map { it.value }.filter { it !in VAZIAS }.toSet()
 
-    fun temNomeEmComum(a: String, b: String): Boolean {
-        val doOutro = nomes(b)
-        // "lampada" e "lampadas", "luz" e "luzes".
-        return nomes(a).any { x -> doOutro.any { y -> x == y || (minOf(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x))) } }
+    /** Dizem o tipo do aparelho, não qual é. */
+    private val TIPOS = ("luz luzes lampada lampadas aparelho aparelhos tomada tomadas interruptor interruptores ar condicionado " +
+        "light lights lamp lamps plug").split(" ").toSet()
+    private val TEMPO = "agora ja depois entao favor tudo todas todos voce pode quero now please all".split(" ").toSet()
+    private val LUZ = Regex("""\b(?:luz|luzes|lampadas?|lights?|lamps?)\b""")
+
+    // "lampada" e "lampadas", "luz" e "luzes".
+    private fun emComum(a: Set<String>, b: Set<String>) =
+        a.any { x -> b.any { y -> x == y || (minOf(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x))) } }
+
+    /**
+     * O aparelho [nome] é o que o pedido cita? "luz da sala" exige "sala" no nome: outra luz que mudou
+     * na mesma hora não prova nada. Só "a luz" aceita qualquer luz.
+     */
+    fun cita(nome: String, pedido: String, fala: String): Boolean {
+        val dele = nomes(nome)
+        val pedidas = nomes(pedido).filterNot { it in TEMPO || ORDEM.matches(it) }.toSet()
+        val quais = pedidas - TIPOS
+        if (quais.isNotEmpty()) return emComum(dele, quais)
+        return emComum(dele, pedidas + nomes(fala))
+    }
+
+    fun falaDeLuz(pedido: String) = LUZ.containsMatchIn(liso(pedido))
+
+    private val LIGAR = Regex("""\b(?:(?:re)?lig(?:a|ar|ue|uem)|acend(?:e|er|a)|ativ(?:a|ar|e)|(?:turn|switch) (?:\w+ ){0,4}on)\b""")
+    private val DESLIGAR = Regex("""\b(?:deslig(?:a|ar|ue|uem)|apag(?:a|ar|ue)|desativ(?:a|ar|e)|(?:turn|switch) (?:\w+ ){0,4}off)\b""")
+
+    /** true = ligar, false = desligar, null = outra coisa, ou as duas na mesma frase. */
+    fun querLigado(pedido: String): Boolean? {
+        val p = liso(pedido)
+        val liga = LIGAR.containsMatchIn(p)
+        return if (liga == DESLIGAR.containsMatchIn(p)) null else liga
     }
 }
 
@@ -125,13 +154,28 @@ internal object Mudancas {
         "light", "switch", "fan", "climate", "media_player", "vacuum", "scene", "script", "input_boolean", "humidifier",
     )
 
-    /** Algum aparelho citado no pedido ou na fala mudou depois de [desde]? */
+    private val LUMINOSOS = setOf("light", "switch", "scene", "script", "input_boolean")
+    private val DESLIGADOS = setOf("off", "standby", "idle", "docked", "returning", "paused")
+
+    /** Os que podem abrir algo com um nome qualquer. */
+    private val ACIONAVEIS =
+        setOf("lock", "cover", "switch", "button", "input_button", "input_boolean", "script", "scene", "automation", "valve")
+
+    /** O aparelho citado no pedido mudou depois de [desde], e para o lado certo? */
     fun houve(estados: JSONArray, desde: Long, pedido: String, fala: String): Boolean = estados.objetos().any { e ->
         e.texto("entity_id").substringBefore('.') in CONTROLAVEIS &&
             e.texto("state") !in setOf("unavailable", "unknown") &&
             foiMandado(e.optJSONObject("context")) &&
             (hora(e.texto("last_updated")) ?: Long.MIN_VALUE) >= desde &&
-            Falas.temNomeEmComum(e.optJSONObject("attributes")?.texto("friendly_name").orEmpty(), "$pedido $fala")
+            (!Falas.falaDeLuz(pedido) || e.texto("entity_id").substringBefore('.') in LUMINOSOS) &&
+            ladoCerto(e, Falas.querLigado(pedido)) &&
+            Falas.cita(e.optJSONObject("attributes")?.texto("friendly_name").orEmpty(), pedido, fala)
+    }
+
+    private fun ladoCerto(e: JSONObject, ligar: Boolean?): Boolean {
+        // O estado de uma cena é a hora em que rodou, e o de um script é se ainda está rodando.
+        if (ligar == null || e.texto("entity_id").substringBefore('.') in setOf("scene", "script")) return true
+        return ligar != (e.texto("state") in DESLIGADOS)
     }
 
     /** Aparelho que mudou sozinho na mesma hora não tem dono: não prova nada. */
@@ -143,12 +187,13 @@ internal object Mudancas {
         null
     }
 
-    fun trancas(estados: JSONArray): Int = estados.objetos().count { e ->
-        when (e.texto("entity_id").substringBefore('.')) {
-            "lock" -> true
-            "cover" -> e.optJSONObject("attributes")?.texto("device_class") in setOf("gate", "garage", "door")
-            else -> false
-        }
+    /** Pelo tipo ou pelo nome: muito portão é um "switch" ou um "button" comum. */
+    fun trancas(estados: JSONArray, filtro: FiltroTrancas): Int = estados.objetos().count { e ->
+        val id = e.texto("entity_id")
+        val dados = e.optJSONObject("attributes")
+        val tipo = id.substringBefore('.')
+        tipo == "lock" || (tipo == "cover" && dados?.texto("device_class") in setOf("gate", "garage", "door")) ||
+            (tipo in ACIONAVEIS && filtro.falaCitaTranca("${dados?.texto("friendly_name").orEmpty()}. ${id.substringAfter('.').replace('_', ' ')}"))
     }
 }
 

@@ -72,7 +72,7 @@ class ClienteHomeAssistant(
                     Agente(id, it.optJSONObject("attributes")?.texto("friendly_name").orEmpty().ifEmpty { id })
                 }
             }
-            TesteCasa.Ok(versao, agentes, preferido, Mudancas.trancas(estados))
+            TesteCasa.Ok(versao, agentes, preferido, Mudancas.trancas(estados, filtro))
         } catch (e: ErroCasa) {
             TesteCasa.Falhou(e.message.orEmpty())
         }

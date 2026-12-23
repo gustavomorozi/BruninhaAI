@@ -161,7 +161,7 @@ class FiltroTrancas(private val agora: () -> Long = { System.nanoTime() / 1_000_
         private val PEDACO = Regex("""[a-z]+|\p{Nd}+""")
         private val PALAVRA = Regex("[a-z]+")
         private val NO_MEIO = Regex("""(?<=[a-z])[^\p{L}\p{N}\s]+(?=[a-z])""")
-        private val COM_SIMBOLO = Regex("""[\p{L}\p{N}@$]+""")
+        private val COM_SIMBOLO = Regex("""[\p{L}\p{N}@\$]+""")
         private val REPETIDA = Regex("""([a-z])\1+""")
 
         private fun troca(de: String, para: String) = de.toList().zip(para.toList()).toMap()

@@ -40,6 +40,7 @@ jobs:
 
   apk:
     name: APK de teste
+    needs: testes
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -55,7 +56,9 @@ jobs:
           mkdir -p saida
           cp "$apk" saida/BruninhaAI-teste.apk
           (cd saida && sha256sum BruninhaAI-teste.apk | tee BruninhaAI-teste.apk.sha256)
+      # O APK de um fork tem código de outra pessoa: compila para conferir, mas não fica para baixar.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: BruninhaAI-teste-apk
           path: android/saida

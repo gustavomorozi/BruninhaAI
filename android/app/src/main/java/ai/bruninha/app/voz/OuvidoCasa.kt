@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Modo satélite: grava aqui e a casa (Assist) transcreve. */
@@ -44,7 +45,7 @@ class OuvidoCasa(
     }
 
     override fun disponivel() =
-        contexto.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) && acesso() != null
+        contexto.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
 
     override fun ouvir(idioma: String, semInternet: Boolean, ao: (Escuta) -> Unit) {
         cancelar()
@@ -52,16 +53,13 @@ class OuvidoCasa(
             ao(Escuta.Erro(SEM_MICROFONE))
             return
         }
-        val destino = acesso()
-        if (destino == null) {
-            ao(Escuta.Erro("O Home Assistant ainda não está configurado."))
-            return
-        }
         val g = Gravacao(ao)
         atual = g
         g.tarefa = escopo.launch {
             val fim = try {
-                val texto = withTimeoutOrNull(PRAZO) { casa.transcrever(destino, idioma, gravar(g)) }
+                val destino = withContext(Dispatchers.IO) { acesso() }
+                    ?: throw FalhaCasa("Falta a chave do Home Assistant para ouvir pela casa. Abra os ajustes, em Casa, ou desligue essa opção em Voz.")
+                val texto = comFoco(contexto) { withTimeoutOrNull(PRAZO) { casa.transcrever(destino, idioma, gravar(g)) } }
                 if (texto == null) Escuta.Erro("A casa demorou demais para transcrever.") else Escuta.Final(texto)
             } catch (e: CancellationException) {
                 throw e

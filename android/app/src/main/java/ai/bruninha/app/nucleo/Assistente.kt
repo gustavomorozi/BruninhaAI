@@ -58,11 +58,13 @@ class Assistente(
     private val ouvido: Ouvido,
     private val voz: Voz,
     private val fundo: CoroutineDispatcher = Dispatchers.IO,
+    private val agora: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val _estado = MutableStateFlow(EstadoTela())
     val estado: StateFlow<EstadoTela> = _estado
     private var tarefa: Job? = null
     private var proximo = 0L
+    private var casaFora: Pair<Acesso, Long>? = null
     private val conversa = ArrayDeque<Fala>()
 
     fun tocarMicrofone() {
@@ -162,10 +164,12 @@ class Assistente(
         if (acesso != null && acessoIa == null) {
             return Origem.CASA to dizer(casa.pedir(acesso, pedido, a.idioma, a.haAgente))
         }
-        if (acesso != null) {
+        if (acesso != null && casaFora?.let { (qual, ate) -> qual == acesso && agora() < ate } != true) {
             // Pode ser uma frase que a pessoa criou na casa ("hora do filme").
             when (val r = casa.fraseFixa(acesso, pedido, a.idioma)) {
-                RespostaCasa.NaoEntendeu, RespostaCasa.NaoConectou, RespostaCasa.ChaveRecusada -> Unit
+                // Fora de casa, a conversa não espera a casa a cada fala.
+                RespostaCasa.NaoConectou -> casaFora = acesso to agora() + DESCANSO
+                RespostaCasa.NaoEntendeu, RespostaCasa.ChaveRecusada -> Unit
                 else -> return Origem.CASA to dizer(r)
             }
         }
@@ -214,6 +218,7 @@ class Assistente(
     companion object {
         const val MAXIMO = 1000
         private const val MEMORIA = 16
+        private const val DESCANSO = 180_000L
         const val SEM_CASA = "O Home Assistant ainda não está configurado, então nada foi feito. Abra os ajustes, em Casa."
         const val SEM_IA = "Ainda não tenho um provedor de IA para conversar. Abra os ajustes, em Conversa."
 

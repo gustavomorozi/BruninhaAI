@@ -8,11 +8,11 @@ com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a p
 
 ## Instalar
 
-1. No GitHub, abra **Actions > Android**, escolha a execução mais recente com sinal verde e baixe
-   **BruninhaAI-teste-apk**. É um `.zip`, e o `.apk` está dentro dele. É preciso estar conectado ao GitHub.
+1. No GitHub, abra **Actions > Android**, filtre por **Branch: main**, escolha a execução mais recente com sinal
+   verde e baixe **BruninhaAI-teste-apk**. É um `.zip`, e o `.apk` está dentro dele. É preciso estar conectado ao GitHub.
 2. Passe o `.apk` para o celular e toque nele. O Android pede permissão para instalar de fonte desconhecida:
    libere só para o aplicativo que abriu o arquivo e desligue depois.
-3. Para conferir se o arquivo é o mesmo, compare com o `.sha256` que vem junto.
+3. O `.sha256` que vem junto só mostra se o arquivo chegou inteiro. Ele não prova de onde o arquivo veio.
 
 Nos Samsung, o **Bloqueador automático** pode impedir a instalação. Ele fica em **Configurações > Segurança e
 privacidade**. Se precisar desligar, ligue de novo em seguida.
@@ -48,32 +48,36 @@ digital**. Os nomes mudam um pouco conforme a versão. Com o celular bloqueado, 
 
 O **botão flutuante** abre um cartão por cima do que você estiver usando. O Android exige a permissão **Aparecer por
 cima** e uma notificação fixa. O botão não ouve nada sozinho: o microfone só liga depois do toque.
-Para desligar, arraste o botão até o X. Há também um atalho para as **Configurações rápidas**.
+Se o Android disser que a configuração é restrita, abra a página do aplicativo nas configurações do aparelho, toque
+nos três pontos e em **Permitir configurações restritas**. Para desligar, arraste o botão até o X. Há também um atalho para as **Configurações rápidas**.
 
 ## Como um pedido anda
 
-1. **Bloqueio de portões**: portão, porta, garagem, tranca e fechadura param aqui. Nada é enviado.
+1. **Bloqueio de portões**: portão, porta, garagem, tranca e fechadura param aqui. O pedido não vai à casa nem à IA.
+   Se você falou, o áudio já passou pelo serviço de voz escolhido, que é quem escreve o texto.
 2. **Pedido da casa** ("liga a luz") vai só ao Home Assistant: primeiro as frases prontas, depois o agente escolhido.
    Se falhar, ela diz que falhou. O pedido não passa para a IA de conversa.
 3. **O resto** é tentado como frase pronta da casa (para as frases que você criou) e depois vai ao provedor de IA.
-   Essa IA só conversa: não tem como acionar nada.
+   Essa IA só conversa: não tem como acionar nada. Se a casa não responder, a conversa deixa de tentá-la por 3 minutos.
 
-"Mas a casa não confirmou" quer dizer que o agente **disse** que fez, e o Home Assistant não mostrou mudança. Confira.
+"Mas a casa não confirmou" quer dizer que o agente **disse** que fez, e o Home Assistant não mostrou o
+aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome do aparelho não tem o cômodo. Confira.
 
 ## Segurança
 
 - **Chaves**: cifradas com uma chave do cofre do Android (Keystore), que não sai do aparelho. Não aparecem na tela
   depois de salvas e ficam fora de backup. Cada uma só vai ao endereço para o qual foi salva: mudou o endereço, é
   preciso pôr a chave de novo.
-- **Sem criptografia (http)**: só na rede local, com aviso. Para usar fora de casa, use um endereço `https`.
+- **Sem criptografia (http)**: só para endereço de rede local, com aviso. O aplicativo não sabe em qual Wi-Fi você
+  está: em outra rede, um aparelho com o mesmo endereço receberia o pedido e a chave da casa. Para usar fora de casa, use um endereço `https`.
 - **Certificado próprio** (autoassinado) não é aceito.
 - **Portões e fechaduras**: não há opção de liberar no celular.
 
 ### O que o bloqueio não garante
 
 - Ele é por palavras. Um script, uma cena ou um apelido com nome inocente que abre o portão **não** é reconhecido.
-  A proteção de verdade é **não expor** portões, portas e fechaduras ao Assist. Se a casa tiver algum, o teste de
-  conexão avisa.
+  A proteção de verdade é **não expor** portões, portas e fechaduras ao Assist. O teste de conexão avisa
+  dos que reconhece pelo tipo ou pelo nome, mas pode deixar passar algum.
 - O agente do Home Assistant recebe o seu pedido e os aparelhos expostos, com nome e estado.
 - Quem estiver com o celular desbloqueado na mão pode dar pedidos à casa.
 - O provedor de IA recebe o que você conversa. Chaves, senhas rotuladas, cartões, CPF e e-mails reconhecidos pelo

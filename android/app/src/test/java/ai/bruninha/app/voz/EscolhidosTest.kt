@@ -69,12 +69,12 @@ class EscolhidosTest {
     }
 
     @Test
-    fun semCasaUsaOAndroidECancelaOsDois() {
+    fun semCasaNaoTrocaDeServicoCaladoECancelaOsDois() {
         val android = OuvidoFalso()
         val casa = OuvidoFalso(tem = false)
         val o = OuvidoEscolhido(Guarda(Ajustes(ouvirPelaCasa = true)), android, casa)
         o.ouvir("pt-BR", false) {}
-        assertEquals(1 to 0, android.ouviu to casa.ouviu)
+        assertEquals(0 to 1, android.ouviu to casa.ouviu)
 
         val antes = android.cancelou to casa.cancelou
         o.cancelar()

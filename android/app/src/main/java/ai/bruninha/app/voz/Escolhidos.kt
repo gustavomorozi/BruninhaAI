@@ -14,9 +14,12 @@ class OuvidoEscolhido(
 ) : Ouvido {
     private var usado: Ouvido? = null
 
-    private fun escolhido() = if (guarda.ajustes.value.ouvirPelaCasa && casa.disponivel()) casa else android
+    private fun pelaCasa() = guarda.ajustes.value.ouvirPelaCasa
 
-    override fun disponivel() = escolhido().disponivel()
+    /** Escolheu a casa: se ela falhar, dá erro. Trocar calado mandaria a voz a um serviço que a pessoa não quis. */
+    private fun escolhido() = if (pelaCasa()) casa else android
+
+    override fun disponivel() = pelaCasa() || android.disponivel()
 
     override fun ouvir(idioma: String, semInternet: Boolean, ao: (Escuta) -> Unit) {
         cancelar()

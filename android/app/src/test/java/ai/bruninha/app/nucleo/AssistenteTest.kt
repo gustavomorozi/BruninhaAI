@@ -84,6 +84,24 @@ class AssistenteTest {
         assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
     }
 
+    @Test fun trancaFaladaTambemNaoSai() = caso { a ->
+        for (pelaCasa in listOf(false, true)) {
+            guarda.mudar { it.copy(ouvirPelaCasa = pelaCasa) }
+            a.tocarMicrofone()
+            escuta(Escuta.Final("abre o portão"))
+            assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        }
+        assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
+    }
+
+    @Test fun foraDeCasaAConversaNaoEsperaACasa() = caso { a ->
+        daFixa = RespostaCasa.NaoConectou
+        a.enviar("quem descobriu o Brasil?")
+        a.enviar("e quando foi?")
+        assertEquals(1, pedidosCasa.size)
+        assertEquals(2, pedidosIa.size)
+    }
+
     @Test fun pedidoDaCasaVaiSoParaACasa() = caso { a ->
         a.enviar("liga a luz")
         assertEquals(listOf("liga a luz"), pedidosCasa)

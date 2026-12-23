@@ -37,6 +37,15 @@ class VozAndroid(contexto: Context) : Voz {
 
     override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean {
         val minha = geracao
+        if (tentar(texto, idioma, voz, velocidade)) return true
+        if (minha != geracao) return true
+        // O motor pode ter caído ou sido atualizado: abre de novo, uma vez só.
+        fechar()
+        return tentar(texto, idioma, voz, velocidade)
+    }
+
+    private suspend fun tentar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean {
+        val minha = geracao
         val limpo = limparParaFala(texto)
         if (limpo.isEmpty()) return true
 

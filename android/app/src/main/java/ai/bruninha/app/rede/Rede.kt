@@ -78,11 +78,11 @@ object Enderecos {
     }
 }
 
-/** Para http: recusa o nome se qualquer IP dele estiver fora da rede local. */
+/** Para http: só usa os IPs da rede local; se o nome não tiver nenhum, recusa. */
 internal class DnsLocal(private val dns: Dns = Dns.SYSTEM) : Dns {
     override fun lookup(hostname: String): List<InetAddress> {
-        val ips = dns.lookup(hostname)
-        if (ips.isEmpty() || !ips.all(Enderecos::ipLocal)) throw UnknownHostException("fora da rede local")
+        val ips = dns.lookup(hostname).filter(Enderecos::ipLocal)
+        if (ips.isEmpty()) throw UnknownHostException("fora da rede local")
         return ips
     }
 }

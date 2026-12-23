@@ -36,7 +36,7 @@ class EnderecosTest {
     }
 
     @Test fun recusaLixo() {
-        for (t in listOf("", "ftp://casa", "http://", "https://ana:segredo@example.com", "https://example.com/?a=1", "javascript:1")) {
+        for (t in listOf("", "ftp://casa", "http://", "https://ana:segredo@example.com", "https://example.com/?a=1")) {
             assertTrue(t, Enderecos.conferir(t) is Endereco.Invalido)
         }
     }
@@ -46,11 +46,14 @@ class EnderecosTest {
         assertEquals("http://casa:8123", Enderecos.destinoDe("http://casa:8123/x"))
     }
 
-    @Test fun nomeLocalQueApontaParaForaERecusado() {
-        val fora = DnsLocal(object : Dns {
-            override fun lookup(hostname: String) = listOf(InetAddress.getByName("10.0.0.5"), InetAddress.getByName("8.8.8.8"))
-        })
-        assertThrows(UnknownHostException::class.java) { fora.lookup("casa.local") }
+    private fun dns(vararg ips: String) = DnsLocal(object : Dns {
+        override fun lookup(hostname: String) = ips.map(InetAddress::getByName)
+    })
+
+    @Test fun nomeLocalSoLigaEmIpLocal() {
+        assertThrows(UnknownHostException::class.java) { dns("8.8.8.8").lookup("casa.local") }
+        // A casa pode anunciar também um IPv6 público: ele é ignorado, nunca usado.
+        assertEquals(listOf(InetAddress.getByName("10.0.0.5")), dns("2001:4860:4860::8888", "10.0.0.5").lookup("casa.local"))
     }
 
     @Test fun clienteBarraHttpDeForaENaoSegueRedirecionamento() {

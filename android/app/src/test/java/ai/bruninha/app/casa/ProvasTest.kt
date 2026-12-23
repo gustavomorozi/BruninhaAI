@@ -69,11 +69,38 @@ class ProvasTest {
         val desde = Instant.parse("2026-01-01T12:00:00Z").toEpochMilli()
         fun prova(id: String, nome: String, quando: Instant = agora, dono: String? = "u1") =
             Mudancas.houve(JSONArray().put(CasaFalsa.aparelho(id, nome, quando, dono)), desde, "liga as luzes da sala", "Pronto")
-        assertTrue(prova("light.a", "Luz do teto"))
+        assertTrue(prova("light.a", "Teto da sala"))
+        assertFalse("outra luz não prova", prova("light.a", "Luz do quarto"))
+        assertFalse("a TV não é a luz", prova("media_player.a", "TV da sala"))
         assertTrue(prova("scene.a", "Sala aconchegante"))
         assertFalse(prova("light.a", "Abajur"))
-        assertFalse(prova("light.a", "Luz do teto", agora.minusSeconds(1)))
-        assertFalse(prova("light.a", "Luz do teto", dono = null))
+        assertFalse(prova("light.a", "Luz da sala", agora.minusSeconds(1)))
+        assertFalse(prova("light.a", "Luz da sala", dono = null))
         for (d in listOf("lock", "cover", "sensor")) assertFalse(prova("$d.a", "Sala"))
+    }
+
+    @Test fun ladoErradoNaoProva() {
+        assertEquals(true, Falas.querLigado("liga a luz"))
+        assertEquals(false, Falas.querLigado("desliga a luz"))
+        assertEquals(false, Falas.querLigado("turn the kitchen light off"))
+        assertNull(Falas.querLigado("liga a luz e desliga a TV"))
+        assertNull(Falas.querLigado("aumenta o brilho"))
+        val quando = Instant.parse("2026-01-01T12:00:01Z")
+        fun prova(estado: String, pedido: String): Boolean {
+            val a = CasaFalsa.aparelho("light.a", "Luz da sala", quando, "u1").put("state", estado)
+            return Mudancas.houve(JSONArray().put(a), quando.toEpochMilli(), pedido, "Pronto")
+        }
+        assertTrue(prova("off", "desliga a luz da sala"))
+        assertFalse(prova("on", "desliga a luz da sala"))
+        assertTrue(prova("on", "liga a luz"))
+        assertFalse(prova("off", "liga a luz da sala"))
+    }
+
+    @Test fun avisaDeTrancaPeloNomeTambem() {
+        fun conta(id: String, nome: String) = Mudancas.trancas(
+            JSONArray().put(CasaFalsa.aparelho(id, nome, Instant.EPOCH, null)), ai.bruninha.app.seguranca.FiltroTrancas())
+        for ((id, nome) in listOf("lock.a" to "X", "switch.a" to "Portão", "button.garagem" to "Botão 1", "script.a" to "Abre a porta"))
+            assertEquals(id, 1, conta(id, nome))
+        for ((id, nome) in listOf("light.a" to "Luz da garagem", "switch.a" to "Cafeteira")) assertEquals(id, 0, conta(id, nome))
     }
 }

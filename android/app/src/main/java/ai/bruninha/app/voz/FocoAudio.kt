@@ -11,7 +11,7 @@ internal val ATRIBUTOS_FALA: AudioAttributes = AudioAttributes.Builder()
     .build()
 
 /**
- * Pausa a música dos outros enquanto [bloco] fala. Se o Android negar o foco (app sem tela na
+ * Pausa a música dos outros enquanto [bloco] fala ou ouve. Se o Android negar o foco (app sem tela na
  * frente, no Android 15+), fala mesmo assim.
  */
 internal inline fun <T> comFoco(contexto: Context, bloco: () -> T): T {
