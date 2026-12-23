@@ -129,3 +129,21 @@ export function wav(pcm: Int16Array, rate: number): Blob {
   cab.setUint32(40, pcm.length * 2, true);
   return new Blob([cab.buffer, new Int16Array(pcm).buffer], { type: 'audio/wav' });
 }
+
+/**
+ * Fora da espera o modelo local só trabalha quando a fala parece perdida, uma por vez, e descansa
+ * cada vez mais enquanto o que ele ouve não for com ela (TV, conversa, barulho).
+ */
+export class Freio {
+  private seguidas = 0;
+  private ate = 0;
+  ocupado = false;
+
+  livre = (agora: number) => !this.ocupado && agora >= this.ate;
+
+  acabou(agora: number, eraComEla: boolean) {
+    this.ocupado = false;
+    this.seguidas = eraComEla ? 0 : this.seguidas + 1;
+    this.ate = this.seguidas < 3 ? 0 : agora + Math.min(5000 * 2 ** (this.seguidas - 3), 60000);
+  }
+}

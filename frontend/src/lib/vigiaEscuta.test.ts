@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
+import { Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
 
 const FALA = 0.05;
 const SALA = 0.002;
@@ -96,4 +96,18 @@ it('descarta o que o modelo inventa no ruído', () => {
 it('monta o WAV', async () => {
   const b = new DataView(await new Response(wav(new Int16Array([1, -1]), 16000)).arrayBuffer());
   expect([b.byteLength, b.getUint32(24, true), b.getUint32(40, true), b.getInt16(46, true)]).toEqual([48, 16000, 4, -1]);
+});
+
+it('fora da espera, o modelo local descansa quando a conversa não é com ela', () => {
+  const f = new Freio();
+  f.ocupado = true;
+  expect(f.livre(0)).toBe(false);
+  for (let i = 0; i < 2; i++) f.acabou(0, false);
+  expect(f.livre(0)).toBe(true);
+  f.acabou(0, false);
+  expect([f.livre(4900), f.livre(5000)]).toEqual([false, true]);
+  for (let i = 0; i < 20; i++) f.acabou(0, false);
+  expect([f.livre(59000), f.livre(60000)]).toEqual([false, true]);
+  f.acabou(0, true); // chamou: volta a ficar atento
+  expect(f.livre(0)).toBe(true);
 });

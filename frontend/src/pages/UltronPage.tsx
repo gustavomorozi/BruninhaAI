@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
-import { inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
+import { Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
 import { minhaVez } from '../lib/janelaUnica';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
@@ -974,21 +974,29 @@ export function UltronPage() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Esperando a sua resposta e o navegador ficou surdo: o modelo local transcreve no lugar dele.
+  // Há voz e o navegador ficou surdo: o modelo local transcreve no lugar dele. Na espera de uma
+  // resposta vale tudo; fora dela, só o que tiver o nome.
   useEffect(() => {
     const socorro = new Socorro();
+    const freio = new Freio();
     const id = window.setInterval(() => {
       const ring = pcmRef.current;
       if (!ring || !recogRef.current || phaseRef.current !== 'listening') return socorro.limpa();
       const agora = Date.now();
       const ate = Math.max(awakeRef.current, perguntaRef.current);
-      const de = socorro.mede(agora, volumeRecente(ring.buf, ring.pos, ring.rate / 5), agora < ate, ouviuEmRef.current);
-      if (de === null) return;
+      const de = socorro.mede(agora, volumeRecente(ring.buf, ring.pos, ring.rate / 5), agora < ate || freio.livre(agora), ouviuEmRef.current);
+      if (de === null || freio.ocupado) return;
+      const espera = de < ate || !settingsRef.current.wakeWord;
+      if (!espera && agora - de < 2000) return; // curto demais para ter o nome
+      freio.ocupado = true;
+      let comEla = false;
       const vez = vezRef.current;
       const { pcm, rate } = recorta(ring, ring.pos - (ring.rate * (agora - de + 500)) / 1000, ring.pos);
-      awakeRef.current = Math.max(awakeRef.current, agora + 12000); // não perde o prazo enquanto transcreve
-      setAwakeUntil(awakeRef.current);
-      recogRef.current.abort(); // o fim normal abre uma sessão nova
+      if (espera) {
+        awakeRef.current = Math.max(awakeRef.current, agora + 12000); // não perde o prazo enquanto transcreve
+        setAwakeUntil(awakeRef.current);
+        recogRef.current.abort(); // o fim normal abre uma sessão nova
+      }
       const prazo = new Promise<never>((_, falha) => window.setTimeout(() => falha(new Error('demorou')), 12000));
       void Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav'), prazo])
         .then(async ({ text }) => {
@@ -997,18 +1005,27 @@ export function UltronPage() {
           const nota = (evento: string, motivo: string) =>
             anotaEscuta({ evento, motivo: segredo ? `${motivo} (portão)` : motivo, palavras: said.split(' ').length, texto: segredo ? '' : said });
           if (vezRef.current !== vez || phaseRef.current !== 'listening') return; // o navegador acordou
-          if (!said || inventado(said) || isEcho(said)) return nota('ignorada', 'o navegador não ouviu, nem o modelo local');
+          if (!said || inventado(said) || isEcho(said)) return espera ? nota('ignorada', 'o navegador não ouviu, nem o modelo local') : undefined;
+          if (!espera) {
+            recogRef.current?.abort(); // houve fala e o navegador não deu nada: sessão nova
+            if (!chamou(said)) return; // conversa da sala: nem anota
+          }
+          comEla = true;
           const v = await checkOwnerPcm(pcm, Math.round(rate));
           if (vezRef.current !== vez || phaseRef.current !== 'listening') return;
           if (!v.owner) return nota('ignorada', 'não pareceu a sua voz');
           nota('aceita', 'pelo modelo local');
           aceitaRef.current = Date.now();
+          soNomeRef.current = chamou(said) && pedido(said) === 'Oi';
+          if (soNomeRef.current) awakeRef.current = Math.max(awakeRef.current, Date.now() + SO_NOME_DEPOIS_MS);
+          avisaQueOuviu();
           heardRef.current(said);
         })
-        .catch((e) => anotaEscuta({ evento: 'erro', motivo: `modelo local: ${(e as Error).message}`.slice(0, 80) }));
+        .catch((e) => espera && anotaEscuta({ evento: 'erro', motivo: `modelo local: ${(e as Error).message}`.slice(0, 80) }))
+        .finally(() => freio.acabou(Date.now(), comEla));
     }, 200);
     return () => window.clearInterval(id);
-  }, [isEcho, stripEcho]);
+  }, [avisaQueOuviu, isEcho, stripEcho]);
 
   /** Back to listening if the mic is live, else standby. */
   const resume = useCallback(() => {
