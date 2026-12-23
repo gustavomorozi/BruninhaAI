@@ -1,8 +1,8 @@
-"""Ultron's voice: a deep Edge neural voice plus a metallic, layered effect.
+"""The assistant's voice: an Edge neural voice, natural by default, with an optional metallic effect.
 
 Used by the desktop app, the HUD (/v1/ultron/speak) and Telegram voice notes.
 ponytail: plain numpy/scipy filters (comb + doubling + ring mod), no DSP library.
-Tune with ULTRON_VOICE / ULTRON_PITCH / ULTRON_FX (0 = clean, 1 = default, 2 = heavy).
+Tune with ULTRON_VOICE / ULTRON_PITCH / ULTRON_RATE / ULTRON_FX (0 = natural, 1 = robot, 2 = heavy).
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import threading
 import numpy as np
 
 VOICE = os.environ.get("ULTRON_VOICE", "en-US-ChristopherNeural")
-PITCH = os.environ.get("ULTRON_PITCH", "-12Hz")
-RATE = os.environ.get("ULTRON_RATE", "-6%")
+PITCH = os.environ.get("ULTRON_PITCH", "+0Hz")
+RATE = os.environ.get("ULTRON_RATE", "+0%")
 # Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
 HINDI_VOICE = os.environ.get("ULTRON_HINDI_VOICE", "hi-IN-MadhurNeural")
 # Hindi in Latin letters ("haan sir, koi aur baat") too: the model often writes it that
@@ -44,7 +44,7 @@ def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
     from scipy.signal import butter, lfilter
 
-    k = float(os.environ.get("ULTRON_FX", "1")) if amount is None else amount
+    k = float(os.environ.get("ULTRON_FX", "0")) if amount is None else amount
     x = audio.mean(axis=1) if audio.ndim > 1 else audio
     x = x.astype(np.float32)
     if k <= 0:
@@ -126,7 +126,7 @@ if __name__ == "__main__":
 
     sr = 24000
     tone = np.sin(2 * np.pi * 220 * np.arange(sr) / sr).astype(np.float32) * 0.5
-    y = fx(tone, sr)
+    y = fx(tone, sr, 1)
     assert (
         y.shape == tone.shape and np.max(np.abs(y)) <= 0.91 and not np.allclose(y, tone)
     )
