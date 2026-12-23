@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { AvisoDoNome, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
+import { AvisoDoNome, pediuEscuta, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
+import { pedido } from './marca';
 
 function falso(state = 'running') {
   const param = () => ({ value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
@@ -54,4 +55,16 @@ it('acorda o áudio que o navegador deixou parado', () => {
   const { ctx, resume } = falso('suspended');
   tocarSomDoNome(ctx);
   expect(resume).toHaveBeenCalled();
+});
+
+it('só a resposta "Pode falar." abre a escuta', () => {
+  expect(pediuEscuta('Pode falar.')).toBe(true);
+  expect(pediuEscuta(' Pode falar.\n')).toBe(true);
+  expect(pediuEscuta('Você pode falar com o suporte.')).toBe(false);
+  expect(pediuEscuta('')).toBe(false);
+});
+
+it('"Bruninha, me escuta" chega ao servidor sem o nome', () => {
+  for (const f of ['Bruninha me escuta', 'Bruninha, me escuta.', 'oi Bruninha me escuta', 'me escuta Bruninha'])
+    expect(pedido(f)?.toLowerCase().replace(/\W+$/, '')).toBe('me escuta');
 });

@@ -185,6 +185,8 @@ const PERGUNTA =
 /** Perguntas que começam como quem fala dela e chegam sem vírgula nem "?". Na dúvida, fica quieta. */
 const SEM_PONTO =
   /^\s*(?:(?:e|eh) (?:feriado|verdade|possivel)|(?:esta|ta) (?:chovendo|frio|quente|calor)|tem (?:como|alguem|algo|algum(?:a|as|ns)?|e-?mails?|mensage(?:m|ns)|compromissos?|reuni(?:ao|oes)|lembretes?|recados?|avisos?|notificac(?:ao|oes)))\b/;
+/** "Bruninha me escuta", sozinho, é um pedido; com mais palavras, é alguém falando dela. */
+const ME_ESCUTA = /^\W*(?:me (?:escuta|escute|ouve|ouca)|fica (?:me )?(?:ouvindo|escutando)|presta atencao(?: em mim)?)(?: (?:aqui|ai|so|um pouco))*\W*$/;
 /** Logo depois do nome e sem vírgula: alguém falando dela. */
 const FALA_DELA =
   /^\s*(?:nao\s+|ja\s+|tambem\s+|so\s+|nunca\s+|sempre\s+|ainda\s+|me\s+|se\s+|te\s+)*(?:e|eh|foi|era|esta|ta|tava|estava|tem|tinha|vai|vem|ia|fica|fez|disse|quer|queria|sabe|pode|veio|mora|gosta|parece|nao|que|do|da|dos|das|dela|dele|com|entende|funciona|ouve|escuta|responde|sao|foram|(?!valeu\b|estou\b)\w{2,}(?:ou|eu|iu)|\w{2,}(?:ava|aram|eram|iram))\b/;
@@ -198,7 +200,7 @@ const SO_PONTA_Q = new RegExp(`^[${PONTA}?]*$`);
 
 /** Mesmo tamanho do texto: uma posição achada aqui vale lá. */
 const planoDe = (texto: string) => semAcento(texto).toLowerCase();
-const pede = (p: string) => ORDEM.test(p) || PERGUNTA.test(p);
+const pede = (p: string) => ORDEM.test(p) || PERGUNTA.test(p) || ME_ESCUTA.test(p);
 const fraseAntes = (p: string, ate: number) => Math.max(...[...'.!?;…\n'].map((c) => p.slice(0, ate).lastIndexOf(c))) + 1;
 
 /** O pedido, se o nome em p[i:f] é um chamado; null se é só citação. */
@@ -220,7 +222,7 @@ function pedidoEm(texto: string, p: string, i: number, f: number): string | null
 
   if (SO_CHAMA.test(antes) || CUMPRIMENTO.test(antes)) {
     if (nadaDepois) return CUMPRIMENTO.test(antes) ? texto.slice(corte, i) : '';
-    if (virgulaDepois || pergunta || PERGUNTA.test(depois) || SEM_PONTO.test(depois) || !FALA_DELA.test(depois))
+    if (virgulaDepois || pergunta || PERGUNTA.test(depois) || SEM_PONTO.test(depois) || ME_ESCUTA.test(depois) || !FALA_DELA.test(depois))
       return texto.slice(f);
     return null;
   }

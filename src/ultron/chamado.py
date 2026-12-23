@@ -178,6 +178,11 @@ _SEM_PONTO = re.compile(
     r"lembretes?|recados?|avisos?|notificac(?:ao|oes)))\b"
 )
 # Logo depois do nome e sem vírgula: alguém falando dela.
+# "Bruninha me escuta", sozinho, e um pedido; com mais palavras, e alguem falando dela.
+_ME_ESCUTA = re.compile(
+    r"\W*(?:me (?:escuta|escute|ouve|ouca)|fica (?:me )?(?:ouvindo|escutando)|"
+    r"presta atencao(?: em mim)?)(?: (?:aqui|ai|so|um pouco))*\W*"
+)
 _FALA_DELA = re.compile(
     r"\s*(?:nao\s+|ja\s+|tambem\s+|so\s+|nunca\s+|sempre\s+|ainda\s+|me\s+|se\s+|te\s+)*(?:e|eh|foi|era|esta|"
     r"ta|tava|estava|tem|tinha|vai|vem|ia|fica|fez|disse|quer|queria|sabe|pode|veio|mora|gosta|parece|"
@@ -221,7 +226,7 @@ def _chamado(texto: str, p: str, i: int, f: int) -> str | None:
     if _SO_CHAMA.fullmatch(antes) or _CUMPRIMENTO.fullmatch(antes):  # no começo
         if nada_depois:
             return texto[corte:i] if _CUMPRIMENTO.fullmatch(antes) else ""
-        sem_ponto = _PERGUNTA.match(depois) or _SEM_PONTO.match(depois)
+        sem_ponto = _PERGUNTA.match(depois) or _SEM_PONTO.match(depois) or _ME_ESCUTA.fullmatch(depois)
         if virgula_depois or pergunta or sem_ponto or not _FALA_DELA.match(depois):
             return texto[f:]
         return None
@@ -242,7 +247,7 @@ def _chamado(texto: str, p: str, i: int, f: int) -> str | None:
 
 
 def _pede(p: str) -> bool:
-    return bool(_ORDEM.match(p) or _PERGUNTA.match(p))
+    return bool(_ORDEM.match(p) or _PERGUNTA.match(p) or _ME_ESCUTA.fullmatch(p))
 
 
 def _sem_nome_nas_pontas(pedido: str, quem: re.Pattern[str]) -> str:

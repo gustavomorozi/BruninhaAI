@@ -100,6 +100,7 @@ desfazer. Comandos e travas: **[docs/SCRIPTS_TEMPORARIOS.md](docs/SCRIPTS_TEMPOR
    `powershell -ExecutionPolicy Bypass -File .\install.ps1`
 5. Abra a assistente pelo menu Iniciar, permita o microfone e diga
    **"Bruninha, que horas são?"**
+   Quer falar sem repetir o nome? **"Bruninha, me escuta"**: ela responde "Pode falar" e ouve por 15 segundos.
 
 Para instalar também um modelo local, acrescente `-WithLocalModel`; para o satélite,
 `-WithSatellite` (**experimental**, não testado em instalação limpa; veja

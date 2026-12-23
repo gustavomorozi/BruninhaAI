@@ -105,5 +105,12 @@
   ["Bruninha", "Bru, acende a luz", null],
   ["Bruninha", "broninha, acende a luz", "acende a luz"],
   ["Bruninha", "Bruninho, vem cá", null],
-  ["Bruninha", "ultron, acende a luz", null]
+  ["Bruninha", "ultron, acende a luz", null],
+  ["Bruninha", "Bruninha me escuta", "me escuta"],
+  ["Bruninha", "Bruninha, me escuta aqui", "me escuta aqui"],
+  ["Bruninha", "me escuta Bruninha", "me escuta"],
+  ["Bruninha", "Bruninha fica me ouvindo", "fica me ouvindo"],
+  ["Bruninha", "Bruninha me escuta o dia todo", null],
+  ["Bruninha", "a Bruninha me escuta", null],
+  ["Bruninha", "a Bruninha me ouve bem", null]
 ]

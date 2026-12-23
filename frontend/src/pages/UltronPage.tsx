@@ -49,7 +49,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
-import { AvisoDoNome, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
+import { AvisoDoNome, ESCUTA_MS, pediuEscuta, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
@@ -1256,7 +1256,7 @@ export function UltronPage() {
       // History goes back to the cloud, so store it without the creator's name.
       historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full) });
       if (full) void logTurn(text, cleanForSpeech(full, s.creator)); // PC and phone share it
-      awakeRef.current = Date.now() + FOLLOW_UP_MS;
+      awakeRef.current = Date.now() + (pediuEscuta(full) ? ESCUTA_MS : FOLLOW_UP_MS);
       // conta do fim da fala; interromper antes disso já saiu pelo runId
       confirmaRef.current = pendente ? Date.now() + pendente * 1000 : 0;
       markSpoke();

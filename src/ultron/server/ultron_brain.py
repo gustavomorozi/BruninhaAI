@@ -1729,6 +1729,14 @@ _INSTANT_PT: list[tuple[re.Pattern[str], Any]] = [
         lambda m: _vision(True),
     ),
     (
+        # A tela ve esta resposta e fica 15 s ouvindo sem precisar do nome (lib/somNome.ts)
+        _pt_re(
+            r"(me )?(escuta|escute|escutar|ouve|ouca)( (aqui|ai|so|um pouco|uma coisa))*"
+            r"|fica (me )?(ouvindo|escutando)|presta atencao( em mim)?"
+        ),
+        lambda m: "Pode falar.",
+    ),
+    (
         _pt_re(r"(esquece|esquecer|esqueca|apaga|apagar|apague|exclui|deleta) (a )?minha voz"),
         lambda m: _forget_voice(),
     ),

@@ -9,6 +9,10 @@ export const SOM_SO_NOME_MS = 900;
 /** Depois de só o nome, quanto esperar pelo pedido. */
 export const SO_NOME_MS = 5000;
 
+/** "Bruninha, me escuta": o servidor responde "Pode falar." e ela ouve sem o nome por este tempo. */
+export const ESCUTA_MS = 15000;
+export const pediuEscuta = (resposta: string) => /^\W*pode falar\W*$/i.test(resposta);
+
 /** Quando tocar: no fim da frase inteira, ou logo, se a pessoa disse só o nome e parou. */
 export class AvisoDoNome {
   private timer: ReturnType<typeof setTimeout> | undefined;
