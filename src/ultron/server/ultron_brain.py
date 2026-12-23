@@ -3333,6 +3333,15 @@ def mic_off() -> bool:
         return False
 
 
+@ultron_router.post("/v1/ultron/diario")
+def ultron_diario(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """A tela conta por que aceitou ou ignorou uma fala (ver diario_escuta)."""
+    _check(request, json_body=True)
+    from ultron.server import diario_escuta
+
+    return {"gravado": diario_escuta.anota(body)}
+
+
 @ultron_router.post("/v1/ultron/escuta")
 def ultron_listening(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """One switch for both microphones: the screen's and the background app's."""

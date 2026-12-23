@@ -50,6 +50,7 @@ import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
 import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
+import { anotaEscuta } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
@@ -757,6 +758,12 @@ export function UltronPage() {
     let ouviu = false;
     let uttFrom = -1; // where this sentence starts in the mic ring buffer
     let comecou = 0;
+    // por que ela respondeu ou não; o texto só vai se a fala era, ou parecia ser, com ela
+    const diario = (evento: string, motivo: string, said: string, inicio: number) => {
+      const falta = Math.max(awakeRef.current, perguntaRef.current) - Date.now();
+      const perto = falta > -90000 || chamou(said) || said.toLowerCase().includes(getMarca().name.toLowerCase().slice(0, 4));
+      anotaEscuta({ evento, motivo, falta_ms: Math.max(falta, -999999), falou_ms: inicio ? Date.now() - inicio : 0, palavras: said.split(' ').length, texto: perto ? said : '' });
+    };
     const commit = () => {
       timer = undefined;
       telaPedida = false;
@@ -773,6 +780,7 @@ export function UltronPage() {
       // só o nome, e o pedido já está chegando por outra sessão: não responde "Oi" por cima
       if (minhaVez !== vezRef.current && pedido(said) === 'Oi') return;
       if (!said || isEcho(said)) {
+        if (said) diario('ignorada', 'pareceu a voz dela', said, inicio);
         chamadoRef.current = false;
         return;
       }
@@ -783,11 +791,13 @@ export function UltronPage() {
       // Sem "Ultron" na frase (TV, conversa): descarta calado, antes de gastar CPU com a voz.
       // Exceção: "e desliga o ar", logo depois de um pedido aceito, é o resto dele.
       const emenda = settingsRef.current.wakeWord && !chamou(said) && ehEmenda(said, inicio, aceitaRef.current);
-      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said)) return;
+      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said))
+        return diario('ignorada', 'sem o nome e fora do prazo', said, inicio);
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
       const manda = (vezes = 0) => {
+        if (!vezes) diario('aceita', emenda ? 'continuação do pedido' : chamou(said) ? 'com o nome' : 'dentro do prazo', said, inicio);
         if (!vezes && !jaSoou) avisaQueOuviu(); // a frase acabou e é com ela: "entendi"
         // a emenda espera a resposta anterior, para não cortar o pedido que já está sendo feito
         if (emenda && vezes < 40 && ['thinking', 'speaking'].includes(phaseRef.current)) return void window.setTimeout(() => manda(vezes + 1), 200);
@@ -800,7 +810,7 @@ export function UltronPage() {
       void check.then((v) =>
         v.owner
           ? manda()
-          : ((chamadoRef.current = false), setLog((l) => [...l, { role: 'system', text: ignoredNote(said, v) }])),
+          : (diario('ignorada', 'não pareceu a sua voz', said, inicio), (chamadoRef.current = false), setLog((l) => [...l, { role: 'system', text: ignoredNote(said, v) }])),
       );
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -866,6 +876,7 @@ export function UltronPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     r.onerror = (e: any) => {
       console.warn('[ultron] speech recognition error:', e.error, e.message);
+      if (!['no-speech', 'aborted'].includes(e.error)) anotaEscuta({ evento: 'erro', motivo: e.error });
       if (!['no-speech', 'aborted'].includes(e.error)) {
         setLog((l) => [...l, { role: 'system', text: `Reconhecimento de voz: ${e.error}${e.message ? ` (${e.message})` : ''}` }]);
       }
@@ -930,6 +941,7 @@ export function UltronPage() {
       const motivo = vigiaRef.current.mede(Date.now(), volumeRecente(ring.buf, ring.pos, ring.rate));
       if (!motivo) return;
       console.warn('[ultron] escuta reaberta:', motivo);
+      anotaEscuta({ evento: 'reaberta', motivo: String(motivo) });
       vigiaRef.current.abriu(Date.now());
       r.abort(); // o fim normal reabre
       window.setTimeout(() => {
@@ -1269,6 +1281,7 @@ export function UltronPage() {
       // (esperando um "sim" vale a regra curta da confirmação, não esta)
       perguntaRef.current = !pendente && terminaEmPergunta(full) ? Date.now() + Math.max(settingsRef.current.respostaS, montandoRef.current ? 45 : 0) * 1000 : 0;
       setAwakeUntil(Math.max(awakeRef.current, perguntaRef.current));
+      anotaEscuta({ evento: 'respondeu', prazo_s: Math.round((Math.max(awakeRef.current, perguntaRef.current) - Date.now()) / 1000) });
       abortRef.current = null;
       resume();
     },
@@ -1354,6 +1367,7 @@ export function UltronPage() {
         return resume();
       }
       const ignore = (why: string) => {
+        anotaEscuta({ evento: 'ignorada', motivo: why });
         if (said) setLog((l) => [...l, { role: 'system', text: `Ignorado “${said}” (${why}).` }]);
         resume();
       };

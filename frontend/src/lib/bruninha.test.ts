@@ -78,6 +78,11 @@ describe('privacidade do microfone', () => {
     expect(shouldAutoStartMic({ autoListen: false, tourOpen: false, onPhone: false, alreadyAttempted: false, micActive: false })).toBe(false);
   });
 
+  it('o diário só leva o texto de quem falava com ela', () => {
+    expect(pagina).toMatch(/const perto = falta > -90000 \|\| chamou\(said\)/);
+    expect(pagina).toContain("texto: perto ? said : ''");
+  });
+
   it('frase sem o nome é descartada antes do chat, do histórico e da conferência de voz', () => {
     const trecho = (de: string, ate: string) => {
       const i = pagina.indexOf(de);
@@ -86,7 +91,7 @@ describe('privacidade do microfone', () => {
     };
     // ouvido contínuo do navegador
     const commit = trecho('const commit = () => {', 'isOwnerVoice(');
-    expect(commit).toMatch(/!chamou\(said\)\) return;/);
+    expect(commit).toMatch(/!chamou\(said\)\)\s+return diario\('ignorada'/);
     expect(commit).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
     // caminho comum aos dois ouvidos
     const comum = trecho('const handleHeard = useCallback(', 'await respond(said)');
