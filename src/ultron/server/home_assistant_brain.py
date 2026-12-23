@@ -630,6 +630,7 @@ def ask(conv: str, question: str, asked: str = "", before: tuple[str | None, str
     if state == "ok":
         ANSWERED["agent"] = LOCAL_AGENT
         logger.warning("Frase fixa do HA atendida")
+        speech = _confere(conv, question, speech)
         _anota(conv, question, speech)
         return speech
     if state == "erro" and house:
@@ -899,10 +900,19 @@ def _order(conv: str, order: str, question: str) -> tuple[str, bool]:
         state, speech = _ask_agents("", _ONE + order)
         if state == "ok":
             speech = _garante(conv, order, speech, desde)
+    elif state == "ok":
+        speech = _confere(conv, order, speech)
     if state == "ok":
         _anota(conv, order, speech)
         return speech.rstrip(". ") + note, True
     return (UNCONFIRMED if state in ("fora", "erro") else "não consegui") + note, False
+
+
+def _confere(conv: str, order: str, speech: str) -> str:
+    """Uma frase fixa do HA respondeu: so passa adiante se o aparelho mudou."""
+    from ultron.server.scripts_temporarios import conferir
+
+    return conferir(order, speech, casa(conv))
 
 
 def _garante(conv: str, order: str, speech: str, since: float) -> str:

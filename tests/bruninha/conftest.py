@@ -26,6 +26,10 @@ def isolado(monkeypatch, tmp_path):
     rede_proibida.instalar(monkeypatch.setattr)
     from ultron.server import home_assistant_brain as cerebro
 
+    from ultron.server import scripts_temporarios
+
+    monkeypatch.setitem(scripts_temporarios._MAPA, "itens", {})  # sem mapa da casa: quem quiser um, troca
+    monkeypatch.setitem(scripts_temporarios._MAPA, "ate", float("inf"))
     cerebro._GATE.update(at=-1e9, ha=-1e9)  # o portão citado num teste não vale no seguinte
     cerebro.TAINT.clear()
     yield tmp_path

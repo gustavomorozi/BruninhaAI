@@ -53,7 +53,7 @@ def test_agente_recebe_o_que_o_modelo_comum_respondeu(conversa):
     assert "Alfa, Beta e Gama" in foi[0]["text"]
 
 
-def test_texto_de_fora_fica_com_o_modelo_comum(conversa):
+def test_conteudo_externo_segue_no_modelo_comum(conversa):
     conversa.comum["suja"] = True
     conversa("quero um jogo", NAO(), TimeoutError())
     casa._STATE["down"] = 0.0
