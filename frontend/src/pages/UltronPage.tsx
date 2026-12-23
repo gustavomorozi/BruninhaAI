@@ -49,7 +49,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
-import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, tocarSomDoNome } from '../lib/somNome';
+import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, SO_NOME_DEPOIS_MS, tocarSomDoNome } from '../lib/somNome';
 import { anotaEscuta, gravaVoz, recorta, type Trecho } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
 import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
@@ -489,6 +489,7 @@ export function UltronPage() {
   const recogRef = useRef<any>(null);
   const vigiaRef = useRef(new VigiaEscuta());
   const heardRef = useRef<(said: string) => void>(() => {});
+  const soNomeRef = useRef(false); // disse só o nome: o pedido vem na fala seguinte
   const awakeRef = useRef(0); // follow-ups skip the wake word until this time
   const confirmaRef = useRef(0); // até quando um "sim" ou "não" vale sem o nome
   const chamadoRef = useRef(false); // o nome saiu na frase em curso
@@ -804,6 +805,8 @@ export function UltronPage() {
         if (!vezes && !jaSoou) avisaQueOuviu(); // a frase acabou e é com ela: "entendi"
         // a emenda espera a resposta anterior, para não cortar o pedido que já está sendo feito
         if (emenda && vezes < 40 && ['thinking', 'speaking'].includes(phaseRef.current)) return void window.setTimeout(() => manda(vezes + 1), 200);
+        soNomeRef.current = !emenda && chamou(said) && pedido(said) === 'Oi';
+        if (soNomeRef.current) awakeRef.current = Math.max(awakeRef.current, Date.now() + SO_NOME_DEPOIS_MS);
         heardRef.current(emenda ? `${getMarca().name}, ${said}` : said);
       };
       const check =
@@ -851,7 +854,7 @@ export function UltronPage() {
       netErrRef.current = 0;
       chamadoRef.current = chamou(live) || !settingsRef.current.wakeWord;
       // o que não é com ela nem chega a aparecer na tela
-      if (phaseRef.current === 'listening') {
+      if (phaseRef.current !== 'speaking') {
         awakeRef.current = seguraEscuta(awakeRef.current, comecou);
         perguntaRef.current = seguraEscuta(perguntaRef.current, comecou);
         setAwakeUntil(Math.max(awakeRef.current, perguntaRef.current));
@@ -1276,7 +1279,7 @@ export function UltronPage() {
       // History goes back to the cloud, so store it without the creator's name.
       historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full) });
       if (full) void logTurn(text, cleanForSpeech(full, s.creator)); // PC and phone share it
-      awakeRef.current = Date.now() + (pediuEscuta(full) ? ESCUTA_MS : FOLLOW_UP_MS);
+      awakeRef.current = Date.now() + (pediuEscuta(full) ? ESCUTA_MS : soNomeRef.current ? SO_NOME_DEPOIS_MS : FOLLOW_UP_MS);
       // conta do fim da fala; interromper antes disso já saiu pelo runId
       confirmaRef.current = pendente ? Date.now() + pendente * 1000 : 0;
       markSpoke();

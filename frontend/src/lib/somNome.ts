@@ -8,6 +8,8 @@ const NOTAS = [
 export const SOM_SO_NOME_MS = 900;
 /** Depois de só o nome, quanto esperar pelo pedido. */
 export const SO_NOME_MS = 5000;
+/** Respondeu ao nome sozinho: o pedido ainda vale sem o nome por este tempo. */
+export const SO_NOME_DEPOIS_MS = 8000;
 
 /** "Bruninha, me escuta": o servidor responde "Pode falar." e ela ouve sem o nome por este tempo. */
 export const ESCUTA_MS = 15000;

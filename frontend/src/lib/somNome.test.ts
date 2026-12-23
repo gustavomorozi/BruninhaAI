@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { AvisoDoNome, pediuEscuta, seguraEscuta, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
+import { AvisoDoNome, pediuEscuta, seguraEscuta, SO_NOME_DEPOIS_MS, SO_NOME_MS, SOM_SO_NOME_MS, tocarSomDoNome } from './somNome';
 import { pedido } from './marca';
 
 function falso(state = 'running') {
@@ -75,4 +75,10 @@ it('uma resposta comprida não perde o prazo no meio', () => {
   expect(ate).toBe(46000);
   expect(seguraEscuta(12000, 12500, 12500)).toBe(12000); // começou tarde demais
   expect(seguraEscuta(80000, 0, 70000)).toBe(80000); // passou de um minuto falando: não estica mais
+});
+
+it('só o nome, pausa e um pedido comprido: o pedido vale', () => {
+  let ate = SO_NOME_DEPOIS_MS; // o nome foi aceito no instante 0
+  for (let t = 300; t <= 9500; t += 400) ate = seguraEscuta(ate, 300, t);
+  expect(ate).toBeGreaterThan(9500);
 });
