@@ -48,7 +48,6 @@ private val PASSOS = listOf("Nome e cor", "Voz", "Casa", "Conversa", "No celular
 @Composable
 fun BoasVindas(aoTerminar: () -> Unit) {
     val p = LocalPaleta.current
-    val a = ajustes()
     val escopo = rememberCoroutineScope()
     val pendencia = remember { Pendencia() }
     var passo by rememberSaveable { mutableIntStateOf(0) }
@@ -106,14 +105,20 @@ fun BoasVindas(aoTerminar: () -> Unit) {
                         }
                         else -> {
                             Orbe(Fase.FALANDO, 0f, p.cor, Modifier.size(210.dp).align(Alignment.CenterHorizontally))
-                            Titulo("Tudo pronto", "Toque no microfone e fale. Dá para mudar tudo depois, em Ajustes.")
+                            val l = ligacoes()
+                            val falta = l != null && l.faltaCasa != null && l.faltaConversa != null
+                            Titulo(
+                                if (falta) "Quase lá" else "Tudo pronto",
+                                "Toque no microfone e fale. Dá para mudar tudo depois, em Ajustes.",
+                            )
                             Text(
-                                "“${if (a.haEndereco.isEmpty()) "Me conta uma curiosidade" else "Acende a luz da sala"}”",
+                                "“${if (l != null && l.faltaCasa == null) "Acende a luz da sala" else "Me conta uma curiosidade"}”",
                                 Modifier.fillMaxWidth().moldura(p).padding(18.dp),
                                 textAlign = TextAlign.Center, style = Letra.titulo,
                             )
-                            if (a.haEndereco.isEmpty() && a.provedor.isEmpty()) {
-                                Recado("Ainda não conectei a casa nem a conversa. Você pode fazer isso em Ajustes.")
+                            if (l != null) {
+                                val faltam = listOfNotNull(l.faltaCasa, l.faltaConversa)
+                                if (faltam.isNotEmpty()) Recado("Por enquanto, ${faltam.joinToString(" e ")}. Você pode resolver em Ajustes.")
                             }
                         }
                     }

@@ -85,7 +85,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                 Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Aviso(estado.aviso, assistente::fecharAviso)
                     Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, Modifier.weight(1f))
-                    if (altura > 260.dp) Controles(estado.fase, estado.nivel, mic.pedir, assistente::parar, 64.dp)
+                    if (altura > 260.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, estado.nivel, mic.pedir, assistente::parar, 64.dp)
                     Digitar(enviar)
                 }
             }
@@ -145,7 +145,7 @@ fun textoDaFase(fase: Fase) = when (fase) {
 fun TextoEstado(fase: Fase, modifier: Modifier = Modifier) {
     val p = LocalPaleta.current
     Row(
-        modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        modifier.semantics(mergeDescendants = true) { if (fase != Fase.FALANDO) liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -183,18 +183,18 @@ private fun Transcricao(
         state = lista,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        items(mensagens, key = { it.id }) { m -> Balao(m, a.nome, m.id == mensagens.last().id) }
+        items(mensagens, key = { it.id }) { m -> Balao(m, a.nome, !a.falarRespostas && m.id == mensagens.last().id) }
         if (parcial.isNotEmpty()) item(key = "parcial") { Parcial(parcial) }
     }
 }
 
-/** Quem falou, de onde veio e o texto, que dá para selecionar. */
+/** [anunciar]: o TalkBack lê ao chegar; só quando a resposta não é falada, para não haver duas vozes. */
 @Composable
-fun Balao(m: Mensagem, nome: String, recente: Boolean) {
+fun Balao(m: Mensagem, nome: String, anunciar: Boolean) {
     val p = LocalPaleta.current
     val pessoa = m.origem == Origem.PESSOA
     Column(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (recente && !pessoa) liveRegion = LiveRegionMode.Polite },
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (anunciar && !pessoa) liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,32 +215,46 @@ fun Parcial(texto: String) {
 
 @Composable
 private fun Vazia(a: Ajustes, aoEnviar: (String) -> Unit, aoAjustes: () -> Unit, modifier: Modifier) {
-    val temCasa = a.haEndereco.isNotEmpty()
+    val l = ligacoes()
+    val temCasa = l != null && l.faltaCasa == null
     val exemplos = if (temCasa) {
         listOf("Acende a luz da sala", "Qual a temperatura da sala?", "Me conta uma curiosidade")
     } else {
         listOf("Me conta uma curiosidade", "Me dá uma ideia para o jantar", "Explica o que é um eclipse")
     }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!temCasa && a.provedor.isEmpty()) {
-            Recado("Falta conectar a sua casa ou um provedor de IA para eu poder ajudar.")
-            Botao("Conectar agora", aoAjustes, Modifier.fillMaxWidth(), Tipo.PRINCIPAL)
+        // Avisa se nada funciona ainda, ou se algo começou a ser configurado e ficou pela metade.
+        val faltam = if (l == null) emptyList() else listOfNotNull(
+            l.faltaCasa.takeIf { l.faltaConversa != null || a.haEndereco.isNotEmpty() },
+            l.faltaConversa.takeIf { l.faltaCasa != null || a.provedor.isNotEmpty() },
+        )
+        if (faltam.isNotEmpty()) {
+            Recado("Por enquanto, ${faltam.joinToString(" e ")}.")
+            Botao("Resolver em Ajustes", aoAjustes, Modifier.fillMaxWidth(), Tipo.PRINCIPAL)
         }
         Nota("Toque no microfone e fale, ou experimente:")
         exemplos.forEach { e -> Botao(e, { aoEnviar(e) }, Modifier.fillMaxWidth()) }
     }
 }
 
-/** O microfone fica sempre no mesmo lugar; PARAR aparece ao lado quando há o que parar. */
+/** O microfone fica sempre no mesmo lugar; PARAR aparece ao lado ou, sem espaço para a letra, em cima. */
 @Composable
 fun Controles(fase: Fase, nivel: Float, aoMicrofone: () -> Unit, aoParar: () -> Unit, tamanho: Dp) {
-    val letraGrande = LocalDensity.current.fontScale > 1.3f
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f))
-        BotaoMicrofone(fase, nivel, aoMicrofone, tamanho)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (fase != Fase.ESPERA) {
-                Botao("PARAR", aoParar, Modifier.testTag("parar"), Tipo.PERIGO, icone = if (letraGrande) null else Icones.Parar)
+    val ativo = fase != Fase.ESPERA
+    // Largura folgada da palavra PARAR no tamanho de letra escolhido, com as margens do botão.
+    val palavra = 28.dp + 56.dp * LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val lado = (maxWidth - tamanho - 12.dp) / 2
+        val cabe = lado >= palavra
+        val icone = if (lado >= palavra + 28.dp) Icones.Parar else null
+        Column {
+            if (ativo && !cabe) Botao("PARAR", aoParar, Modifier.fillMaxWidth().testTag("parar"), Tipo.PERIGO, icone = Icones.Parar)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                BotaoMicrofone(fase, nivel, aoMicrofone, tamanho)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (ativo && cabe) Botao("PARAR", aoParar, Modifier.testTag("parar"), Tipo.PERIGO, icone = icone)
+                }
             }
         }
     }

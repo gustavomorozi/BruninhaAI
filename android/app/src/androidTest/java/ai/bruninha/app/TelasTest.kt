@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -70,11 +71,30 @@ class TelasTest {
         }
     }
 
-    private fun semInterruptorDePortao(onde: String) {
-        val proibido = Regex("port[aãõ]|garage|fechadura|tranca", RegexOption.IGNORE_CASE)
-        tela.onAllNodes(isToggleable()).fetchSemanticsNodes().forEach { no ->
-            val texto = no.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-            assertFalse("$onde: $texto", proibido.containsMatchIn(texto))
+    /** Nada que se possa tocar cita portão, porta, garagem ou fechadura. */
+    private fun nadaTocavelDePortao(onde: String) {
+        tela.waitForIdle()
+        listOf(hasClickAction(), isToggleable()).forEach { tipo ->
+            tela.onAllNodes(tipo).fetchSemanticsNodes().forEach { no ->
+                val texto = no.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } + " " +
+                    no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+                assertFalse("$onde: $texto", PROIBIDO.containsMatchIn(texto))
+            }
+        }
+    }
+
+    private fun percorrerAjustes(sufixo: String) {
+        esperar("texto")
+        tela.onNodeWithContentDescription("Ajustes").performClick()
+        esperar("secao-CASA")
+        capturar("ajustes$sufixo")
+        Secao.entries.forEach { s ->
+            esperar("secao-${s.name}")
+            tela.onNodeWithTag("secao-${s.name}").performScrollTo().performClick()
+            capturar("ajustes-${s.name.lowercase()}$sufixo")
+            nadaTocavelDePortao(s.titulo)
+            if (s == Secao.CASA) tela.onNodeWithText("Bloqueados, sem opção de liberar").assertExists()
+            tela.onNodeWithContentDescription("Voltar").performClick()
         }
     }
 
@@ -85,7 +105,7 @@ class TelasTest {
         for (passo in 0..5) {
             esperar("passo-$passo")
             capturar("primeiro-uso-$passo")
-            semInterruptorDePortao("passo $passo")
+            nadaTocavelDePortao("passo $passo")
             tela.onNodeWithTag("avancar").performClick()
         }
         esperar("texto")
@@ -97,17 +117,14 @@ class TelasTest {
     @Test
     fun ajustesNaoLiberamPortoes() {
         trocar(Ajustes(primeiroUsoFeito = true, falarRespostas = false))
-        esperar("texto")
-        tela.onNodeWithContentDescription("Ajustes").performClick()
-        capturar("ajustes")
-        Secao.entries.forEach { s ->
-            esperar("secao-${s.name}")
-            tela.onNodeWithTag("secao-${s.name}").performScrollTo().performClick()
-            capturar("ajustes-${s.name.lowercase()}")
-            semInterruptorDePortao(s.titulo)
-            if (s == Secao.CASA) tela.onNodeWithText("Sempre bloqueados").assertExists()
-            tela.onNodeWithContentDescription("Voltar").performClick()
-        }
+        percorrerAjustes("")
+    }
+
+    /** Só o endereço, sem tocar em Testar: nada vai à rede. */
+    @Test
+    fun ajustesComCasaNaoLiberamPortoes() {
+        trocar(Ajustes(primeiroUsoFeito = true, falarRespostas = false, haEndereco = "http://homeassistant.local:8123"))
+        percorrerAjustes("-com-casa")
     }
 
     @Test
@@ -119,5 +136,9 @@ class TelasTest {
         val recusa = hasText(FiltroTrancas.RECUSA, substring = true)
         tela.waitUntil(10_000) { tela.onAllNodes(recusa).fetchSemanticsNodes().isNotEmpty() }
         capturar("principal-recusa")
+    }
+
+    private companion object {
+        val PROIBIDO = Regex("""\b(port(a|as|ão|ões)|garage(m|ns)|fechaduras?|trancas?)\b""", RegexOption.IGNORE_CASE)
     }
 }

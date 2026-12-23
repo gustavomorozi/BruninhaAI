@@ -1,6 +1,7 @@
 package ai.bruninha.app.ui
 
 import ai.bruninha.app.nucleo.EstadoTela
+import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.nucleo.Origem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -85,13 +86,16 @@ fun PainelRapido(
                 BotaoIcone(Icones.Fechar, "Fechar", aoFechar)
             }
             Ultimas(estado, nome, Modifier.weight(1f, fill = false))
-            if (!teclado || !apertado) Controles(estado.fase, estado.nivel, aoMicrofone, aoParar, if (apertado) 56.dp else 68.dp)
+            if (!teclado || !apertado || estado.fase != Fase.ESPERA) Controles(estado.fase, estado.nivel, aoMicrofone, aoParar, if (apertado) 56.dp else 68.dp)
             if (teclado) {
                 val foco = remember { FocusRequester() }
                 LaunchedEffect(foco) { foco.requestFocus() }
                 Digitar(aoEnviar, Modifier.focusRequester(foco))
             } else {
-                Botao("Digitar", { teclado = true }, Modifier.fillMaxWidth(), icone = Icones.Teclado)
+                Botao("Digitar", {
+                    if (estado.fase == Fase.OUVINDO) aoParar()
+                    teclado = true
+                }, Modifier.fillMaxWidth(), icone = Icones.Teclado)
             }
         }
     }
@@ -100,6 +104,7 @@ fun PainelRapido(
 /** Só a última pergunta e o que veio depois dela. */
 @Composable
 private fun Ultimas(estado: EstadoTela, nome: String, modifier: Modifier) {
+    val anunciar = !ajustes().falarRespostas
     val ultimas = estado.mensagens.drop(estado.mensagens.indexOfLast { it.origem == Origem.PESSOA }.coerceAtLeast(0))
     if (ultimas.isEmpty() && estado.parcial.isEmpty() && estado.aviso == null) return
     Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -108,7 +113,7 @@ private fun Ultimas(estado: EstadoTela, nome: String, modifier: Modifier) {
             if (estado.parcial.isNotEmpty()) {
                 Parcial(estado.parcial)
             } else {
-                ultimas.forEach { m -> Balao(m, nome, m.id == ultimas.last().id) }
+                ultimas.forEach { m -> Balao(m, nome, anunciar && m.id == ultimas.last().id) }
             }
         }
     }

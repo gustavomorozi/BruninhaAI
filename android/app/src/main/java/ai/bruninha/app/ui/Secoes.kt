@@ -203,13 +203,20 @@ fun SecaoVoz(completo: Boolean) {
     val app = app()
     val a = ajustes()
     val escopo = rememberCoroutineScope()
-    var vozes by remember { mutableStateOf<List<VozDisponivel>?>(null) }
+    val contexto = LocalContext.current
+    var vozes by remember(a.idioma) { mutableStateOf<List<VozDisponivel>?>(null) }
     var fala by remember { mutableStateOf<Job?>(null) }
     var erro by remember { mutableStateOf("") }
     var velocidade by remember(a.velocidade) { mutableFloatStateOf(a.velocidade) }
 
-    LaunchedEffect(a.idioma) {
-        vozes = null
+    // Ao voltar das configurações do sistema pode haver voz nova.
+    var volta by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(contexto) {
+        volta++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(a.idioma, volta) {
+        if (volta == 0) return@LaunchedEffect
         vozes = try {
             app.voz.vozes(a.idioma)
         } catch (e: CancellationException) {
@@ -230,11 +237,12 @@ fun SecaoVoz(completo: Boolean) {
                     app.guarda.mudar { if (it.idioma == "en-US") it else it.copy(idioma = "en-US", voz = "") }
                 }
             }
+            if (a.idioma == "en-US") Nota("As mensagens do próprio aplicativo continuam em português.")
         }
         val lista = vozes
         when {
             lista == null -> Nota("Procurando as vozes do aparelho…")
-            lista.isEmpty() -> Recado("Não achei vozes neste idioma. Instale uma em Configurações do aparelho, na parte de texto para voz.")
+            lista.isEmpty() -> Recado("Não achei vozes neste idioma. Instale uma em Configurações > Conversão de texto em voz.")
             else -> Escolha(
                 "Voz",
                 listOf(Opcao("", "Automática", "A melhor voz feminina do aparelho")) +
@@ -242,6 +250,17 @@ fun SecaoVoz(completo: Boolean) {
                 a.voz,
                 { id -> app.guarda.mudar { it.copy(voz = id) } },
             )
+        }
+        if (lista != null && lista.none { it.feminina }) {
+            if (lista.isNotEmpty()) {
+                Recado(
+                    "Não reconheci uma voz feminina neste aparelho. Ouça e escolha uma, ou instale outra em " +
+                        "Configurações > Conversão de texto em voz.",
+                )
+            }
+            Botao("Abrir as vozes do aparelho", {
+                erro = if (contexto.abrir(Intent("com.android.settings.TTS_SETTINGS"))) "" else "Não achei essa tela neste aparelho. Procure por texto em voz nas Configurações."
+            }, Modifier.fillMaxWidth())
         }
         Column {
             Nota("Velocidade da fala: ${(velocidade * 100).roundToInt()}%")
@@ -321,6 +340,7 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
     var endereco by rememberSaveable { mutableStateOf(a.haEndereco) }
     var chave by remember { mutableStateOf("") }
     var temChave by remember { mutableStateOf(false) }
+    var lida by remember { mutableStateOf(false) }
     var ocupado by remember { mutableStateOf(false) }
     var resultado by remember { mutableStateOf<Resultado?>(null) }
     var teste by remember { mutableStateOf<TesteCasa.Ok?>(null) }
@@ -335,6 +355,7 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
         val destino = valido?.destino ?: return@LaunchedEffect
         if (endereco != a.haEndereco) delay(300) // ainda digitando
         temChave = noCofre { app.cofre.tem(Segredos.CASA, destino) } == true
+        lida = true
     }
 
     suspend fun conectar(): Boolean {
@@ -355,16 +376,16 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
                 chave = ""
                 temChave = true
             }
+            val token = noCofre { app.cofre.ler(Segredos.CASA, valido.destino) }
+            if (token == null) {
+                resultado = Resultado("Falta a chave de acesso deste endereço. Cole a chave para salvar.")
+                return false
+            }
             if (valido.url != a.haEndereco) {
                 app.guarda.mudar { it.copy(haEndereco = valido.url, haAgente = if (mudou) "" else it.haAgente) }
                 app.casa.esquecerConversa()
             }
             endereco = valido.url
-            val token = noCofre { app.cofre.ler(Segredos.CASA, valido.destino) }
-            if (token == null) {
-                resultado = Resultado("Falta a chave de acesso.")
-                return false
-            }
             when (val r = app.casa.testar(Acesso(valido.url, token))) {
                 is TesteCasa.Ok -> {
                     teste = r
@@ -398,6 +419,9 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
         if (endereco.isNotBlank() && conferido is Endereco.Invalido) Recado(conferido.motivo, LocalPaleta.current.erro)
         if (valido?.semCriptografia == true) Recado(Enderecos.AVISO_HTTP)
         if (mudou && !temChave) Recado("O endereço mudou. Por segurança, a chave precisa ser colada de novo.")
+        if (lida && !temChave && !mudou && a.haEndereco.isNotEmpty() && valido != null) {
+            Recado("A chave desta casa não está mais neste celular. Cole a chave de novo para voltar a funcionar.")
+        }
         CampoChave("Chave de acesso", chave, { chave = it }, temChave) {
             escopo.launch {
                 if (noCofre { app.cofre.apagar(Segredos.CASA) } != null) temChave = false
@@ -413,8 +437,8 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
         Mostrar(resultado)
         if ((teste?.trancas ?: 0) > 0) {
             Recado(
-                "Esta casa tem portões ou fechaduras. Este aplicativo não mexe neles, mas é mais seguro também não " +
-                    "expor nenhum ao Assist, nas configurações de assistentes de voz do Home Assistant.",
+                "Esta casa tem portões ou fechaduras. Pedidos que citam esses nomes são barrados aqui, mas um script ou " +
+                    "apelido pode passar: não exponha nenhum ao Assist, nos assistentes de voz do Home Assistant.",
             )
         }
         if (a.haEndereco.isNotEmpty()) {
@@ -432,15 +456,18 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
         if (completo && a.haEndereco.isNotEmpty()) {
             Interruptor(
                 "Avisar a casa ao ouvir", a.avisarCasa, { v -> app.guarda.mudar { it.copy(avisarCasa = v) } },
-                "Permite, por exemplo, acender uma luz enquanto você fala. Exige uma chave de administrador.",
+                "Permite, por exemplo, acender uma luz enquanto você fala. Só funciona com chave de administrador; com uma chave comum, nada acontece.",
             )
             Botao("Desconectar a casa", { remover = true }, Modifier.fillMaxWidth())
         }
     }
     if (completo) {
         Painel("Portões e fechaduras") {
-            Text("Sempre bloqueados")
-            Nota("Portões, portas, garagens e fechaduras nunca são acionados por este aplicativo, e não há como liberar.")
+            Text("Bloqueados, sem opção de liberar")
+            Nota(
+                "Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui. Um script ou apelido com " +
+                    "outro nome pode passar: não exponha portões ao Assist.",
+            )
         }
     }
     if (remover) {
@@ -603,6 +630,7 @@ fun SecaoCelular() {
     val app = app()
     val a = ajustes()
     val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
     var volta by remember { mutableIntStateOf(0) }
     var querBolha by rememberSaveable { mutableStateOf(false) }
     var erro by remember { mutableStateOf("") }
@@ -623,8 +651,13 @@ fun SecaoCelular() {
 
     LifecycleResumeEffect(contexto) {
         volta++
-        if (querBolha && Sistema.podeSobrepor(contexto)) ligar()
-        onPauseOrDispose { }
+        val conferir = if (!querBolha) null else escopo.launch {
+            // O Android 8 demora a contar que a permissão foi dada.
+            if (!Sistema.podeSobrepor(contexto)) delay(500)
+            volta++
+            if (Sistema.podeSobrepor(contexto)) ligar()
+        }
+        onPauseOrDispose { conferir?.cancel() }
     }
 
     Painel("Assistente do aparelho") {

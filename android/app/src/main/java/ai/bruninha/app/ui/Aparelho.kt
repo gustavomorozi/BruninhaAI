@@ -3,6 +3,9 @@ package ai.bruninha.app.ui
 import ai.bruninha.app.AppBruninha
 import ai.bruninha.app.base.Ajustes
 import ai.bruninha.app.base.Cofre
+import ai.bruninha.app.base.Segredos
+import ai.bruninha.app.ia.Provedores
+import ai.bruninha.app.rede.Enderecos
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -17,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +41,39 @@ fun app(): AppBruninha = LocalContext.current.applicationContext as AppBruninha
 fun ajustes(): Ajustes {
     val a by app().guarda.ajustes.collectAsStateWithLifecycle()
     return a
+}
+
+/** O que falta para cada parte funcionar; null = pronta (não quer dizer que já foi testada). */
+class Ligacoes(val faltaCasa: String?, val faltaConversa: String?)
+
+/** null enquanto o cofre é lido. */
+@Composable
+fun ligacoes(): Ligacoes? {
+    val cofre = app().cofre
+    val a = ajustes()
+    var lidas by remember { mutableStateOf<Ligacoes?>(null) }
+    LaunchedEffect(a.haEndereco, a.provedor, a.modelo, a.enderecoIa) {
+        lidas = withContext(Dispatchers.IO) {
+            fun tem(nome: String, destino: String?) = destino != null && runCatching { cofre.tem(nome, destino) }.getOrDefault(false)
+            val p = Provedores.de(a.provedor)
+            val destinoIa = p?.let { Enderecos.destinoDe(it.endereco(a.enderecoIa)) }
+            Ligacoes(
+                faltaCasa = when {
+                    a.haEndereco.isEmpty() -> "a casa não está conectada"
+                    !tem(Segredos.CASA, Enderecos.destinoDe(a.haEndereco)) -> "falta a chave da casa"
+                    else -> null
+                },
+                faltaConversa = when {
+                    p == null -> "nenhum provedor de conversa foi escolhido"
+                    destinoIa == null -> "falta o endereço do serviço de conversa"
+                    p.exigeChave && !tem(Segredos.ia(p.id), destinoIa) -> "falta a chave de ${p.nome}"
+                    a.modelo.isBlank() -> "falta escolher o modelo da conversa"
+                    else -> null
+                },
+            )
+        }
+    }
+    return lidas
 }
 
 /** Sem captura de tela nem preenchimento automático enquanto houver campo de chave à vista. */

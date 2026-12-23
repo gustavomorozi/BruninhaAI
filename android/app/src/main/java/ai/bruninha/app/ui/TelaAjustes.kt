@@ -135,7 +135,7 @@ private fun SecaoPrivacidade() {
                 a.ouvirPelaCasa && casa != null -> "O áudio vai para o seu Home Assistant ($casa), que o transforma em texto."
                 a.ouvirSemInternet -> "Peço ao Android para entender no próprio aparelho. Se ele não souber, pode usar o serviço de voz do celular."
                 else -> "O serviço de voz do celular, como o do Google ou da Samsung, transforma o áudio em texto e pode enviá-lo à internet."
-            },
+            } + " A trava de portões só age depois disso, sobre o texto.",
         )
         Fato(
             "Pedidos da casa",
@@ -143,8 +143,8 @@ private fun SecaoPrivacidade() {
         )
         Fato(
             "Conversa",
-            if (ia == null) "Nada: nenhum provedor escolhido."
-            else "O texto e as últimas falas da conversa vão para ${ia.nome}. Evite dizer senhas e números de cartão.",
+            (if (ia == null) "Nenhum provedor escolhido." else "O texto e as últimas falas da conversa vão para ${ia.nome}. Evite dizer senhas e números de cartão.") +
+                if (casa == null) "" else " Antes, o que você fala na conversa também é tentado como uma frase da casa, no Home Assistant.",
         )
         Fato("Voz da resposta", if (a.falarPelaCasa && casa != null) "O texto vai para o Home Assistant, que gera a voz." else "Gerada pela voz do aparelho; algumas vozes usam a internet.")
         Fato("Para nós", "Nada. O aplicativo não tem servidor, conta, anúncio nem estatística.")
@@ -179,7 +179,7 @@ private fun SecaoSobre() {
         Nota("Código aberto. Funciona sozinho no celular, sem computador nem servidor nosso.")
     }
     Painel("Limites") {
-        Nota("Não aciona portões, portas, garagens nem fechaduras.")
+        Nota("Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui, sem opção de liberar. Um script ou apelido com outro nome pode passar: não exponha portões ao Assist.")
         Nota("A conversa por IA só conversa: não abre aplicativos, não cria lembretes e pode errar.")
         Nota("Só escuta quando você toca no botão ou chama a assistente do aparelho; não fica esperando pelo nome.")
         Nota("A conversa some quando o aplicativo é encerrado.")
