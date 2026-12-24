@@ -14,6 +14,7 @@ import ai.bruninha.app.base.Inteligencia
 import ai.bruninha.app.base.Ouvido
 import ai.bruninha.app.base.PedidoLocal
 import ai.bruninha.app.base.RespostaCasa
+import ai.bruninha.app.base.RespostaLocal
 import ai.bruninha.app.base.Segredos
 import ai.bruninha.app.base.Voz
 import ai.bruninha.app.casa.Falas
@@ -45,6 +46,8 @@ data class EstadoTela(
     val parcial: String = "",
     val mensagens: List<Mensagem> = emptyList(),
     val aviso: String? = null,
+    /** Pedido que espera a tela ser desbloqueada; o painel pede o desbloqueio e o reenvia. */
+    val aguardaDesbloqueio: String? = null,
 )
 
 /**
@@ -62,6 +65,7 @@ class Assistente(
     private val ouvido: Ouvido,
     private val voz: Voz,
     private val habilidades: List<Habilidade> = emptyList(),
+    private val bloqueado: () -> Boolean = { false },
     private val fundo: CoroutineDispatcher = Dispatchers.IO,
     private val agora: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -73,6 +77,7 @@ class Assistente(
     private var casaFora: Pair<Acesso, Long>? = null
     private val conversa = ArrayDeque<Fala>()
     private var numeroDaConversa = 0
+    private var conversaBloqueada = false
     /** Fez uma pergunta ("Para quando?") e espera a próxima fala. */
     private var esperando: Habilidade? = null
     private var limite: Job? = null
@@ -143,7 +148,7 @@ class Assistente(
         // "Qual luz?" ... "a da sala": a resposta volta para quem perguntou.
         val respondeACasa = ultima?.origem == Origem.CASA && ultima.texto.trimEnd().endsWith("?")
         mostrar(Origem.PESSOA, pedido)
-        _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
+        _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null, aguardaDesbloqueio = null) }
         tarefa = escopo.launch {
             val (origem, resposta) = try {
                 responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz)
@@ -159,7 +164,7 @@ class Assistente(
                 if (!voz.falar(resposta, a.idioma, a.voz, a.velocidade)) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
             descansar()
-            if (porVoz && a.falarRespostas && a.seguirS > 0) {
+            if (porVoz && a.falarRespostas && a.seguirS > 0 && _estado.value.aguardaDesbloqueio == null) {
                 tarefa = null // senão ouvir() e parar() cancelariam a si mesmos
                 ouvir(seguindo = true)
             }
@@ -182,23 +187,36 @@ class Assistente(
 
     fun limpar() {
         parar()
+        esquecer()
+        _estado.update { EstadoTela() }
+    }
+
+    private fun esquecer() {
         conversa.clear()
         numeroDaConversa++
         esperando = null
         casa.esquecerConversa()
-        _estado.update { EstadoTela() }
     }
+
+    fun desistirDoDesbloqueio() = _estado.update { it.copy(aguardaDesbloqueio = null) }
 
     fun fecharAviso() = _estado.update { it.copy(aviso = null) }
 
     private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean, porVoz: Boolean): Pair<Origem, String> {
         val a = guarda.ajustes.value
+        val preso = bloqueado()
+        if (preso != conversaBloqueada) {
+            // Quem pega o celular bloqueado não continua a conversa de quem o desbloqueou.
+            conversaBloqueada = preso
+            esquecer()
+        }
         if (withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) return Origem.APP to FiltroTrancas.RECUSA
+        if (preso && !a.casaBloqueada) return Origem.APP to desbloqueie(pedido)
         Personalidade.direta(pedido)?.let {
             esperando = null
             return Origem.APP to it
         }
-        noCelular(PedidoLocal(pedido, a.nome, a.idioma, porVoz, numeroDaConversa), respondeACasa)?.let { return Origem.APP to it }
+        noCelular(PedidoLocal(pedido, a.nome, a.idioma, porVoz, numeroDaConversa, preso), respondeACasa)?.let { return Origem.APP to it }
         val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to lerAcessoIa(a, a.provedor, a.modelo) }
 
         if (respondeACasa || Rota.pedeCasa(pedido, a.nome)) {
@@ -221,7 +239,8 @@ class Assistente(
         return try {
             val recente = (conversa.toList() + Fala(true, pedido))
             val instrucoes = Instrucoes.montar(
-                a.nome, a.idioma, estilo = a.personalidade, tom = Personalidade.tom(pedido), fatos = habilidades.flatMap { it.fatos() },
+                a.nome, a.idioma, estilo = a.personalidade, tom = Personalidade.tom(pedido),
+                fatos = if (preso) emptyList() else habilidades.flatMap { it.fatos() },
             )
             val resposta = try {
                 ia.conversar(acessoIa, instrucoes, recente)
@@ -246,10 +265,16 @@ class Assistente(
         val ordem = listOfNotNull(quem?.let { it to true }) + habilidades.map { it to false }
         for ((h, continua) in ordem) {
             val r = h.tentar(pedido, continua) ?: continue
+            if (r.precisaDesbloquear) return desbloqueie(pedido.texto)
             if (r.espera) esperando = h
             return r.fala
         }
         return null
+    }
+
+    private fun desbloqueie(pedido: String): String {
+        _estado.update { it.copy(aguardaDesbloqueio = pedido) }
+        return RespostaLocal.DESBLOQUEIE.fala
     }
 
     private fun avisarEscuta(ouvindo: Boolean, letras: Int = 0) {

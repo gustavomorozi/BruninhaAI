@@ -45,6 +45,7 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("porNome", porNome)
     .put("apelidos", apelidos)
     .put("sensibilidade", sensibilidade)
+    .put("casaBloqueada", casaBloqueada)
     .put("soDono", soDono)
     .toString()
 
@@ -81,6 +82,7 @@ fun ajustesDeJson(texto: String?): Ajustes {
         porNome = sim("porNome", padrao.porNome),
         apelidos = frase("apelidos", padrao.apelidos).take(200),
         sensibilidade = (o.opt("sensibilidade") as? Number)?.toInt()?.takeIf { it in 1..5 } ?: padrao.sensibilidade,
+        casaBloqueada = sim("casaBloqueada", padrao.casaBloqueada),
         soDono = sim("soDono", padrao.soDono),
     )
 }

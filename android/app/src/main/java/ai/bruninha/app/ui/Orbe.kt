@@ -1,10 +1,15 @@
 package ai.bruninha.app.ui
 
 import ai.bruninha.app.nucleo.Fase
+import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.provider.Settings
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.layout.Spacer
@@ -18,40 +23,34 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 
-/** Esfera de fios em 3D com anéis de reator. Só desenha; o estado também aparece em texto. */
+/** O mesmo orbe do programa do PC: esfera de fios em 3D e anéis. Só desenha; o estado também aparece em texto. */
 @Composable
 fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
     val contexto = LocalContext.current
     val ciclo = LocalLifecycleOwner.current
-    val orbe = remember { MotorOrbe(fase) }
+    val orbe = remember { MotorOrbe() }
+    val poucaMemoria = remember { contexto.getSystemService(ActivityManager::class.java).isLowRamDevice }
     val quadro = remember { mutableIntStateOf(0) }
     var visivel by remember { mutableStateOf(true) }
     var parado by remember { mutableStateOf(semAnimacao(contexto)) }
@@ -64,7 +63,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
     }
     if (parado) {
         LaunchedEffect(fase) {
-            orbe.saltar(fase)
+            orbe.andar(1f, fase, 0f)
             quadro.intValue++
         }
     } else if (visivel) {
@@ -81,7 +80,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
                             quadro.intValue++
                         }
                     }
-                    if (faseAgora == Fase.ESPERA && orbe.calmo) delay(50)
+                    if (faseAgora == Fase.ESPERA && orbe.calmo) delay(34)
                 }
             }
         }
@@ -92,6 +91,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
             .onGloballyPositioned { visivel = !it.boundsInWindow().isEmpty }
             .drawWithCache {
                 val pinceis = Pinceis(size, cor)
+                orbe.escolher(poucaMemoria || size.minDimension < 140.dp.toPx())
                 onDrawBehind {
                     quadro.intValue // ler aqui redesenha sem recompor
                     desenhar(orbe, pinceis)
@@ -103,278 +103,204 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
 private fun semAnimacao(c: Context) =
     Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
-private const val GIRO = 0
-private const val RITMO = 1
-private const val BRILHO = 2
-private const val NUCLEO = 3
-private const val FORMA = 4
-private const val TAMANHO = 5
-private const val ESCUTA = 6
-private const val VARRE = 7
-private const val ONDA = 8
-
-private val ALVOS = mapOf(
-    //                       giro ritmo brilho núcleo forma tam. escuta varre onda
-    Fase.ESPERA to floatArrayOf(.07f, .25f, .60f, .60f, .60f, .95f, 0f, 0f, 0f),
-    Fase.OUVINDO to floatArrayOf(.22f, .80f, .95f, .75f, .70f, 1.0f, 1f, 0f, 0f),
-    Fase.PENSANDO to floatArrayOf(1.6f, 1.8f, 1.0f, 1.0f, 1.0f, .82f, 0f, 1f, 0f),
-    Fase.FALANDO to floatArrayOf(.45f, 1.0f, 1.05f, 1.1f, .85f, 1.03f, 0f, 0f, 1f),
-)
-
-private const val CASCA = 270
-private const val MIOLO = 60
-private const val PONTOS = CASCA + MIOLO
-private const val FAISCAS = 26
-
-private class Malha(val pontos: FloatArray, val semente: FloatArray, val fios: IntArray)
-
-/** Montada uma vez: nós na casca e no miolo, cada um ligado aos vizinhos mais próximos. */
-private val malha: Malha by lazy {
-    val pts = FloatArray(PONTOS * 3)
-    val semente = FloatArray(PONTOS)
-    var s = 7L
-    fun sorteio(): Float {
-        s = s * 16807 % 2147483647
-        return s / 2147483647f
-    }
-    val ouro = PI.toFloat() * (3 - sqrt(5f))
-    for (i in 0 until PONTOS) {
-        val y: Float
-        val a: Float
-        val r: Float
-        if (i < CASCA) {
-            y = 1 - i / (CASCA - 1f) * 2
-            a = ouro * i
-            r = 0.74f + sorteio() * 0.3f
-        } else {
-            y = sorteio() * 2 - 1
-            a = sorteio() * 2 * PI.toFloat()
-            r = 0.1f + sorteio() * 0.5f
-        }
-        val anel = sqrt((1 - y * y).coerceAtLeast(0f))
-        pts[i * 3] = cos(a) * anel * r
-        pts[i * 3 + 1] = y * r
-        pts[i * 3 + 2] = sin(a) * anel * r
-        semente[i] = sorteio() * 2 * PI.toFloat()
-    }
-    fun distancia(i: Int, j: Int): Float {
-        val x = pts[i * 3] - pts[j * 3]
-        val y = pts[i * 3 + 1] - pts[j * 3 + 1]
-        val z = pts[i * 3 + 2] - pts[j * 3 + 2]
-        return x * x + y * y + z * z
-    }
-    val fios = LinkedHashSet<Int>()
-    for (i in 0 until PONTOS) {
-        (0 until PONTOS).filter { it != i }.sortedBy { distancia(i, it) }.take(3)
-            .forEach { fios += min(i, it) * PONTOS + maxOf(i, it) }
-    }
-    Malha(pts, semente, fios.flatMap { listOf(it / PONTOS, it % PONTOS) }.toIntArray())
-}
-
-/** Posição e humor da esfera; todos os vetores são reaproveitados a cada quadro. */
-private class MotorOrbe(fase: Fase) {
-    val v: FloatArray = ALVOS.getValue(fase).copyOf()
-    var tempo = 20f
+/** Esfera, giro dos anéis e as passagens suaves entre os estados. */
+private class MotorOrbe {
+    lateinit var esfera: Esfera
         private set
-    var angulo = 0f
+    val giros = FloatArray(6)
+    /** Quanto dos anéis aparece: 0,12 em espera e 0,22 ativa, como no PC. */
+    var aneis = 0.12f
         private set
-    var forca = 0f
+    var varre = 0f
         private set
-    var calmo = true
-        private set
-    val tela = FloatArray(PONTOS * 3)
-    // Por profundidade (longe, meio, perto); cada fio são dois segmentos, para parecer curvo.
-    val linhas = Array(3) { FloatArray(malha.fios.size / 2 * 8) }
-    val usados = IntArray(3)
-    val faiscas = FloatArray(FAISCAS * 2)
+    val calmo get() = esfera.voz < 0.02f && esfera.impulsos.isEmpty() && varre < 0.02f
 
-    fun saltar(fase: Fase) {
-        ALVOS.getValue(fase).copyInto(v)
-        forca = if (fase == Fase.OUVINDO || fase == Fase.FALANDO) 0.35f else 0f
+    fun escolher(leve: Boolean) {
+        val malha = if (leve) Malha.leve else Malha.cheia
+        if (!::esfera.isInitialized || esfera.malha !== malha) esfera = Esfera(malha)
     }
 
     fun andar(dt: Float, fase: Fase, nivel: Float) {
-        val alvo = ALVOS.getValue(fase)
-        val k = 1 - exp(-dt / 0.25f)
-        var falta = 0f
-        for (i in v.indices) {
-            falta = maxOf(falta, abs(alvo[i] - v[i]))
-            v[i] += (alvo[i] - v[i]) * k
-        }
-        calmo = falta < 0.03f
-        tempo += dt * v[RITMO]
-        angulo += dt * v[GIRO]
-        // A voz do aparelho não informa volume: ao falar, um balanço de sílabas faz as vezes dele.
-        val som = if (fase == Fase.FALANDO && nivel <= 0f) {
-            abs(sin(tempo * 9f)) * (0.45f + 0.3f * sin(tempo * 3.1f))
-        } else {
-            nivel.coerceIn(0f, 1f)
-        }
-        forca += (som - forca) * (1 - exp(-dt / 0.07f))
-    }
-
-    fun projetar(cx: Float, cy: Float, raio: Float) {
-        val p = malha.pontos
-        val s = malha.semente
-        val forma = v[FORMA]
-        val t = tempo
-        val inclina = 0.35f + sin(t * 0.07f) * 0.25f
-        val ci = cos(inclina)
-        val si = sin(inclina)
-        for (i in 0 until PONTOS) {
-            val x = p[i * 3]
-            val y = p[i * 3 + 1]
-            val z = p[i * 3 + 2]
-            val k = 1 + forma * (0.18f * sin(x * 5.2f + t * 0.7f) * cos(y * 4.1f - t * 0.55f) + 0.11f * sin(z * 6.3f + y * 2 + t * 0.9f)) +
-                forca * (0.1f + 0.14f * sin(t * 11f + s[i] * 3))
-            val g = angulo + 0.6f * sin(t * 0.31f + y * 2.4f)
-            val cg = cos(g)
-            val sg = sin(g)
-            val x1 = (x * cg + z * sg) * k
-            val z1 = (z * cg - x * sg) * k
-            val y2 = y * k * ci - z1 * si
-            val z2 = y * k * si + z1 * ci
-            val perto = 3.2f / (3.2f - z2)
-            tela[i * 3] = cx + x1 * raio * perto
-            tela[i * 3 + 1] = cy + y2 * raio * perto
-            tela[i * 3 + 2] = z2
-        }
-        usados.fill(0)
-        val fios = malha.fios
-        var e = 0
-        while (e < fios.size) {
-            val a = fios[e] * 3
-            val b = fios[e + 1] * 3
-            val z = (tela[a + 2] + tela[b + 2]) / 2
-            val camada = if (z < -0.3f) 0 else if (z < 0.3f) 1 else 2
-            val l = linhas[camada]
-            var n = usados[camada]
-            val curva = 0.17f * sin(s[fios[e]] * 5 + s[fios[e + 1]] + t * 0.6f)
-            val mx = (tela[a] + tela[b]) / 2 - (tela[b + 1] - tela[a + 1]) * curva
-            val my = (tela[a + 1] + tela[b + 1]) / 2 + (tela[b] - tela[a]) * curva
-            l[n++] = tela[a]
-            l[n++] = tela[a + 1]
-            l[n++] = mx
-            l[n++] = my
-            l[n++] = mx
-            l[n++] = my
-            l[n++] = tela[b]
-            l[n++] = tela[b + 1]
-            usados[camada] = n
-            e += 2
-        }
-        for (i in 0 until FAISCAS) {
-            val f = (i * 37 % (fios.size / 2)) * 2
-            val a = fios[f] * 3
-            val b = fios[f + 1] * 3
-            val u = (t * 0.5f + i * 0.137f) % 1f
-            faiscas[i * 2] = tela[a] + (tela[b] - tela[a]) * u
-            faiscas[i * 2 + 1] = tela[a + 1] + (tela[b + 1] - tela[a + 1]) * u
-        }
+        if (!::esfera.isInitialized) return
+        esfera.andar(dt, fase, nivel)
+        val k = 1 - exp(-dt / 0.13f)
+        aneis += ((if (fase == Fase.ESPERA) 0.12f else 0.22f) - aneis) * k
+        val pensa = fase == Fase.PENSANDO
+        varre += ((if (pensa) 1f else 0f) - varre) * k
+        giros[0] += dt * 360 / 120
+        giros[1] -= dt * 360 / if (pensa) 6 else 40
+        giros[2] += dt * 360 / 70
+        giros[3] -= dt * 360 / if (pensa) 6 else 22
+        giros[4] += dt * 360 / 30
+        giros[5] += dt * 360 / 1.1f
+        for (i in giros.indices) giros[i] %= 360f
     }
 }
 
+private const val LADO = 100f
+
 /** O que depende só do tamanho e da cor. */
-private class Pinceis(tamanho: Size, val cor: Color) {
-    val centro = Offset(tamanho.width / 2, tamanho.height / 2)
-    val meio = tamanho.minDimension / 2
-    val fino = (meio / 190f).coerceAtLeast(0.8f)
-    private val clara = Color(misturar(cor.toArgb(), Color.White.toArgb(), 0.55f))
-    val halo = Brush.radialGradient(
-        0f to cor.copy(alpha = 0.34f), 0.5f to cor.copy(alpha = 0.10f), 1f to Color.Transparent,
-        center = centro, radius = meio.coerceAtLeast(1f),
+private class Pinceis(tamanho: Size, escolhida: Color) {
+    val cx = tamanho.width / 2
+    val cy = tamanho.height / 2
+    val lado = tamanho.minDimension
+    /** Um ponto do desenho original, de 400 de lado. */
+    val u = lado / 400
+    val cor = escolhida.toArgb()
+    val clara = misturar(cor, BRANCO, 0.5f)
+    val quase = misturar(cor, BRANCO, 0.65f)
+
+    private fun tinta(vararg paradas: Pair<Float, Int>) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            0f, 0f, LADO, IntArray(paradas.size) { paradas[it].second }, FloatArray(paradas.size) { paradas[it].first }, Shader.TileMode.CLAMP,
+        )
+        xfermode = SOMA
+    }
+
+    val halo = tinta(0f to com(cor, 0x55), 0.5f to com(cor, 0x18), 1f to com(cor, 0))
+    val fumaca = tinta(0f to com(cor, 0x55), 0.55f to com(cor, 0x14), 1f to com(cor, 0))
+    val clarao = tinta(0f to BRANCO, 0.3f to misturar(cor, BRANCO, 0.25f), 1f to com(cor, 0))
+    val nucleo = tinta(
+        0f to BRANCO, 0.25f to com(misturar(cor, BRANCO, 0.75f), 0xcc), 0.6f to com(cor, 0x55), 1f to com(cor, 0),
     )
-    val raioNucleo = meio * 0.2f
-    val nucleo = Brush.radialGradient(
-        0f to Color.White, 0.28f to clara.copy(alpha = 0.85f), 0.6f to cor.copy(alpha = 0.33f), 1f to Color.Transparent,
-        center = centro, radius = raioNucleo.coerceAtLeast(1f),
-    )
-    val traco = Stroke(fino)
-    val medio = Stroke(fino * 2.4f, cap = StrokeCap.Round)
-    val grosso = Stroke(fino * 5f)
-    val coresFio = intArrayOf(cor.toArgb(), cor.toArgb(), clara.toArgb())
     val lapis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+        xfermode = SOMA
     }
-    val marcas = FloatArray(72 * 4).also { m ->
-        for (i in 0 until 72) {
-            val a = i * 2 * PI.toFloat() / 72
-            val dentro = meio * if (i % 6 == 0) 0.90f else 0.93f
-            m[i * 4] = centro.x + cos(a) * dentro
-            m[i * 4 + 1] = centro.y + sin(a) * dentro
-            m[i * 4 + 2] = centro.x + cos(a) * meio * 0.965f
-            m[i * 4 + 3] = centro.y + sin(a) * meio * 0.965f
+    val anel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = escolhida.toArgb()
+    }
+    val riscos = riscos(180, 187.5f, 196.5f)
+    val marcos = riscos(12, 184f, 200f)
+
+    private fun riscos(quantos: Int, de: Float, ate: Float) = FloatArray(quantos * 4).also { m ->
+        for (i in 0 until quantos) {
+            val a = i * 2 * PI / quantos
+            m[i * 4] = (cos(a) * de * u).toFloat()
+            m[i * 4 + 1] = (sin(a) * de * u).toFloat()
+            m[i * 4 + 2] = (cos(a) * ate * u).toFloat()
+            m[i * 4 + 3] = (sin(a) * ate * u).toFloat()
         }
     }
+
+    private companion object {
+        const val BRANCO = -1
+        val SOMA = PorterDuffXfermode(PorterDuff.Mode.ADD)
+        fun com(cor: Int, alfa: Int) = (cor and 0xffffff) or (alfa shl 24)
+    }
 }
+
+private fun Paint.alfa(a: Float) = apply { alpha = (a * 255).toInt().coerceIn(0, 255) }
 
 private fun DrawScope.desenhar(o: MotorOrbe, p: Pinceis) {
-    if (p.meio < 4f) return
-    val v = o.v
-    val brilho = v[BRILHO]
-    val giro = o.angulo * 57.3f
-
-    scale(0.85f + 0.12f * o.forca, p.centro) {
-        drawCircle(p.halo, p.meio, p.centro, alpha = brilho.coerceAtMost(1f), blendMode = BlendMode.Plus)
-    }
-
-    // Anéis do reator
-    val anel = 0.22f + 0.2f * brilho
-    drawCircle(p.cor, p.meio * 0.985f, p.centro, alpha = anel * 0.4f, style = p.traco)
-    arco(p, 0.86f, giro * 0.6f, 250f, anel, p.traco)
-    arco(p, 0.86f, giro * 0.6f + 275f, 45f, anel, p.medio)
-    for (i in 0 until 12) arco(p, 0.78f, -giro * 0.4f + i * 30f, 17f, anel * 0.45f, p.grosso)
-    arco(p, 0.70f, -giro + 40f, 95f, anel * 0.9f, p.traco)
-    arco(p, 0.70f, -giro + 220f, 95f, anel * 0.9f, p.traco)
-
-    // Ouvindo: o anel de dentro abre com a voz. Pensando: um arco varre. Falando: ondas saem.
-    if (v[ESCUTA] > 0.02f) {
-        drawCircle(p.cor, p.meio * (0.72f + 0.12f * o.forca), p.centro, alpha = v[ESCUTA] * (0.5f + 0.4f * o.forca), style = p.medio)
-    }
-    if (v[VARRE] > 0.02f) {
-        arco(p, 0.86f, giro * 2.6f, 80f, v[VARRE] * 0.95f, p.medio)
-        arco(p, 0.70f, -giro * 3.1f, 50f, v[VARRE] * 0.8f, p.medio)
-    }
-    if (v[ONDA] > 0.02f) {
-        for (i in 0..1) {
-            val u = (o.tempo * 0.7f + i * 0.5f) % 1f
-            drawCircle(p.cor, p.meio * (0.5f + 0.47f * u), p.centro, alpha = v[ONDA] * (1 - u) * 0.6f, style = p.medio)
-        }
-    }
-
-    o.projetar(p.centro.x, p.centro.y, p.meio * 0.52f * v[TAMANHO])
+    if (p.lado < 8f) return
     drawIntoCanvas { tela ->
         val c = tela.nativeCanvas
-        val lapis = p.lapis
-        lapis.color = p.coresFio[0]
-        lapis.alpha = (anel * 150).toInt().coerceIn(0, 255)
-        lapis.strokeWidth = p.fino
-        c.drawLines(p.marcas, lapis)
-        for (camada in 0..2) {
-            lapis.color = p.coresFio[camada]
-            lapis.alpha = (255 * (0.24f + camada * 0.24f) * (brilho + o.forca * 0.3f)).toInt().coerceIn(0, 255)
-            lapis.strokeWidth = p.fino * (0.55f + camada * 0.3f)
-            c.drawLines(o.linhas[camada], 0, o.usados[camada], lapis)
-        }
-        lapis.color = -1
-        lapis.alpha = (200 * brilho).toInt().coerceIn(0, 255)
-        lapis.strokeWidth = p.fino * 2.6f
-        c.drawPoints(o.faiscas, lapis)
-    }
-
-    val pulso = v[NUCLEO] * (1 + 0.06f * sin(o.tempo * 2f)) + o.forca * 0.6f
-    scale(pulso.coerceAtLeast(0.1f), p.centro) {
-        drawCircle(p.nucleo, p.raioNucleo, p.centro, alpha = (0.35f + 0.6f * brilho).coerceAtMost(1f), blendMode = BlendMode.Plus)
+        aneis(c, o, p)
+        esfera(c, o.esfera, p)
     }
 }
 
-private fun DrawScope.arco(p: Pinceis, raio: Float, inicio: Float, abre: Float, alfa: Float, traco: Stroke) {
-    val r = p.meio * raio
-    drawArc(
-        color = p.cor, startAngle = inicio, sweepAngle = abre, useCenter = false,
-        topLeft = Offset(p.centro.x - r, p.centro.y - r), size = Size(r * 2, r * 2),
-        alpha = alfa.coerceIn(0f, 1f), style = traco,
-    )
+private fun aneis(c: Canvas, o: MotorOrbe, p: Pinceis) {
+    fun girado(i: Int, desenho: () -> Unit) {
+        c.save()
+        c.translate(p.cx, p.cy)
+        c.rotate(o.giros[i])
+        desenho()
+        c.restore()
+    }
+
+    /** Arcos de [abre] a cada [passo] graus. O traço largo e fraco por baixo é o brilho. */
+    fun arcos(i: Int, raio: Float, largura: Float, abre: Float, passo: Float, forca: Float) = girado(i) {
+        val r = raio * p.u
+        val area = RectF(-r, -r, r, r)
+        for (volta in 0..1) {
+            p.anel.strokeWidth = (largura + if (volta == 0) 7f else 0f) * p.u
+            p.anel.alfa(forca * if (volta == 0) 0.22f else 1f)
+            var a = 0f
+            while (a < 359.5f) {
+                c.drawArc(area, a, min(abre, 360 - a), false, p.anel)
+                a += passo
+            }
+        }
+    }
+
+    girado(0) {
+        p.anel.strokeWidth = 1.4f * p.u
+        c.drawLines(p.riscos, p.anel.alfa(o.aneis * 0.55f))
+        p.anel.strokeWidth = 2.5f * p.u
+        c.drawLines(p.marcos, p.anel.alfa(o.aneis))
+    }
+    arcos(1, 172f, 2.5f, 96.6f, 119.9f, o.aneis)
+    arcos(2, 156f, 7f, 14f, 18.95f, o.aneis * 0.3f)
+    arcos(3, 140f, 1.5f, 85.9f, 180f, o.aneis)
+    arcos(4, 124f, 3f, 27.7f, 90f, o.aneis * 0.8f)
+    if (o.varre > 0.02f) arcos(5, 132f, 4f, 39f, 360f, o.varre * 0.9f)
+}
+
+private fun esfera(c: Canvas, e: Esfera, p: Pinceis) {
+    e.projetar(p.cx, p.cy, p.lado * 0.26f)
+    val t = e.tempo
+    val r = e.raio
+    fun mancha(x: Float, y: Float, raio: Float, tinta: Paint, alfa: Float = 1f) {
+        if (raio <= 0f) return
+        c.save()
+        c.translate(x, y)
+        c.scale(raio / LADO, raio / LADO)
+        c.drawCircle(0f, 0f, LADO, tinta.alfa(alfa))
+        c.restore()
+    }
+
+    mancha(p.cx, p.cy, r * 1.25f, p.halo)
+    for (i in 0 until 7) {
+        val a = t * 0.00022f * (if (i % 2 == 1) 1 else -1) + i * 0.9f
+        val d = r * 0.42f * (0.55f + 0.45f * sin(t * 0.0004f + i * 1.7f))
+        mancha(e.cx + cos(a) * d, e.cy + sin(a) * d * 0.8f, r * (0.42f + 0.18f * sin(t * 0.0005f + i * 2) + e.voz * 0.15f), p.fumaca)
+    }
+
+    val fino = (r / 260).coerceAtLeast(0.6f)
+    val l = p.lapis
+    for (camada in 0..2) {
+        if (e.malha.brilho) {
+            l.color = p.cor
+            l.strokeWidth = fino * (2.2f + camada * 0.8f)
+            c.drawLines(e.linhas[camada], 0, e.usados[camada], l.alfa((0.10f + camada * 0.12f) * (0.8f + e.voz * 0.6f)))
+        }
+        l.color = if (camada == 2) p.clara else p.cor
+        l.strokeWidth = fino * (0.45f + camada * 0.3f)
+        c.drawLines(e.linhas[camada], 0, e.usados[camada], l.alfa((0.25f + camada * 0.25f) * (0.85f + e.voz * 0.5f)))
+    }
+
+    l.color = -1
+    for (i in 0 until e.faiscas.size / 3) {
+        val z = e.faiscas[i * 3 + 2]
+        l.strokeWidth = (fino * (1.2f + z) * 2).coerceAtLeast(0.1f)
+        c.drawPoint(e.faiscas[i * 3], e.faiscas[i * 3 + 1], l.alfa(0.35f + 0.25f * (z + 1)))
+    }
+
+    for (m in e.impulsos) {
+        val ax = e.tela[m.a * 3]
+        val ay = e.tela[m.a * 3 + 1]
+        val dx = e.tela[m.b * 3] - ax
+        val dy = e.tela[m.b * 3 + 1] - ay
+        val u = m.u.coerceAtMost(1f)
+        val u0 = (u - 0.8f).coerceAtLeast(0f)
+        val perto = 0.55f + 0.225f * (e.tela[m.b * 3 + 2] + 1)
+        l.color = p.cor
+        l.strokeWidth = fino * 6
+        c.drawLine(ax + dx * u0, ay + dy * u0, ax + dx * u, ay + dy * u, l.alfa(0.75f * perto))
+        l.color = p.quase
+        l.strokeWidth = fino * 2
+        c.drawLine(ax + dx * u0, ay + dy * u0, ax + dx * u, ay + dy * u, l.alfa(0.95f * perto))
+        l.color = -1
+        l.strokeWidth = fino * 6.4f
+        c.drawPoint(ax + dx * u, ay + dy * u, l.alfa(0.95f * perto))
+    }
+    for (i in e.clarao.indices) {
+        val f = e.clarao[i]
+        if (f > 0f) mancha(e.tela[i * 3], e.tela[i * 3 + 1], fino * 9 * f, p.clarao, f)
+    }
+    mancha(e.cx, e.cy, r * (0.22f + e.voz * 0.25f + 0.02f * sin(t / 500)), p.nucleo, 0.9f)
 }

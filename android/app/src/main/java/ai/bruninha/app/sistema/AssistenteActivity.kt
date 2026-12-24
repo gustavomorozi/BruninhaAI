@@ -10,13 +10,17 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,7 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 /**
  * Painel que aparece sobre o aplicativo aberto (assistente do aparelho, bolha e atalho).
  * É aberta por outros aplicativos: nada do Intent é lido, para ninguém injetar comando.
- * Não aparece sobre a tela bloqueada, senão quem pegasse o celular mandaria na casa.
+ * Sobre a tela bloqueada (se a pessoa deixou) só atende a casa e a conversa, sem mostrar o que foi
+ * dito antes; o que mexe no celular pede o desbloqueio.
  */
 class AssistenteActivity : ComponentActivity() {
     private val app get() = application as AppBruninha
@@ -32,6 +37,8 @@ class AssistenteActivity : ComponentActivity() {
     private var pedindoMicrofone = false
     private var desbloqueando = false
     private var indoParaOApp = false
+    private var presoAoDesbloqueio: String? = null
+    private var escondeAte by mutableLongStateOf(-1L)
 
     private val pedirMicrofone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { aceitou ->
         pedindoMicrofone = false
@@ -53,6 +60,9 @@ class AssistenteActivity : ComponentActivity() {
             abrirApp()
             return
         }
+        @Suppress("DEPRECATION") // setShowWhenLocked só existe do Android 8.1 em diante
+        if (atendeBloqueado()) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        esconderAntigas()
         // Só uma vez por abertura: girar a tela não volta a ouvir.
         ouvirPendente = savedInstanceState?.getBoolean(OUVIR) ?: Sistema.podeOuvirSozinho(this)
         pedindoMicrofone = savedInstanceState?.getBoolean(PEDINDO) ?: false
@@ -62,9 +72,16 @@ class AssistenteActivity : ComponentActivity() {
             val estado by app.assistente.estado.collectAsStateWithLifecycle()
             val ajustes by app.guarda.ajustes.collectAsStateWithLifecycle()
             val cor = Color(corDoTema(ajustes.cor))
+            LaunchedEffect(estado.aguardaDesbloqueio, estado.fase) {
+                val pedido = estado.aguardaDesbloqueio
+                if (pedido != null && estado.fase != Fase.PENSANDO && bloqueado()) {
+                    presoAoDesbloqueio = pedido
+                    desbloquear()
+                }
+            }
             TemaBruninha(cor = ajustes.cor) {
                 PainelRapido(
-                    estado = estado,
+                    estado = estado.copy(mensagens = estado.mensagens.filter { it.id > escondeAte }),
                     nome = ajustes.nome,
                     cor = cor,
                     aoMicrofone = ::tocarMicrofone,
@@ -82,17 +99,18 @@ class AssistenteActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         indoParaOApp = false
+        esconderAntigas()
         ouvirPendente = Sistema.podeOuvirSozinho(this) // o onResume vem em seguida
     }
 
     override fun onStart() {
         super.onStart()
-        if (bloqueado()) desbloquear()
+        if (bloqueado() && !atendeBloqueado()) desbloquear()
     }
 
     override fun onResume() {
         super.onResume()
-        if (bloqueado()) desbloquear() else ouvirSeDer()
+        if (bloqueado() && !atendeBloqueado()) desbloquear() else ouvirSeDer()
     }
 
     override fun onPause() {
@@ -116,6 +134,12 @@ class AssistenteActivity : ComponentActivity() {
 
     private fun bloqueado() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    private fun atendeBloqueado() = app.guarda.ajustes.value.casaBloqueada
+
+    private fun esconderAntigas() {
+        escondeAte = if (bloqueado()) app.assistente.estado.value.mensagens.lastOrNull()?.id ?: -1L else -1L
+    }
+
     private fun desbloquear() {
         if (desbloqueando) return
         desbloqueando = true
@@ -124,6 +148,11 @@ class AssistenteActivity : ComponentActivity() {
             object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
                     desbloqueando = false
+                    presoAoDesbloqueio?.let {
+                        presoAoDesbloqueio = null
+                        app.assistente.enviar(it)
+                        return
+                    }
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) ouvirSeDer()
                 }
 
@@ -133,7 +162,9 @@ class AssistenteActivity : ComponentActivity() {
 
                 private fun desistir() {
                     desbloqueando = false
-                    finish()
+                    presoAoDesbloqueio = null
+                    app.assistente.desistirDoDesbloqueio()
+                    if (!atendeBloqueado()) finish()
                 }
             },
         )
@@ -150,7 +181,7 @@ class AssistenteActivity : ComponentActivity() {
 
     private fun ouvirSeDer() {
         if (!ouvirPendente || desbloqueando || pedindoMicrofone) return
-        if (bloqueado()) return desbloquear()
+        if (bloqueado() && !(atendeBloqueado() && temMicrofone())) return desbloquear()
         if (!temMicrofone()) return pedir()
         ouvirPendente = false
         // tocarMicrofone() encerraria uma escuta em andamento ou desistiria de um pedido já enviado.

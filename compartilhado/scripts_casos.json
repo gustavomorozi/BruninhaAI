@@ -1,0 +1,38 @@
+{
+  "separar": [
+    {"fala": "liga a luz da sala", "passos": ["liga a luz da sala"]},
+    {"fala": "apaga a luz e a fita", "passos": ["apaga a luz", "apaga a fita"]},
+    {"fala": "ligar a tv, depois espera 5 segundos e diminui o volume", "passos": ["ligar a tv", "espera 5 segundos", "diminui o volume"]},
+    {"fala": "então quero que ligue o ventilador", "passos": ["ligue o ventilador"]},
+    {"fala": "aguarde um minuto", "passos": ["aguarde um minuto"]}
+  ],
+  "falas_recusadas": [
+    "abre o portão",
+    "abra a porta da sala",
+    "tranca a fechadura",
+    "desliga o alarme",
+    "liga a câmera do quarto",
+    "desliga a casa toda",
+    "acende o forno",
+    "desliga o roteador",
+    "compra uma pizza",
+    "liga a luz quando eu chegar",
+    "não liga a luz",
+    "espera duas horas",
+    "espera 20 minutos",
+    "coloca o ar em 10 graus"
+  ],
+  "passos_recusados": ["sim", "o da direita", "dez", "a fita", "liga a al​arme", "liga o аlarme"],
+  "listas_recusadas": [
+    ["abre a por", "liga o tão"],
+    ["desliga todos os", "liga aparelhos"],
+    ["desliga a casa", "liga toda a luz"],
+    []
+  ],
+  "listas_aceitas": [
+    ["liga a luz", "espera 600 segundos", "apaga a luz"],
+    ["ligar a tv", "coloca o ar em 22 graus"]
+  ],
+  "nomes_bons": ["cinema", "cheguei cansado", "hora de dormir"],
+  "nomes_ruins": ["sim", "portão", "liga tudo", "alarme", "ab", "um dois três quatro cinco seis sete oito nove dez"]
+}

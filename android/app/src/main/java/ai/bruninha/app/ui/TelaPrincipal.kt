@@ -9,12 +9,14 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,9 +31,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,8 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -55,8 +56,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 
 @Composable
 fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
@@ -76,17 +77,17 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
         if (deitado) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Topo(a.nome, estado.mensagens.isNotEmpty(), assistente::limpar, aoAjustes)
+                    Topo(a.nome, aoAjustes)
                     if (altura > 220.dp) {
-                        Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().padding(6.dp))
+                        Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(estado.fase, mic.pedir).padding(6.dp))
                     }
                     TextoEstado(estado.fase)
                 }
                 Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Aviso(estado.aviso, assistente::fecharAviso)
-                    Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, Modifier.weight(1f))
-                    if (altura > 260.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, estado.nivel, mic.pedir, assistente::parar, 64.dp)
-                    Digitar(enviar)
+                    Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
+                    if (altura > 260.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar)
+                    Digitar(enviar, estado.fase, mic.pedir)
                 }
             }
         } else {
@@ -95,42 +96,55 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Topo(a.nome, estado.mensagens.isNotEmpty(), assistente::limpar, aoAjustes)
+                Topo(a.nome, aoAjustes)
                 if (altura > 480.dp) {
                     // Sem conversa ainda, a orbe ocupa o palco.
                     val vazia = estado.mensagens.isEmpty() && estado.parcial.isEmpty()
-                    val parte = (if (vazia) 0.36f else 0.28f) - if (altura < 680.dp) 0.08f else 0f
-                    Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(minOf(altura * parte, largura, 380.dp)))
+                    val parte = (if (vazia) 0.46f else 0.38f) - if (altura < 680.dp) 0.12f else 0f
+                    Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(estado.fase, mic.pedir))
                 }
                 TextoEstado(estado.fase)
                 Aviso(estado.aviso, assistente::fecharAviso)
-                Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, Modifier.weight(1f))
-                if (altura > 400.dp || estado.fase != Fase.ESPERA) {
-                    Controles(estado.fase, estado.nivel, mic.pedir, assistente::parar, 84.dp)
-                }
-                Digitar(enviar)
+                if (altura > 400.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar)
+                Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
+                Digitar(enviar, estado.fase, mic.pedir)
             }
         }
     }
 }
 
+/** Tocar no orbe fala, para ou interrompe, como no PC. */
 @Composable
-private fun Topo(nome: String, temConversa: Boolean, aoLimpar: () -> Unit, aoAjustes: () -> Unit) {
-    var confirmar by remember { mutableStateOf(false) }
+private fun Modifier.tocavel(fase: Fase, aoTocar: () -> Unit) = clip(CircleShape).clickable(
+    remember { MutableInteractionSource() }, indication = null, onClickLabel = acaoDoMicrofone(fase), role = Role.Button, onClick = aoTocar,
+)
+
+private fun acaoDoMicrofone(fase: Fase) = when (fase) {
+    Fase.ESPERA -> "Começar a ouvir"
+    Fase.OUVINDO -> "Terminar de falar"
+    else -> "Interromper e falar"
+}
+
+@Composable
+private fun Topo(nome: String, aoAjustes: () -> Unit) {
+    val p = LocalPaleta.current
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            nome, Modifier.weight(1f).semantics { heading() }, style = Letra.titulo,
-            color = LocalPaleta.current.acento, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        if (temConversa) BotaoIcone(Icones.Lixeira, "Limpar a conversa", { confirmar = true })
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                nome, Modifier.semantics { heading() },
+                style = Letra.titulo.copy(
+                    letterSpacing = if (nome.length <= 12) 0.42.em else 0.1.em,
+                    shadow = Shadow(p.acento.copy(alpha = 0.6f), blurRadius = with(LocalDensity.current) { 14.dp.toPx() }),
+                ),
+                color = p.acento, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Rotulo("Interface neural", cor = p.fraco)
+        }
         BotaoIcone(Icones.Ajustes, "Ajustes", aoAjustes)
-    }
-    if (confirmar) {
-        Confirmar("Limpar a conversa?", "As mensagens somem da tela e eu esqueço o assunto.", "Limpar", { confirmar = false }, aoLimpar)
     }
 }
 
@@ -149,7 +163,7 @@ fun TextoEstado(fase: Fase, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (fase == Fase.ESPERA) p.fraco else p.acento))
+        Box(Modifier.size(8.dp).brilho(p.acento, 4.dp, 10.dp).clip(CircleShape).background(p.acento))
         Rotulo(textoDaFase(fase))
     }
 }
@@ -170,21 +184,35 @@ private fun Transcricao(
     a: Ajustes,
     aoEnviar: (String) -> Unit,
     aoAjustes: () -> Unit,
+    aoLimpar: () -> Unit,
     modifier: Modifier,
 ) {
+    var confirmar by remember { mutableStateOf(false) }
     if (mensagens.isEmpty() && parcial.isEmpty()) return Vazia(a, aoEnviar, aoAjustes, modifier)
     val lista = rememberLazyListState()
     val total = mensagens.size + if (parcial.isEmpty()) 0 else 1
     LaunchedEffect(mensagens.lastOrNull()?.id, parcial.isEmpty()) {
         if (total > 0) lista.animateScrollToItem(total - 1)
     }
-    LazyColumn(
-        modifier.fillMaxWidth().moldura(LocalPaleta.current).padding(horizontal = 16.dp, vertical = 12.dp).testTag("transcricao"),
-        state = lista,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        items(mensagens, key = { it.id }) { m -> Balao(m, a.nome, !a.falarRespostas && m.id == mensagens.last().id) }
-        if (parcial.isNotEmpty()) item(key = "parcial") { Parcial(parcial) }
+    Column(modifier.fillMaxWidth().moldura(LocalPaleta.current).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Rotulo("Transcrição", Modifier.weight(1f).semantics { heading() })
+            Text(
+                "Limpar",
+                Modifier.clickable(role = Role.Button, onClickLabel = "Limpar a conversa") { confirmar = true }.padding(horizontal = 6.dp, vertical = 14.dp),
+                color = LocalPaleta.current.fraco, style = Letra.pequena,
+            )
+        }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f, fill = false).testTag("transcricao"),
+            state = lista, verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(mensagens, key = { it.id }) { m -> Balao(m, a.nome, !a.falarRespostas && m.id == mensagens.last().id) }
+            if (parcial.isNotEmpty()) item(key = "parcial") { Parcial(parcial) }
+        }
+    }
+    if (confirmar) {
+        Confirmar("Limpar a conversa?", "As mensagens somem da tela e eu esqueço o assunto.", "Limpar", { confirmar = false }, aoLimpar)
     }
 }
 
@@ -232,61 +260,29 @@ private fun Vazia(a: Ajustes, aoEnviar: (String) -> Unit, aoAjustes: () -> Unit,
             Recado("Por enquanto, ${faltam.joinToString(" e ")}.")
             Botao("Resolver em Ajustes", aoAjustes, Modifier.fillMaxWidth(), Tipo.PRINCIPAL)
         }
-        Nota("Toque no microfone e fale, ou experimente:")
+        Nota("Toque no orbe ou no microfone e fale. Ou experimente:")
         exemplos.forEach { e -> Botao(e, { aoEnviar(e) }, Modifier.fillMaxWidth()) }
     }
 }
 
-/** O microfone fica sempre no mesmo lugar; PARAR aparece ao lado ou, sem espaço para a letra, em cima. */
+/** As cápsulas embaixo do orbe. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Controles(fase: Fase, nivel: Float, aoMicrofone: () -> Unit, aoParar: () -> Unit, tamanho: Dp) {
-    val ativo = fase != Fase.ESPERA
-    // Largura folgada da palavra PARAR no tamanho de letra escolhido, com as margens do botão.
-    val palavra = 28.dp + 56.dp * LocalDensity.current.fontScale
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val lado = (maxWidth - tamanho - 12.dp) / 2
-        val cabe = lado >= palavra
-        val icone = if (lado >= palavra + 28.dp) Icones.Parar else null
-        Column {
-            if (ativo && !cabe) Botao("PARAR", aoParar, Modifier.fillMaxWidth().testTag("parar"), Tipo.PERIGO, icone = Icones.Parar)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                BotaoMicrofone(fase, nivel, aoMicrofone, tamanho)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (ativo && cabe) Botao("PARAR", aoParar, Modifier.testTag("parar"), Tipo.PERIGO, icone = icone)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BotaoMicrofone(fase: Fase, nivel: Float, aoTocar: () -> Unit, tamanho: Dp) {
-    val p = LocalPaleta.current
+fun Controles(fase: Fase, aoMicrofone: () -> Unit, aoParar: () -> Unit) {
     val ouvindo = fase == Fase.OUVINDO
-    Box(
-        Modifier.padding(6.dp).size(tamanho)
-            .drawBehind {
-                if (ouvindo) drawCircle(p.cor, size.minDimension / 2 * (1f + 0.28f * nivel.coerceIn(0f, 1f)), alpha = 0.35f)
-            }
-            .clip(CircleShape).background(if (ouvindo) p.cor else p.realce).border(2.dp, p.acento, CircleShape)
-            .clickable(role = Role.Button, onClick = aoTocar),
-        contentAlignment = Alignment.Center,
+    FlowRow(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            Icones.Microfone,
-            when (fase) {
-                Fase.ESPERA -> "Falar"
-                Fase.OUVINDO -> "Terminar de falar"
-                else -> "Interromper e falar"
-            },
-            Modifier.size(tamanho * 0.42f), tint = if (ouvindo) p.sobreCor else p.texto,
-        )
+        Botao(if (ouvindo) "ENVIAR FALA" else "FALAR", aoMicrofone, icone = Icones.Microfone, aceso = ouvindo)
+        if (fase != Fase.ESPERA) Botao("PARAR", aoParar, Modifier.testTag("parar"), Tipo.PERIGO, icone = Icones.Parar)
     }
 }
 
+/** A barra de baixo: microfone, texto e enviar. */
 @Composable
-fun Digitar(aoEnviar: (String) -> Unit, modifier: Modifier = Modifier) {
+fun Digitar(aoEnviar: (String) -> Unit, fase: Fase, aoMicrofone: () -> Unit, modifier: Modifier = Modifier) {
+    val p = LocalPaleta.current
     var texto by rememberSaveable { mutableStateOf("") }
     val enviar: () -> Unit = {
         if (texto.isNotBlank()) {
@@ -294,10 +290,15 @@ fun Digitar(aoEnviar: (String) -> Unit, modifier: Modifier = Modifier) {
             texto = ""
         }
     }
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+    val barra = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(barra).background(p.vidro).border(1.dp, p.linha, barra).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom,
+    ) {
+        BotaoIcone(Icones.Microfone, acaoDoMicrofone(fase), aoMicrofone, aceso = fase == Fase.OUVINDO)
         Campo(
-            texto, { texto = it.take(1000) }, "Escreva um pedido", Modifier.weight(1f).testTag("texto"),
-            dica = "Digite um pedido…", soDica = true, linhas = 4, acao = ImeAction.Send, aoConcluir = enviar,
+            texto, { texto = it.take(1000) }, "Escreva um pedido", modifier.weight(1f).testTag("texto"),
+            dica = "Digite um comando…", soDica = true, linhas = 4, acao = ImeAction.Send, aoConcluir = enviar, solto = true,
         )
         BotaoIcone(Icones.Enviar, "Enviar", enviar, habilitado = texto.isNotBlank())
     }

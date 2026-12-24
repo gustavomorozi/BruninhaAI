@@ -51,6 +51,8 @@ data class Ajustes(
     val apelidos: String = "",
     /** 1 (só com certeza) a 5 (atende fácil). */
     val sensibilidade: Int = 3,
+    /** Com a tela bloqueada, atende a casa e a conversa. Mexer no celular sempre pede o desbloqueio. */
+    val casaBloqueada: Boolean = true,
     /** Só atende a voz cadastrada, quando chamada pelo nome. */
     val soDono: Boolean = false,
 )
@@ -150,11 +152,18 @@ class FalhaCasa(mensagem: String) : Exception(mensagem)
 
 // -- habilidades do próprio celular --------------------------------------------
 
-/** [texto] já passou pela trava de portões. [conversa] muda quando a pessoa limpa a tela. */
-data class PedidoLocal(val texto: String, val nome: String, val idioma: String, val porVoz: Boolean, val conversa: Int)
+/**
+ * [texto] já passou pela trava de portões. [conversa] muda quando a pessoa limpa a tela.
+ * [bloqueado]: a tela está bloqueada. O que mexe no celular ou mostra algo pessoal responde [RespostaLocal.DESBLOQUEIE], sem fazer nada.
+ */
+data class PedidoLocal(val texto: String, val nome: String, val idioma: String, val porVoz: Boolean, val conversa: Int, val bloqueado: Boolean = false)
 
 /** [espera]: a próxima fala vai primeiro para a mesma habilidade ("Para quando?"). */
-data class RespostaLocal(val fala: String, val espera: Boolean = false)
+data class RespostaLocal(val fala: String, val espera: Boolean = false, val precisaDesbloquear: Boolean = false) {
+    companion object {
+        val DESBLOQUEIE = RespostaLocal("Para isso, desbloqueie o celular.", precisaDesbloquear = true)
+    }
+}
 
 /**
  * Algo que o celular resolve sozinho, sem IA nem casa (lembrete, previsão do tempo, abrir um app).

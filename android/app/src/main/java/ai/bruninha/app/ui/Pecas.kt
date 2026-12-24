@@ -1,9 +1,12 @@
 package ai.bruninha.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -67,11 +71,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
 val Canto = RoundedCornerShape(12.dp)
+val Capsula = RoundedCornerShape(24.dp)
 
 /** Painel do HUD: linha fina em volta e dois cantos acesos. */
 fun Modifier.moldura(p: Paleta, raio: Dp = 14.dp): Modifier {
     val forma = RoundedCornerShape(raio)
-    return clip(forma).background(p.painel).border(1.dp, p.linha, forma).drawWithCache {
+    return clip(forma).background(p.vidro).background(
+        Brush.linearGradient(0f to p.acento.copy(alpha = 0.07f), 0.45f to Color.Transparent),
+    ).border(1.dp, p.linha, forma).drawWithCache {
         val m = 1.dp.toPx()
         val r = raio.toPx()
         val ponta = r + 8.dp.toPx()
@@ -132,23 +139,26 @@ fun Botao(
     tipo: Tipo = Tipo.COMUM,
     habilitado: Boolean = true,
     icone: ImageVector? = null,
+    /** Aceso: preenchido e com brilho, como os modos ligados no PC. */
+    aceso: Boolean = false,
 ) {
     val p = LocalPaleta.current
-    val fundo = when (tipo) {
-        Tipo.COMUM -> p.painel
-        Tipo.PRINCIPAL -> p.cor
-        Tipo.PERIGO -> p.perigo
+    val toque = remember { MutableInteractionSource() }
+    val apertado by toque.collectIsPressedAsState()
+    val cheio = tipo == Tipo.PRINCIPAL || (tipo == Tipo.COMUM && (aceso || apertado))
+    val fundo = when {
+        cheio -> p.cor
+        tipo == Tipo.COMUM -> Color.Black.copy(alpha = 0.45f)
+        else -> p.perigo
     }
-    val tinta = when (tipo) {
-        Tipo.COMUM -> p.texto
-        Tipo.PRINCIPAL -> p.sobreCor
-        Tipo.PERIGO -> Color.White
-    }
+    val tinta = if (cheio) p.sobreCor else Color.White
     Row(
-        modifier.alpha(if (habilitado) 1f else 0.5f).heightIn(min = 48.dp).clip(Canto).background(fundo)
-            .border(1.dp, if (tipo == Tipo.COMUM) p.borda else fundo, Canto)
-            .clickable(enabled = habilitado, role = Role.Button, onClick = aoTocar)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.alpha(if (habilitado) 1f else 0.5f).heightIn(min = 48.dp)
+            .then(if (habilitado && (cheio || tipo == Tipo.PERIGO)) Modifier.brilho(if (cheio) p.acento.copy(alpha = 0.6f) else fundo.copy(alpha = 0.6f), 24.dp) else Modifier)
+            .clip(Capsula).background(fundo)
+            .border(1.dp, if (tipo == Tipo.PERIGO) fundo else p.acento, Capsula)
+            .clickable(toque, LocalIndication.current, enabled = habilitado, role = Role.Button, onClick = aoTocar)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -164,13 +174,16 @@ fun BotaoIcone(
     aoTocar: () -> Unit,
     modifier: Modifier = Modifier,
     habilitado: Boolean = true,
+    aceso: Boolean = false,
 ) {
     val p = LocalPaleta.current
     Box(
-        modifier.alpha(if (habilitado) 1f else 0.45f).size(48.dp).clip(Canto).border(1.dp, p.linha, Canto)
+        modifier.alpha(if (habilitado) 1f else 0.45f).size(48.dp)
+            .then(if (aceso) Modifier.brilho(p.acento.copy(alpha = 0.6f), 12.dp).clip(Canto).background(p.cor) else Modifier.clip(Canto))
+            .border(1.dp, if (aceso) p.acento else p.linha, Canto)
             .clickable(enabled = habilitado, role = Role.Button, onClick = aoTocar),
         contentAlignment = Alignment.Center,
-    ) { Icon(icone, descricao, Modifier.size(22.dp), tint = p.texto) }
+    ) { Icon(icone, descricao, Modifier.size(22.dp), tint = if (aceso) p.sobreCor else p.texto) }
 }
 
 enum class Texto { COMUM, ENDERECO, SEGREDO }
@@ -189,6 +202,8 @@ fun Campo(
     acao: ImeAction = ImeAction.Done,
     aoConcluir: (() -> Unit)? = null,
     estilo: TextStyle = Letra.corpo,
+    /** Sem moldura, para ficar dentro de uma barra. */
+    solto: Boolean = false,
 ) {
     val p = LocalPaleta.current
     BasicTextField(
@@ -215,7 +230,8 @@ fun Campo(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!soDica) Text(rotulo, style = Letra.pequena, color = p.fraco)
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Canto).background(Color(FUNDO)).border(1.dp, p.borda, Canto)
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .then(if (solto) Modifier else Modifier.clip(Canto).background(Color.Black.copy(alpha = 0.45f)).border(1.dp, p.linha, Canto))
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -279,7 +295,7 @@ fun Interruptor(
             Text(titulo)
             if (descricao.isNotEmpty()) Nota(descricao)
         }
-        Canvas(Modifier.size(46.dp, 26.dp)) {
+        Canvas(Modifier.size(46.dp, 26.dp).then(if (ligado) Modifier.brilho(p.acento.copy(alpha = 0.5f), 13.dp, 12.dp) else Modifier)) {
             val r = size.height / 2
             val traco = 1.5.dp.toPx()
             val dentro = Offset(traco / 2, traco / 2)

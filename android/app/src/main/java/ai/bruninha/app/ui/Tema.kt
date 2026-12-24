@@ -1,5 +1,8 @@
 package ai.bruninha.app.ui
 
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -11,12 +14,18 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.max
@@ -112,10 +121,14 @@ class Paleta(cor: Color) {
     val acento = Color(a)
     val painel = Color(misturar(FUNDO, c, 0.06f))
     val realce = Color(misturar(FUNDO, c, 0.2f))
-    val linha = Color(misturar(FUNDO, a, 0.3f))
-    val borda = Color(misturar(FUNDO, a, 0.72f))
-    val texto = Color(0xFFF1F6FA)
-    val fraco = Color(0xFFA9B6C2)
+    val linha = acento.copy(alpha = 0.28f)
+    val borda = acento
+    val texto = Color(misturar(0xFFF6F6F6.toInt(), a, 0.08f))
+    val fraco = Color(misturar(0xFFA9ADAD.toInt(), a, 0.38f))
+    /** Fundo da tela: do centro para a borda. */
+    internal val centro = Color(misturar(0xFF030304.toInt(), c, 0.16f))
+    internal val meio = Color(misturar(PRETO, c, 0.05f))
+    internal val vidro = Color(misturar(0xFF050505.toInt(), c, 0.09f)).copy(alpha = 0.42f)
     val alerta = Color(0xFFFFC36B)
     val erro = Color(0xFFFF9AA5)
     val perigo = Color(0xFFC62839)
@@ -128,7 +141,7 @@ object Letra {
     val pequena = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
     val rotulo = TextStyle(
         fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.16.em,
+        fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.24.em,
     )
     val titulo = TextStyle(
         fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
@@ -156,6 +169,43 @@ fun TemaBruninha(cor: String, conteudo: @Composable () -> Unit) {
     }
 }
 
-/** Quase preto, com um sopro da cor no alto. */
-fun Modifier.fundo(p: Paleta): Modifier =
-    background(Color(FUNDO)).background(Brush.verticalGradient(listOf(p.cor.copy(alpha = 0.09f), Color.Transparent)))
+/** O fundo do programa do PC: quase preto, um sopro da cor no meio e uma grade que some nas bordas. */
+fun Modifier.fundo(p: Paleta): Modifier = background(Color.Black).drawWithCache {
+    val centro = Offset(size.width / 2, size.height * 0.45f)
+    val raio = (size.height * 0.78f).coerceAtLeast(1f)
+    val luz = Brush.radialGradient(0f to p.centro, 0.55f to p.meio, 1f to Color.Black, center = centro, radius = raio)
+    val fio = Brush.radialGradient(
+        0.25f to p.acento.copy(alpha = 0.07f), 0.8f to Color.Transparent,
+        center = Offset(size.width / 2, size.height / 2), radius = raio,
+    )
+    val passo = 56.dp.toPx()
+    val traco = 1.dp.toPx()
+    onDrawBehind {
+        drawRect(luz)
+        var x = passo
+        while (x < size.width) {
+            drawLine(fio, Offset(x, 0f), Offset(x, size.height), traco)
+            x += passo
+        }
+        var y = passo
+        while (y < size.height) {
+            drawLine(fio, Offset(0f, y), Offset(size.width, y), traco)
+            y += passo
+        }
+    }
+}
+
+/**
+ * O brilho em volta do que está aceso. Antes de clip(): ele sai da borda.
+ * Só do Android 9 em diante; nos mais antigos o desfoque não existe na placa de vídeo.
+ */
+fun Modifier.brilho(cor: Color, canto: Dp, alcance: Dp = 18.dp): Modifier = if (Build.VERSION.SDK_INT < 28) this else drawWithCache {
+    val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = cor.toArgb()
+        maskFilter = BlurMaskFilter(alcance.toPx() * 0.8f, BlurMaskFilter.Blur.NORMAL)
+    }
+    val r = min(canto.toPx(), size.minDimension / 2)
+    onDrawBehind {
+        drawIntoCanvas { it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, tinta) }
+    }
+}

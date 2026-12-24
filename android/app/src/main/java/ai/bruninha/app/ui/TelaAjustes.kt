@@ -47,6 +47,7 @@ enum class Secao(val titulo: String, val resumo: String) {
     APARENCIA("Aparência", "Nome, cor e personalidade"),
     VOZ("Voz", "Idioma, voz e microfone"),
     CASA("Casa", "Home Assistant"),
+    SCRIPTS("Scripts temporários", "Várias ordens da casa de uma vez"),
     CONVERSA("Conversa", "Provedor de IA, chave e modelo"),
     CELULAR("No celular", "Assistente do aparelho e botão flutuante"),
     PRIVACIDADE("Privacidade", "O que sai do celular e as chaves salvas"),
@@ -94,6 +95,7 @@ fun TelaAjustes(aoVoltar: () -> Unit) {
                         }
                         Secao.VOZ -> SecaoVoz(completo = true)
                         Secao.CASA -> SecaoCasa(completo = true)
+                        Secao.SCRIPTS -> SecaoScripts()
                         Secao.CONVERSA -> SecaoConversa()
                         Secao.CELULAR -> SecaoCelular()
                         Secao.PRIVACIDADE -> SecaoPrivacidade()

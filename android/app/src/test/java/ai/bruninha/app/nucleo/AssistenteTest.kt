@@ -83,6 +83,7 @@ class AssistenteTest {
     private val Assistente.ultima get() = estado.value.mensagens.last()
 
     private val falham = mutableSetOf<String>()
+    private var travado = false
 
     /** Entende só "lembrete" e pergunta quando. */
     private val lembrete = object : Habilidade {
@@ -90,6 +91,7 @@ class AssistenteTest {
         override suspend fun tentar(pedido: PedidoLocal, continua: Boolean): RespostaLocal? {
             vistos += pedido.texto
             return when {
+                pedido.bloqueado && pedido.texto == "lembrete" -> RespostaLocal.DESBLOQUEIE
                 continua && pedido.texto == "às seis" -> RespostaLocal("Combinado, às seis.")
                 pedido.texto == "lembrete" -> RespostaLocal("Para quando?", espera = true)
                 else -> null
@@ -101,7 +103,7 @@ class AssistenteTest {
     private fun comHabilidade(corpo: suspend TestScope.(Assistente) -> Unit) = runTest(UnconfinedTestDispatcher()) {
         corpo(
             Assistente(
-                this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, listOf(lembrete), UnconfinedTestDispatcher(testScheduler),
+                this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, listOf(lembrete), { travado }, UnconfinedTestDispatcher(testScheduler),
             ),
         )
     }
@@ -115,6 +117,34 @@ class AssistenteTest {
         a.enviar("quem descobriu o Brasil?")
         assertEquals(Origem.IA, a.ultima.origem)
         assertTrue("mora em Recife" in instrucoesIa.last())
+    }
+
+    @Test fun bloqueadoAtendeACasaMasNaoMexeNoCelular() = comHabilidade { a ->
+        a.enviar("quem descobriu o Brasil?")
+        travado = true
+        a.enviar("liga a luz")
+        assertEquals(Origem.CASA, a.ultima.origem)
+        a.enviar("lembrete")
+        assertEquals(RespostaLocal.DESBLOQUEIE.fala, a.ultima.texto)
+        assertEquals("lembrete", a.estado.value.aguardaDesbloqueio)
+        a.enviar("abre o portão")
+        assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        assertEquals(null, a.estado.value.aguardaDesbloqueio)
+        a.enviar("o que eu perguntei antes?")
+        assertEquals(1, pedidosIa.last().size) // nada da conversa de antes
+        assertFalse("mora em Recife" in instrucoesIa.last())
+        travado = false
+        a.enviar("lembrete")
+        assertEquals("Para quando?", a.ultima.texto)
+    }
+
+    @Test fun bloqueadoComAOpcaoDesligadaNaoAtendeNada() = comHabilidade { a ->
+        guarda.mudar { it.copy(casaBloqueada = false) }
+        travado = true
+        a.enviar("liga a luz")
+        a.enviar("quem descobriu o Brasil?")
+        assertEquals(RespostaLocal.DESBLOQUEIE.fala, a.ultima.texto)
+        assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
     }
 
     @Test fun trancaNuncaChegaAHabilidade() = comHabilidade { a ->

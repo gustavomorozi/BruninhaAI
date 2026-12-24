@@ -49,7 +49,9 @@ O Home Assistant não lista o celular como um aparelho satélite, então ele nã
 
 Em **No celular**, toque em **Usar como assistente** e escolha a BruninhaAI na tela do Android. No Samsung, o botão
 lateral é outro ajuste: **Configurações > Recursos avançados > Botão lateral > Manter pressionado > Assistente
-digital**. Os nomes mudam um pouco conforme a versão. Com o celular bloqueado, ela pede o desbloqueio antes de ouvir.
+digital**. Os nomes mudam um pouco conforme a versão. Com a tela bloqueada, ela atende
+a casa e a conversa; o que mexe no celular (abrir aplicativo, volume, lembretes, agenda) pede o desbloqueio. Dá para
+desligar isso em **Ajustes > No celular**.
 
 ### Sobre outros aplicativos
 
@@ -87,7 +89,7 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
   A proteção de verdade é **não expor** portões, portas e fechaduras ao Assist. O teste de conexão avisa
   dos que reconhece pelo tipo ou pelo nome, mas pode deixar passar algum.
 - O agente do Home Assistant recebe o seu pedido e os aparelhos expostos, com nome e estado.
-- Quem estiver com o celular desbloqueado na mão pode dar pedidos à casa.
+- Quem estiver com o celular na mão pode dar pedidos à casa, mesmo com a tela bloqueada, se essa opção estiver ligada.
 - O provedor de IA recebe o que você conversa. Chaves, senhas rotuladas, cartões, CPF e e-mails reconhecidos pelo
   formato são ocultados antes. Nome, endereço e o resto não são.
 - A transcrição do Android costuma usar o serviço de voz do fabricante ou do Google, pela internet. Em **Voz** dá

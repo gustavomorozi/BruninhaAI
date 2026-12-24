@@ -1,5 +1,6 @@
 package ai.bruninha.app.sistema
 
+import ai.bruninha.app.AppBruninha
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
@@ -19,7 +20,7 @@ class AtalhoTile : TileService() {
 
     override fun onClick() {
         super.onClick()
-        if (isLocked) unlockAndRun(::abrir) else abrir()
+        if (isLocked && !(application as AppBruninha).guarda.ajustes.value.casaBloqueada) unlockAndRun(::abrir) else abrir()
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")

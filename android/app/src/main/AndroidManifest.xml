@@ -41,7 +41,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Assistente digital do aparelho; não usa showWhenLocked de propósito. -->
+        <!-- Assistente digital do aparelho; aparecer com a tela bloqueada depende do ajuste da pessoa. -->
         <activity
             android:name=".sistema.AssistenteActivity"
             android:excludeFromRecents="true"

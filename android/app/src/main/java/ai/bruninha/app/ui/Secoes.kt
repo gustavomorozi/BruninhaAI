@@ -906,6 +906,13 @@ fun SecaoCelular() {
             Nota("No Samsung, para chamar pelo botão lateral: Configurações > Recursos avançados > Botão lateral > Manter pressionado > Assistente digital.")
         }
     }
+    Painel("Com a tela bloqueada") {
+        Interruptor(
+            "Comandar a casa sem desbloquear", a.casaBloqueada,
+            { v -> app.guarda.mudar { it.copy(casaBloqueada = v) } },
+            "Vale para a casa e a conversa. Quem estiver com o celular na mão também consegue. Mexer no celular sempre pede o desbloqueio.",
+        )
+    }
     Painel("Sobre outros aplicativos") {
         Interruptor(
             "Botão flutuante", a.bolha && sobrepoe,

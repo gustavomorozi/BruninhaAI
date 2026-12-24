@@ -86,11 +86,11 @@ fun PainelRapido(
                 BotaoIcone(Icones.Fechar, "Fechar", aoFechar)
             }
             Ultimas(estado, nome, Modifier.weight(1f, fill = false))
-            if (!teclado || !apertado || estado.fase != Fase.ESPERA) Controles(estado.fase, estado.nivel, aoMicrofone, aoParar, if (apertado) 56.dp else 68.dp)
+            if (!teclado || !apertado || estado.fase != Fase.ESPERA) Controles(estado.fase, aoMicrofone, aoParar)
             if (teclado) {
                 val foco = remember { FocusRequester() }
                 LaunchedEffect(foco) { foco.requestFocus() }
-                Digitar(aoEnviar, Modifier.focusRequester(foco))
+                Digitar(aoEnviar, estado.fase, aoMicrofone, Modifier.focusRequester(foco))
             } else {
                 Botao("Digitar", {
                     if (estado.fase == Fase.OUVINDO) aoParar()
