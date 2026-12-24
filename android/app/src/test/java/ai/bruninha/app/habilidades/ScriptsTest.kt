@@ -16,7 +16,7 @@ import org.junit.Test
 class ScriptsTest {
     private val casos = JSONObject(
         generateSequence(File(System.getProperty("user.dir")!!).absoluteFile) { it.parentFile }
-            .map { File(it, "compartilhado/scripts_casos.json") }.first { it.isFile }.readText(),
+            .map { File(it, "src/test/resources/casos/scripts_casos.json") }.first { it.isFile }.readText(),
     )
 
     private fun JSONArray.textos() = List(length()) { getString(it) }

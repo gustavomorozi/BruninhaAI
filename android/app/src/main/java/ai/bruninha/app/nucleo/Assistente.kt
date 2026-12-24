@@ -264,7 +264,7 @@ class Assistente(
         if (quem == null && respondeACasa) return null
         val ordem = listOfNotNull(quem?.let { it to true }) + habilidades.map { it to false }
         for ((h, continua) in ordem) {
-            val r = h.tentar(pedido, continua) ?: continue
+            val r = withContext(fundo) { h.tentar(pedido, continua) } ?: continue
             if (r.precisaDesbloquear) return desbloqueie(pedido.texto)
             if (r.espera) esperando = h
             return r.fala

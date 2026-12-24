@@ -1,0 +1,51 @@
+{
+  "nota": "agora = terça-feira, 10/03/2026 14:00. quando null = precisa perguntar.",
+  "agora": "2026-03-10T14:00",
+  "quando": [
+    {"frase": "às 6", "quando": "2026-03-10T18:00"},
+    {"frase": "às 18h30", "quando": "2026-03-10T18:30"},
+    {"frase": "as 6 da manhã", "quando": "2026-03-11T06:00"},
+    {"frase": "daqui a 10 minutos", "quando": "2026-03-10T14:10"},
+    {"frase": "em meia hora", "quando": "2026-03-10T14:30"},
+    {"frase": "daqui a uma hora e meia", "quando": "2026-03-10T15:30"},
+    {"frase": "in twenty-five minutes", "quando": "2026-03-10T14:25"},
+    {"frase": "amanhã às 8", "quando": "2026-03-11T08:00"},
+    {"frase": "amanhã às três", "quando": "2026-03-11T15:00"},
+    {"frase": "sexta às 9", "quando": "2026-03-13T09:00"},
+    {"frase": "next friday at 9 pm", "quando": "2026-03-13T21:00"},
+    {"frase": "todo dia às 7", "quando": "2026-03-11T07:00"},
+    {"frase": "seis e meia da tarde", "quando": "2026-03-10T18:30"},
+    {"frase": "às vinte e três horas", "quando": "2026-03-10T23:00"},
+    {"frase": "quinze para as sete", "quando": "2026-03-10T18:45"},
+    {"frase": "half past six", "quando": "2026-03-10T18:30"},
+    {"frase": "tomorrow at six thirty", "quando": "2026-03-11T18:30"},
+    {"frase": "ao meio-dia", "quando": "2026-03-11T12:00"},
+    {"frase": "hoje às 8", "quando": "2026-03-10T20:00"},
+    {"frase": "dia 5 às 10", "quando": "2026-04-05T10:00"},
+    {"frase": "amanhã", "quando": null},
+    {"frase": "regar as 3 plantas", "quando": null},
+    {"frase": "tomar remédio de 8 em 8 horas", "quando": null},
+    {"frase": "ligar para a mamãe", "quando": null}
+  ],
+  "criar": [
+    {"frase": "me lembra às 6 de ligar para a mamãe", "texto": "ligar para a mamãe", "quando": "2026-03-10T18:00"},
+    {"frase": "Bruninha, me lembre de tirar o lixo amanhã às 8", "texto": "tirar o lixo", "quando": "2026-03-11T08:00"},
+    {"frase": "daqui a 10 minutos me lembra de desligar o forno", "texto": "desligar o forno", "quando": "2026-03-10T14:10"},
+    {"frase": "remind me to call mom at 6 pm", "texto": "call mom", "quando": "2026-03-10T18:00"},
+    {"frase": "coloca um alarme para as 7", "texto": "Alarme", "quando": "2026-03-10T19:00"},
+    {"frase": "timer de 5 minutos", "texto": "Timer", "quando": "2026-03-10T14:05"}
+  ],
+  "ignorar": [
+    "que horas são", "desliga o alarme", "ativa o alarme da casa", "lembre que eu moro em um apartamento",
+    "isso me lembra de uma história", "me lembra o que eu falei", "me avisa quando a máquina terminar",
+    "qual é a capital da França", "esquece isso"
+  ],
+  "guardar": [
+    {"frase": "lembre que eu prefiro café sem açúcar", "fato": "eu prefiro café sem açúcar"},
+    {"frase": "Bruninha, anota que o lixo passa na quinta", "fato": "o lixo passa na quinta"},
+    {"frase": "remember that I like blue", "fato": "I like blue"},
+    {"frase": "me lembre de comprar pão", "fato": null},
+    {"frase": "lembre que minha senha é abacaxi", "fato": null},
+    {"frase": "lembre que o número do cartão é 1111 2222 3333 4444", "fato": null}
+  ]
+}

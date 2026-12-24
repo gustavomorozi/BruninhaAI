@@ -3,7 +3,7 @@ package ai.bruninha.app.nucleo
 enum class Tom { NEUTRO, PRESSA, IRRITADA, TRISTE, BRINCANDO, CRISE }
 
 /**
- * O jeito de conversar, igual ao do programa do PC (personalidade.py; casos em compartilhado/personalidade_casos.json).
+ * O jeito de conversar, igual ao do programa do PC (personalidade.py; casos em src/test/resources/casos/personalidade_casos.json).
  * O tom é um palpite sobre a frase atual: não é guardado nem dito à pessoa.
  */
 object Personalidade {

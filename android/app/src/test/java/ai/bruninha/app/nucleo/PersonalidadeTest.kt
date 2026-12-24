@@ -8,11 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Os casos valem também para o programa do PC. */
 class PersonalidadeTest {
     private val casos = JSONObject(
         generateSequence(File("").absoluteFile) { it.parentFile }
-            .map { File(it, "compartilhado/personalidade_casos.json") }.first { it.isFile }.readText(),
+            .map { File(it, "src/test/resources/casos/personalidade_casos.json") }.first { it.isFile }.readText(),
     )
 
     private fun pares(nome: String) = casos.getJSONArray(nome).let { l -> List(l.length()) { l.get(it) as JSONArray } }
