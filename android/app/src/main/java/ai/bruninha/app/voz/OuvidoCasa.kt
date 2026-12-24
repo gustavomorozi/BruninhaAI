@@ -110,7 +110,10 @@ class OuvidoCasa(
                 principal.post { if (atual === g) g.ao(Escuta.Nivel(volume)) }
                 emit(bloco.copyOf(lidos))
                 // 32 bytes por milissegundo.
-                if (fim.bloco(volume, lidos / 32)) break
+                val calado = !fim.houveFala
+                val acabou = fim.bloco(volume, lidos / 32)
+                if (calado && fim.houveFala) principal.post { if (atual === g) g.ao(Escuta.Comecou) }
+                if (acabou) break
             }
         } finally {
             g.gravador = null

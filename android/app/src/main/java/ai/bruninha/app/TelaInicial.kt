@@ -2,6 +2,8 @@ package ai.bruninha.app
 
 import android.view.View
 import ai.bruninha.app.nucleo.Fase
+import ai.bruninha.app.sistema.EscutaService
+import ai.bruninha.app.sistema.IconeApp
 import ai.bruninha.app.sistema.Sistema
 import ai.bruninha.app.ui.BoasVindas
 import ai.bruninha.app.ui.TelaAjustes
@@ -19,7 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-class MainActivity : ComponentActivity() {
+class TelaInicial : ComponentActivity() {
     private val app get() = application as AppBruninha
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,11 +51,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (app.guarda.ajustes.value.bolha) Sistema.ligarBolha(this)
+        if (app.guarda.ajustes.value.porNome) EscutaService.ligar(this)
     }
 
     override fun onStop() {
         super.onStop()
         // Resposta em andamento continua; só o microfone não fica aberto fora da tela.
         if (!isChangingConfigurations && app.assistente.estado.value.fase == Fase.OUVINDO) app.assistente.parar()
+        // Só ao sair: alguns celulares fecham o aplicativo na troca do ícone.
+        if (!isChangingConfigurations) app.guarda.ajustes.value.let { IconeApp.aplicar(this, it.nome, it.cor) }
     }
 }

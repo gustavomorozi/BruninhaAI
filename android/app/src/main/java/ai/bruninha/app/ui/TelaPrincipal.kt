@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -79,7 +80,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Topo(a.nome, aoAjustes)
                     if (altura > 220.dp) {
-                        Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(estado.fase, mic.pedir).padding(6.dp))
+                        Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
                     }
                     TextoEstado(estado.fase)
                 }
@@ -101,7 +102,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                     // Sem conversa ainda, a orbe ocupa o palco.
                     val vazia = estado.mensagens.isEmpty() && estado.parcial.isEmpty()
                     val parte = (if (vazia) 0.46f else 0.38f) - if (altura < 680.dp) 0.12f else 0f
-                    Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(estado.fase, mic.pedir))
+                    Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(a.nome, estado.fase, mic.pedir))
                 }
                 TextoEstado(estado.fase)
                 Aviso(estado.aviso, assistente::fecharAviso)
@@ -115,7 +116,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
 
 /** Tocar no orbe fala, para ou interrompe, como no PC. */
 @Composable
-private fun Modifier.tocavel(fase: Fase, aoTocar: () -> Unit) = clip(CircleShape).clickable(
+private fun Modifier.tocavel(nome: String, fase: Fase, aoTocar: () -> Unit) = clip(CircleShape).semantics { contentDescription = "Falar com $nome" }.clickable(
     remember { MutableInteractionSource() }, indication = null, onClickLabel = acaoDoMicrofone(fase), role = Role.Button, onClick = aoTocar,
 )
 
@@ -159,7 +160,8 @@ fun textoDaFase(fase: Fase) = when (fase) {
 fun TextoEstado(fase: Fase, modifier: Modifier = Modifier) {
     val p = LocalPaleta.current
     Row(
-        modifier.semantics(mergeDescendants = true) { if (fase != Fase.FALANDO) liveRegion = LiveRegionMode.Polite },
+        // "Ouvindo" dito em voz alta entraria no microfone.
+        modifier.semantics(mergeDescendants = true) { if (fase == Fase.PENSANDO) liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

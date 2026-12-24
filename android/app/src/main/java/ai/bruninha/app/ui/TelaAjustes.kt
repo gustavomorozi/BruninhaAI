@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 enum class Secao(val titulo: String, val resumo: String) {
     APARENCIA("Aparência", "Nome, cor e personalidade"),
     VOZ("Voz", "Idioma, voz e microfone"),
+    NOME("Chamar pelo nome", "Falar sem tocar no celular"),
     CASA("Casa", "Home Assistant"),
     LEMBRETES("Lembretes e memória", "O que ela avisa e o que sabe de você"),
     HABILIDADES("O que ela faz no celular", "Cidade, agenda e exemplos"),
@@ -93,10 +94,12 @@ fun TelaAjustes(aoVoltar: () -> Unit) {
                                 CampoNome()
                                 SeletorCor()
                             }
+                            SecaoIcone()
                             SecaoPersonalidade()
                         }
                         Secao.VOZ -> SecaoVoz(completo = true)
                         Secao.CASA -> SecaoCasa(completo = true)
+                        Secao.NOME -> SecaoNome()
                         Secao.LEMBRETES -> SecaoLembretes()
                         Secao.HABILIDADES -> SecaoHabilidades()
                         Secao.SCRIPTS -> SecaoScripts()
@@ -191,7 +194,7 @@ private fun SecaoSobre() {
     Painel("Limites") {
         Nota("Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui, sem opção de liberar. Um script ou apelido com outro nome pode passar: não exponha portões ao Assist.")
         Nota("A conversa por IA só conversa: não abre aplicativos, não cria lembretes e pode errar.")
-        Nota("Só escuta quando você toca no botão ou chama a assistente do aparelho; não fica esperando pelo nome.")
+        Nota("Para chamar sem tocar, ligue “Chamar pelo nome” nos ajustes.")
         Nota("A conversa some quando o aplicativo é encerrado.")
     }
     Botao("Refazer os primeiros passos", { app.guarda.mudar { it.copy(primeiroUsoFeito = false) } }, Modifier.fillMaxWidth())

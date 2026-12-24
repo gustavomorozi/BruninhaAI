@@ -2,6 +2,7 @@ package ai.bruninha.app.habilidades
 
 import ai.bruninha.app.base.PedidoLocal
 import ai.bruninha.app.base.RespostaCasa
+import ai.bruninha.app.base.RespostaLocal
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -131,6 +132,14 @@ class ScriptsTest {
         dizer("apaga o script cinema", continua = false)
         dizer("sim")
         assertTrue(memoria.lista.isEmpty())
+    }
+
+    @Test
+    fun bloqueadoSoRoda() = runBlocking {
+        for (t in listOf("quais são meus scripts", "cria um script temporário", "apaga o script cinema")) {
+            val r = scripts.tentar(PedidoLocal(t, "Bruninha", "pt-BR", false, 1, true), false)
+            assertEquals(t, RespostaLocal.DESBLOQUEIE, r)
+        }
     }
 
     @Test

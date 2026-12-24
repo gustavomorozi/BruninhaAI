@@ -1,7 +1,7 @@
 package ai.bruninha.app.sistema
 
 import ai.bruninha.app.AppBruninha
-import ai.bruninha.app.MainActivity
+import ai.bruninha.app.TelaInicial
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.ui.PainelRapido
 import ai.bruninha.app.ui.TemaBruninha
@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Painel que aparece sobre o aplicativo aberto (assistente do aparelho, bolha e atalho).
@@ -37,7 +40,6 @@ class AssistenteActivity : ComponentActivity() {
     private var pedindoMicrofone = false
     private var desbloqueando = false
     private var indoParaOApp = false
-    private var presoAoDesbloqueio: String? = null
     private var escondeAte by mutableLongStateOf(-1L)
 
     private val pedirMicrofone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { aceitou ->
@@ -63,6 +65,8 @@ class AssistenteActivity : ComponentActivity() {
         @Suppress("DEPRECATION") // setShowWhenLocked só existe do Android 8.1 em diante
         if (atendeBloqueado()) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         esconderAntigas()
+        // O pedido de quem abriu antes não vale para quem abre agora.
+        if (savedInstanceState == null) app.assistente.desistirDoDesbloqueio()
         // Só uma vez por abertura: girar a tela não volta a ouvir.
         ouvirPendente = savedInstanceState?.getBoolean(OUVIR) ?: Sistema.podeOuvirSozinho(this)
         pedindoMicrofone = savedInstanceState?.getBoolean(PEDINDO) ?: false
@@ -73,15 +77,12 @@ class AssistenteActivity : ComponentActivity() {
             val ajustes by app.guarda.ajustes.collectAsStateWithLifecycle()
             val cor = Color(corDoTema(ajustes.cor))
             LaunchedEffect(estado.aguardaDesbloqueio, estado.fase) {
-                val pedido = estado.aguardaDesbloqueio
-                if (pedido != null && estado.fase != Fase.PENSANDO && bloqueado()) {
-                    presoAoDesbloqueio = pedido
-                    desbloquear()
-                }
+                if (estado.aguardaDesbloqueio != null && estado.fase != Fase.PENSANDO && bloqueado()) desbloquear()
             }
+            val travada = bloqueado()
             TemaBruninha(cor = ajustes.cor) {
                 PainelRapido(
-                    estado = estado.copy(mensagens = estado.mensagens.filter { it.id > escondeAte }),
+                    estado = estado.copy(mensagens = estado.mensagens.filter { it.id > escondeAte && (it.bloqueada || !travada) }),
                     nome = ajustes.nome,
                     cor = cor,
                     aoMicrofone = ::tocarMicrofone,
@@ -100,6 +101,7 @@ class AssistenteActivity : ComponentActivity() {
         super.onNewIntent(intent)
         indoParaOApp = false
         esconderAntigas()
+        app.assistente.desistirDoDesbloqueio()
         ouvirPendente = Sistema.podeOuvirSozinho(this) // o onResume vem em seguida
     }
 
@@ -147,12 +149,16 @@ class AssistenteActivity : ComponentActivity() {
             this,
             object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
-                    desbloqueando = false
-                    presoAoDesbloqueio?.let {
-                        presoAoDesbloqueio = null
-                        app.assistente.enviar(it)
-                        return
+                    lifecycleScope.launch {
+                        // O aviso pode chegar um instante antes de o sistema se dizer desbloqueado.
+                        repeat(10) { if (bloqueado()) delay(100) }
+                        if (bloqueado()) desistir() else liberou()
                     }
+                }
+
+                private fun liberou() {
+                    desbloqueando = false
+                    if (app.assistente.desbloqueou()) return
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) ouvirSeDer()
                 }
 
@@ -162,7 +168,6 @@ class AssistenteActivity : ComponentActivity() {
 
                 private fun desistir() {
                     desbloqueando = false
-                    presoAoDesbloqueio = null
                     app.assistente.desistirDoDesbloqueio()
                     if (!atendeBloqueado()) finish()
                 }
@@ -195,7 +200,7 @@ class AssistenteActivity : ComponentActivity() {
 
     private fun abrirApp() {
         indoParaOApp = true // a conversa continua na tela do aplicativo
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(Intent(this, TelaInicial::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }
 

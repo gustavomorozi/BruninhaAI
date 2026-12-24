@@ -49,6 +49,17 @@ jobs:
           persist-credentials: false
       - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: ./gradlew --no-daemon --console=plain assembleRelease
+      - name: Conferir a voz e as bibliotecas do reconhecimento do nome
+        run: |
+          curl -fsSL --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip -o /tmp/voz.zip
+          echo "6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7  /tmp/voz.zip" | sha256sum -c
+          unzip -qo app/build/outputs/apk/release/app-release.apk 'lib/arm64-v8a/*' -d /tmp/apk
+          cd ~/.gradle/caches/modules-2/files-2.1
+          echo "ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad  $(find . -name vosk-android-0.3.75.aar)" | sha256sum -c
+          echo "8e93d068c4eab70ada4c79e010198a112aa3c581  $(find . -name jna-5.18.1.aar)" | sha1sum -c
+          for f in /tmp/apk/lib/arm64-v8a/lib{vosk,jnidispatch}.so; do
+            readelf -lW "$f" | awk '/LOAD/{n++; if ($NF!="0x4000") e=1} END{exit e||!n}' || echo "::warning::sem páginas de 16 KB: $f"
+          done
       - name: Conferir assinatura e nomear
         run: |
           apk=app/build/outputs/apk/release/app-release.apk

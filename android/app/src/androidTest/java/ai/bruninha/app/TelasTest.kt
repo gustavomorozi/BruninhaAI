@@ -38,7 +38,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class TelasTest {
     @get:Rule
-    val tela = createAndroidComposeRule<MainActivity>()
+    val tela = createAndroidComposeRule<TelaInicial>()
     private val app get() = tela.activity.application as AppBruninha
     private lateinit var antes: Ajustes
 

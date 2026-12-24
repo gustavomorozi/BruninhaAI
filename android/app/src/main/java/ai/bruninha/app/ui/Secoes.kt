@@ -354,7 +354,7 @@ fun SecaoVoz(completo: Boolean) {
 
     Painel("Microfone") {
         val mic = microfone { }
-        if (mic.permitido) Nota("Microfone liberado. Ele só escuta quando você toca no botão.") else {
+        if (mic.permitido) Nota("Microfone liberado.") else {
             Nota("Sem o microfone, você ainda pode digitar.")
             Botao("Liberar o microfone", mic.pedir, Modifier.fillMaxWidth(), Tipo.PRINCIPAL, icone = Icones.Microfone)
         }

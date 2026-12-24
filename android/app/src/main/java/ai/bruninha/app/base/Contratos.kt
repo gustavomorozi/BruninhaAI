@@ -200,6 +200,8 @@ interface Inteligencia {
 sealed interface Escuta {
     data class Nivel(val valor: Float) : Escuta // 0..1
     data class Parcial(val texto: String) : Escuta
+    /** Alguém começou a falar. */
+    data object Comecou : Escuta
     data class Final(val texto: String) : Escuta // "" = não ouviu nada
     data class Erro(val mensagem: String) : Escuta
 }
@@ -207,7 +209,7 @@ sealed interface Escuta {
 /** Sempre na thread principal. Uma escuta por vez. */
 interface Ouvido {
     fun disponivel(): Boolean
-    /** Emite Nivel/Parcial e termina com um único Final ou Erro. */
+    /** Emite Nivel, Comecou e Parcial e termina com um único Final ou Erro. */
     fun ouvir(idioma: String, semInternet: Boolean, ao: (Escuta) -> Unit)
     /** Para de gravar e entrega o que ouviu (Final). */
     fun terminar()

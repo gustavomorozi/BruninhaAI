@@ -292,6 +292,11 @@ class Scripts(
     override suspend fun tentar(pedido: PedidoLocal, continua: Boolean): RespostaLocal? {
         val texto = pedido.texto.trim()
         val liso = RegrasScripts.plano(texto)
+        if (pedido.bloqueado) {
+            // Sobre a tela bloqueada só roda; o que mostra ou muda a lista espera, sem perder o que estava sendo montado.
+            val meu = (continua && modo != null) || listOf(CRIAR, LISTAR, APAGAR).any { it.containsMatchIn(liso) }
+            if (meu) return RespostaLocal.DESBLOQUEIE
+        }
         val m = modo
         if (m != null && (!continua || m.conversa != pedido.conversa || agora() > m.ate)) modo = null
         modo?.let { atual -> return seguir(atual, texto, liso, pedido) }

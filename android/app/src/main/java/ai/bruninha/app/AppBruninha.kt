@@ -31,12 +31,20 @@ import ai.bruninha.app.voz.VozAndroid
 import ai.bruninha.app.voz.VozCasa
 import ai.bruninha.app.voz.VozComPronuncia
 import ai.bruninha.app.voz.VozEscolhida
+import android.app.Activity
+import androidx.core.content.ContextCompat
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
+import ai.bruninha.app.sistema.EscutaService
 import android.app.Application
 import android.app.KeyguardManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities.TRANSPORT_ETHERNET
 import android.net.NetworkCapabilities.TRANSPORT_VPN
 import android.net.NetworkCapabilities.TRANSPORT_WIFI
+import android.os.Bundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,11 +55,31 @@ import java.time.LocalDate
 class AppBruninha : Application() {
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(contaTelas)
+        EscutaService.aoChamar = { assistente.chamar(it) }
+        // Quem pediu pelo nome, sem painel aberto, também só precisa desbloquear o celular.
+        val desbloqueio = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { assistente.desbloqueou() }
+        }
+        ContextCompat.registerReceiver(this, desbloqueio, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         Rede.naRedeLocal = {
             val redes = getSystemService(ConnectivityManager::class.java)
             val r = redes.getNetworkCapabilities(redes.activeNetwork)
             r != null && listOf(TRANSPORT_WIFI, TRANSPORT_ETHERNET, TRANSPORT_VPN).any(r::hasTransport)
         }
+    }
+
+    /** Quantas telas do app estão visíveis. */
+    private var telas = 0
+
+    private val contaTelas = object : ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) { telas++ }
+        override fun onActivityStopped(activity: Activity) { telas-- }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -96,5 +124,5 @@ class AppBruninha : Application() {
 
     fun telaBloqueada() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    val assistente: Assistente by lazy { Assistente(escopo, guarda, cofre, filtro, casa, ia, ouvido, voz, habilidades, ::telaBloqueada) }
+    val assistente: Assistente by lazy { Assistente(escopo, guarda, cofre, filtro, casa, ia, ouvido, voz, habilidades, ::telaBloqueada, { telas > 0 || EscutaService.ouvindo }) }
 }

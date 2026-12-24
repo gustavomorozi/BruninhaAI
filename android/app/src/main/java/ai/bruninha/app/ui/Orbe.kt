@@ -80,7 +80,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
                             quadro.intValue++
                         }
                     }
-                    if (faseAgora == Fase.ESPERA && orbe.calmo) delay(34)
+                    if (faseAgora == Fase.ESPERA) delay(34)
                 }
             }
         }
@@ -113,7 +113,6 @@ private class MotorOrbe {
         private set
     var varre = 0f
         private set
-    val calmo get() = esfera.voz < 0.02f && esfera.impulsos.isEmpty() && varre < 0.02f
 
     fun escolher(leve: Boolean) {
         val malha = if (leve) Malha.leve else Malha.cheia

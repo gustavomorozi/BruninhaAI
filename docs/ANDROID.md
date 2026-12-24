@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.1.3).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.2.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -23,7 +23,7 @@ O primeiro uso pergunta tudo, e só o nome é obrigatório. Depois, tudo muda em
 
 | Parte | O que pôr |
 | --- | --- |
-| **Aparência** | Nome da assistente e cor |
+| **Aparência** | Nome, cor, ícone e personalidade |
 | **Voz** | Idioma, velocidade e voz: cada uma mostra se é feminina ou masculina e de onde vem (celular ou casa) |
 | **Casa** | Endereço do Home Assistant e **Entrar no Home Assistant**, com o seu usuário e senha. O aplicativo não vê a senha: recebe uma chave de acesso, que aparece no seu perfil com o nome BruninhaAI. Também dá para colar uma chave. **Testar conexão** só lê: não aciona nada. Depois escolha o agente de conversa ou deixe no automático |
 | **Conversa** | Provedor de IA, chave e modelo. A lista de modelos vem do próprio provedor |
@@ -44,6 +44,28 @@ resposta sair com uma voz da casa, escolha uma marcada com **pela sua casa** na 
 voz do celular. É o caminho que o aplicativo Companion usa, com uma
 diferença: aqui a casa só transcreve, e o texto passa pelo bloqueio de portões antes de virar pedido.
 O Home Assistant não lista o celular como um aparelho satélite, então ele não recebe avisos nem temporizadores.
+
+### Chamar pelo nome
+
+Em **Ajustes > Chamar pelo nome**, ligue **Ouvir quando eu chamar**. Na primeira vez o aplicativo baixa a voz em
+português (31 MB, projeto Vosk, Apache 2.0) e confere o arquivo. Depois é só dizer o nome e falar, com o aplicativo
+fechado. O nome é reconhecido **dentro do celular**: o som não é gravado e não sai dele antes do nome. O microfone fica
+aberto, com o aviso do Android e uma notificação, e isso gasta mais bateria. Se o nome não for entendido, use
+**Testar** e guarde o que o celular ouviu como outro jeito de chamar. Depois de reiniciar o aparelho, toque na
+notificação para voltar a ouvir: o Android não deixa o microfone voltar sozinho. Qualquer voz pode chamar.
+
+### O que ela faz no celular
+
+- **Lembretes, alarmes e timer**: "me lembra de beber água às três", "timer de dez minutos".
+- **Memória**: "lembra que eu moro perto da praia". Os fatos ficam no aparelho e vão ao provedor de IA nas conversas.
+- **Celular**: abrir aplicativo ou site, volume, música, lanterna, bateria, configurações.
+- **Informações**: previsão do tempo (Open-Meteo), manchetes (Google Notícias) e a agenda do próprio aparelho.
+- **Scripts temporários**: "cria um script temporário", diga os passos e o nome; depois, "roda o script cinema".
+
+### Ícone com o seu nome
+
+O ícone segue a cor escolhida. O Android não deixa um aplicativo instalado trocar de nome, então a lista mostra
+BruninhaAI; em **Aparência**, **Criar ícone com o nome** põe na tela inicial um atalho como "EdithAI".
 
 ### Assistente do celular
 
@@ -97,12 +119,9 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
 
 ## Ainda não faz
 
-- **Chamar pelo nome** com o aplicativo sempre ouvindo. Exige um serviço permanente com o microfone aberto, que gasta
-  bateria, mostra o aviso de microfone o tempo todo e que o Samsung pode encerrar. O caminho previsto é um detector
-  que roda no próprio aparelho (microWakeWord ou openWakeWord) e só então liga a transcrição.
+- **Só a voz do dono**: por enquanto, qualquer voz pode chamar.
 - O que depende do PC: abrir programas, ler a tela, modo Piloto e modo Visão.
-- Do que já existe no PC: scripts temporários, personalidade ajustável, modelos reservas, lembretes, memória entre
-  sessões e voz do dono. A conversa some ao fechar o aplicativo.
+- Ler e-mail, criar evento na agenda e ler a tela. A conversa some ao fechar o aplicativo.
 
 ## Compilar
 
@@ -121,6 +140,8 @@ atualizar o aplicativo já instalado.
 | `casa` | Home Assistant e modo satélite |
 | `ia`, `dados` | Provedores, preferências e cofre |
 | `rede` | Única saída para a internet |
+| `habilidades` | O que o celular resolve sozinho |
+| `escuta` | Reconhecer o nome |
 | `voz` | Ouvir e falar |
 | `sistema` | Assistente do aparelho, botão flutuante e atalho |
 | `ui` | Telas |

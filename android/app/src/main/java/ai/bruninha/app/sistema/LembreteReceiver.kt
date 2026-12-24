@@ -1,6 +1,6 @@
 package ai.bruninha.app.sistema
 
-import ai.bruninha.app.MainActivity
+import ai.bruninha.app.TelaInicial
 import ai.bruninha.app.R
 import ai.bruninha.app.habilidades.Agendado
 import ai.bruninha.app.habilidades.Lembrete
@@ -79,7 +79,7 @@ class LembreteReceiver : BroadcastReceiver() {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(base().addAction(feito).addAction(adiar).build())
                 .setContentIntent(
-                    PendingIntent.getActivity(c, l.id, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+                    PendingIntent.getActivity(c, l.id, Intent(c, TelaInicial::class.java), PendingIntent.FLAG_IMMUTABLE),
                 )
                 .setAutoCancel(true)
                 .addAction(feito)

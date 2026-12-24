@@ -84,6 +84,8 @@ class AssistenteTest {
 
     private val falham = mutableSetOf<String>()
     private var travado = false
+    private var naTela = true
+    private var relogio = 0L
 
     /** Entende só "lembrete" e pergunta quando. */
     private val lembrete = object : Habilidade {
@@ -103,7 +105,8 @@ class AssistenteTest {
     private fun comHabilidade(corpo: suspend TestScope.(Assistente) -> Unit) = runTest(UnconfinedTestDispatcher()) {
         corpo(
             Assistente(
-                this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, listOf(lembrete), { travado }, UnconfinedTestDispatcher(testScheduler),
+                this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, listOf(lembrete), { travado }, { naTela },
+                UnconfinedTestDispatcher(testScheduler), { relogio },
             ),
         )
     }
@@ -136,6 +139,73 @@ class AssistenteTest {
         travado = false
         a.enviar("lembrete")
         assertEquals("Para quando?", a.ultima.texto)
+    }
+
+    @Test fun pedidoPresoValeUmaVezEPorPoucoTempo() = comHabilidade { a ->
+        travado = true
+        a.enviar("lembrete")
+        travado = false
+        assertTrue(a.desbloqueou())
+        assertEquals("Para quando?", a.ultima.texto)
+        assertFalse(a.desbloqueou())
+        travado = true
+        a.enviar("lembrete")
+        relogio += 61_000
+        assertFalse(a.desbloqueou())
+        a.enviar("lembrete")
+        a.parar()
+        assertFalse(a.desbloqueou())
+        a.enviar("lembrete")
+        a.enviar("liga a luz") // o novo pedido toma o lugar do antigo
+        assertFalse(a.desbloqueou())
+    }
+
+    @Test fun respostaDeAntesDoBloqueioNaoApareceNemEFalada() = comHabilidade { a ->
+        esperaIa = CompletableDeferred()
+        a.enviar("quem descobriu o Brasil?")
+        travado = true
+        ditas.clear()
+        esperaIa!!.complete("Resposta particular.")
+        assertEquals("Resposta particular.", a.ultima.texto)
+        assertFalse(a.ultima.bloqueada)
+        assertTrue(ditas.isEmpty())
+        esperaIa = null
+        a.enviar("quanto é dois mais dois?")
+        assertTrue(a.ultima.bloqueada)
+        assertEquals(1, ditas.size)
+    }
+
+    @Test fun conversaSeguidaTemFim() = comHabilidade { a ->
+        a.tocarMicrofone()
+        repeat(6) { escuta(Escuta.Final("quem descobriu o Brasil?")) }
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        naTela = false
+        a.chamar("quem descobriu o Brasil?")
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+    }
+
+    @Test fun quemComecouAFalarNaoECortado() = comHabilidade { a ->
+        a.chamar("quem descobriu o Brasil?")
+        escuta(Escuta.Comecou)
+        testScheduler.advanceTimeBy(20_000)
+        assertEquals(Fase.OUVINDO, a.estado.value.fase)
+        a.parar()
+    }
+
+    @Test fun trancaPartidaEmDuasFalasNaoSai() = caso { a ->
+        daCasa = RespostaCasa.Respondeu("Abrir o quê?", true)
+        a.enviar("abre o")
+        val antes = pedidosCasa.size
+        a.enviar("o da esquerda")
+        assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        assertEquals(antes, pedidosCasa.size)
+    }
+
+    @Test fun perguntaDaCasaSobreLuzContinuaValendo() = caso { a ->
+        daCasa = RespostaCasa.Respondeu("Qual luz?", true)
+        a.enviar("liga a luz")
+        a.enviar("a da direita")
+        assertEquals("a da direita", pedidosCasa.last())
     }
 
     @Test fun bloqueadoComAOpcaoDesligadaNaoAtendeNada() = comHabilidade { a ->

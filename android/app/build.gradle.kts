@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.gustavomorozi.bruninha"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -36,6 +36,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // o emulador usa o debug, com todas
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Sem keystore: APK de teste, com a chave de depuração, mas sem ser depurável.
             signingConfig = signingConfigs.getByName(if (keystore != null) "propria" else "debug")
@@ -70,6 +71,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
+    implementation("com.alphacephei:vosk-android:0.3.75") // o nome é reconhecido dentro do celular
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")
     testImplementation("net.sf.kxml:kxml2:2.3.0")

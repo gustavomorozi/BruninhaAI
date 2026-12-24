@@ -38,7 +38,8 @@ enum class Fase { ESPERA, OUVINDO, PENSANDO, FALANDO }
 /** De onde veio a resposta; a tela mostra em letra pequena. */
 enum class Origem { PESSOA, CASA, IA, APP }
 
-data class Mensagem(val id: Long, val origem: Origem, val texto: String)
+/** [bloqueada]: o pedido foi feito com a tela bloqueada; só essas aparecem sobre ela. */
+data class Mensagem(val id: Long, val origem: Origem, val texto: String, val bloqueada: Boolean = false)
 
 data class EstadoTela(
     val fase: Fase = Fase.ESPERA,
@@ -66,6 +67,8 @@ class Assistente(
     private val voz: Voz,
     private val habilidades: List<Habilidade> = emptyList(),
     private val bloqueado: () -> Boolean = { false },
+    /** Há tela do app na frente? Sem ela, o microfone não reabre sozinho. */
+    private val podeSeguir: () -> Boolean = { true },
     private val fundo: CoroutineDispatcher = Dispatchers.IO,
     private val agora: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -81,11 +84,20 @@ class Assistente(
     /** Fez uma pergunta ("Para quando?") e espera a próxima fala. */
     private var esperando: Habilidade? = null
     private var limite: Job? = null
+    /** Vezes seguidas que o microfone reabriu sem ninguém tocar nem chamar: uma TV ligada não conversa para sempre. */
+    private var voltas = 0
+    /** O que já foi dito à casa enquanto ela só pergunta de volta. */
+    private var ditoACasa = ""
+    /** O pedido que espera o desbloqueio e até quando ele vale. */
+    private var preso: Pedido? = null
+
+    private class Pedido(val texto: String, val porVoz: Boolean, val ate: Long)
 
     fun tocarMicrofone() {
         when (_estado.value.fase) {
             Fase.OUVINDO -> ouvido.terminar()
             else -> {
+                voltas = 0
                 parar()
                 ouvir()
             }
@@ -95,6 +107,7 @@ class Assistente(
     /** Chamada pelo nome. Com o pedido na mesma frase, responde direto. */
     fun chamar(pedido: String?) {
         if (_estado.value.fase == Fase.OUVINDO || _estado.value.fase == Fase.PENSANDO) return
+        voltas = 0
         if (!pedido.isNullOrBlank()) {
             enviar(pedido, porVoz = true)
         } else {
@@ -115,13 +128,17 @@ class Assistente(
         limite?.cancel()
         limite = if (!seguindo) null else escopo.launch {
             delay(a.seguirS * 1000L)
-            if (_estado.value.fase == Fase.OUVINDO && _estado.value.parcial.isBlank()) parar()
+            if (_estado.value.fase == Fase.OUVINDO) parar()
         }
         ouvido.ouvir(a.idioma, a.ouvirSemInternet) { e ->
             if (_estado.value.fase != Fase.OUVINDO) return@ouvir
             when (e) {
                 is Escuta.Nivel -> _estado.update { it.copy(nivel = e.valor) }
-                is Escuta.Parcial -> _estado.update { it.copy(parcial = e.texto) }
+                Escuta.Comecou -> limite?.cancel() // só o silêncio encerra; quem está falando termina
+                is Escuta.Parcial -> {
+                    limite?.cancel()
+                    _estado.update { it.copy(parcial = e.texto) }
+                }
                 is Escuta.Erro -> {
                     avisarEscuta(false)
                     descansar()
@@ -144,27 +161,34 @@ class Assistente(
         val pedido = texto.trim().take(MAXIMO)
         if (pedido.isEmpty()) return
         parar()
+        if (!porVoz) voltas = 0
+        val travada = bloqueado()
         val ultima = _estado.value.mensagens.lastOrNull()?.takeIf { it.origem != Origem.PESSOA }
         // "Qual luz?" ... "a da sala": a resposta volta para quem perguntou.
         val respondeACasa = ultima?.origem == Origem.CASA && ultima.texto.trimEnd().endsWith("?")
-        mostrar(Origem.PESSOA, pedido)
-        _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null, aguardaDesbloqueio = null) }
+        mostrar(Origem.PESSOA, pedido, travada)
+        _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
         tarefa = escopo.launch {
             val (origem, resposta) = try {
-                responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz)
+                responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz, travada)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 Origem.APP to "Algo deu errado aqui no aplicativo. Tente de novo."
             }
-            mostrar(origem, resposta)
+            mostrar(origem, resposta, travada)
             val a = guarda.ajustes.value
-            if (a.falarRespostas) {
+            var falou = false
+            // Bloqueou enquanto eu pensava: da resposta só sai em voz alta o que a casa fez.
+            if (a.falarRespostas && (travada || origem == Origem.CASA || !bloqueado())) {
                 _estado.update { it.copy(fase = Fase.FALANDO) }
-                if (!voz.falar(resposta, a.idioma, a.voz, a.velocidade)) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
+                falou = voz.falar(resposta, a.idioma, a.voz, a.velocidade)
+                if (!falou) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
             descansar()
-            if (porVoz && a.falarRespostas && a.seguirS > 0 && _estado.value.aguardaDesbloqueio == null) {
+            val basta = voltas >= if (esperando != null) VOLTAS_MONTANDO else VOLTAS
+            if (porVoz && falou && a.seguirS > 0 && !basta && preso == null && podeSeguir()) {
+                voltas++
                 tarefa = null // senão ouvir() e parar() cancelariam a si mesmos
                 ouvir(seguindo = true)
             }
@@ -180,6 +204,7 @@ class Assistente(
         limite?.cancel()
         ouvido.cancelar()
         voz.calar()
+        desistirDoDesbloqueio()
         descansar()
         // No histórico, e não como aviso: o próximo pedido apagaria o aviso.
         if (pensando) mostrar(Origem.APP, PAREI)
@@ -195,37 +220,51 @@ class Assistente(
         conversa.clear()
         numeroDaConversa++
         esperando = null
+        ditoACasa = ""
         casa.esquecerConversa()
     }
 
-    fun desistirDoDesbloqueio() = _estado.update { it.copy(aguardaDesbloqueio = null) }
+    fun desistirDoDesbloqueio() {
+        preso = null
+        _estado.update { it.copy(aguardaDesbloqueio = null) }
+    }
+
+    /** A tela abriu: faz, uma única vez, o pedido que esperava por isso. false = não havia, ou já passou da hora. */
+    fun desbloqueou(): Boolean {
+        val p = preso
+        desistirDoDesbloqueio()
+        if (p == null || agora() > p.ate) return false
+        enviar(p.texto, p.porVoz)
+        return true
+    }
 
     fun fecharAviso() = _estado.update { it.copy(aviso = null) }
 
-    private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean, porVoz: Boolean): Pair<Origem, String> {
+    private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean, porVoz: Boolean, travada: Boolean): Pair<Origem, String> {
         val a = guarda.ajustes.value
-        val preso = bloqueado()
-        if (preso != conversaBloqueada) {
+        if (travada != conversaBloqueada) {
             // Quem pega o celular bloqueado não continua a conversa de quem o desbloqueou.
-            conversaBloqueada = preso
+            conversaBloqueada = travada
             esquecer()
         }
-        if (withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) return Origem.APP to FiltroTrancas.RECUSA
-        if (preso && !a.casaBloqueada) return Origem.APP to desbloqueie(pedido)
+        val antes = if (respondeACasa) ditoACasa else ""
+        ditoACasa = ""
+        // A ordem partida ("abre o..." "Qual?" "o da esquerda") vale pela frase inteira.
+        val partida = antes.isNotEmpty() && withContext(fundo) { filtro.recusa("$antes $pedido", a.nome, "") }
+        if (partida || withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) return Origem.APP to FiltroTrancas.RECUSA
+        if (travada && !a.casaBloqueada) return Origem.APP to desbloqueie(pedido, porVoz)
         Personalidade.direta(pedido)?.let {
             esperando = null
             return Origem.APP to it
         }
-        noCelular(PedidoLocal(pedido, a.nome, a.idioma, porVoz, numeroDaConversa, preso), respondeACasa)?.let { return Origem.APP to it }
+        noCelular(PedidoLocal(pedido, a.nome, a.idioma, porVoz, numeroDaConversa, travada), respondeACasa)?.let { return Origem.APP to it }
         val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to lerAcessoIa(a, a.provedor, a.modelo) }
 
         if (respondeACasa || Rota.pedeCasa(pedido, a.nome)) {
             acesso ?: return Origem.APP to SEM_CASA
-            return Origem.CASA to dizer(casa.pedir(acesso, pedido, a.idioma, a.haAgente))
+            return pedirACasa(acesso, pedido, antes, a)
         }
-        if (acesso != null && acessoIa == null) {
-            return Origem.CASA to dizer(casa.pedir(acesso, pedido, a.idioma, a.haAgente))
-        }
+        if (acesso != null && acessoIa == null) return pedirACasa(acesso, pedido, antes, a)
         if (acesso != null && casaFora?.let { (qual, ate) -> qual == acesso && agora() < ate } != true) {
             // Pode ser uma frase que a pessoa criou na casa ("hora do filme").
             when (val r = casa.fraseFixa(acesso, pedido, a.idioma)) {
@@ -240,7 +279,7 @@ class Assistente(
             val recente = (conversa.toList() + Fala(true, pedido))
             val instrucoes = Instrucoes.montar(
                 a.nome, a.idioma, estilo = a.personalidade, tom = Personalidade.tom(pedido),
-                fatos = if (preso) emptyList() else habilidades.flatMap { it.fatos() },
+                fatos = if (travada) emptyList() else habilidades.flatMap { it.fatos() },
             )
             val resposta = try {
                 ia.conversar(acessoIa, instrucoes, recente)
@@ -265,14 +304,21 @@ class Assistente(
         val ordem = listOfNotNull(quem?.let { it to true }) + habilidades.map { it to false }
         for ((h, continua) in ordem) {
             val r = withContext(fundo) { h.tentar(pedido, continua) } ?: continue
-            if (r.precisaDesbloquear) return desbloqueie(pedido.texto)
+            if (r.precisaDesbloquear) return desbloqueie(pedido.texto, pedido.porVoz)
             if (r.espera) esperando = h
             return r.fala
         }
         return null
     }
 
-    private fun desbloqueie(pedido: String): String {
+    private suspend fun pedirACasa(acesso: Acesso, pedido: String, antes: String, a: Ajustes): Pair<Origem, String> {
+        val r = casa.pedir(acesso, pedido, a.idioma, a.haAgente)
+        ditoACasa = "$antes $pedido".trim().takeLast(MAXIMO)
+        return Origem.CASA to dizer(r)
+    }
+
+    private fun desbloqueie(pedido: String, porVoz: Boolean): String {
+        preso = Pedido(pedido, porVoz, agora() + VALE_DESBLOQUEIO)
         _estado.update { it.copy(aguardaDesbloqueio = pedido) }
         return RespostaLocal.DESBLOQUEIE.fala
     }
@@ -302,8 +348,8 @@ class Assistente(
         return AcessoIa(p.id, endereco, modelo, chave.orEmpty())
     }
 
-    private fun mostrar(origem: Origem, texto: String) = _estado.update {
-        it.copy(mensagens = (it.mensagens + Mensagem(proximo++, origem, texto)).takeLast(100))
+    private fun mostrar(origem: Origem, texto: String, travada: Boolean = bloqueado()) = _estado.update {
+        it.copy(mensagens = (it.mensagens + Mensagem(proximo++, origem, texto, travada)).takeLast(100))
     }
 
     private fun avisar(texto: String) = _estado.update { it.copy(aviso = texto) }
@@ -314,6 +360,9 @@ class Assistente(
         const val MAXIMO = 1000
         private const val MEMORIA = 16
         private const val DESCANSO = 180_000L
+        private const val VALE_DESBLOQUEIO = 60_000L
+        private const val VOLTAS = 5
+        private const val VOLTAS_MONTANDO = 30
         const val NADA_FEITO = "Atenção: aqui eu só converso, e nada foi acionado na casa."
         const val PAREI = "Parei de esperar. Se era um pedido da casa, confira se ele já foi feito."
         const val SEM_CASA = "O Home Assistant ainda não está configurado, então nada foi feito. Abra os ajustes, em Casa."

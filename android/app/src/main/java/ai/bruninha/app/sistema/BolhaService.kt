@@ -1,7 +1,7 @@
 package ai.bruninha.app.sistema
 
 import ai.bruninha.app.AppBruninha
-import ai.bruninha.app.MainActivity
+import ai.bruninha.app.TelaInicial
 import ai.bruninha.app.R
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
@@ -130,7 +130,7 @@ class BolhaService : Service() {
             NotificationChannel(CANAL, "Botão flutuante", NotificationManager.IMPORTANCE_LOW),
         )
         val abrir = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            this, 0, Intent(this, TelaInicial::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val parar = PendingIntent.getService(
             this, 1, Intent(this, BolhaService::class.java).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE,
@@ -359,7 +359,7 @@ class BolhaService : Service() {
 
     private companion object {
         const val CANAL = "bolha"
-        const val AVISO = 1
+        const val AVISO = 900_001 // longe dos números dos lembretes
         const val DESLIGAR = "ai.bruninha.app.DESLIGAR_BOLHA"
         const val TAMANHO = 56
         const val ALVO = 72

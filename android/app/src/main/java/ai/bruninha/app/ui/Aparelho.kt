@@ -112,7 +112,7 @@ fun microfone(aoPermitir: () -> Unit): Microfone {
     if (explicar) {
         Confirmar(
             "Usar o microfone",
-            "O microfone só escuta depois que você toca no botão e para quando você termina de falar. O aplicativo não guarda o áudio.",
+            "O microfone escuta depois que você toca no botão, e o tempo todo só se você ligar “Chamar pelo nome”. O aplicativo não guarda o áudio.",
             "Continuar", { explicar = false }, { pedido.launch(Manifest.permission.RECORD_AUDIO) }, Tipo.PRINCIPAL,
         )
     }

@@ -108,7 +108,7 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
         }
 
         override fun onReadyForSpeech(params: Bundle?) = seAtual {}
-        override fun onBeginningOfSpeech() = seAtual {}
+        override fun onBeginningOfSpeech() = seAtual { ouvinte?.invoke(Escuta.Comecou) }
         override fun onBufferReceived(buffer: ByteArray?) = seAtual {}
         override fun onEndOfSpeech() = seAtual {}
         override fun onEvent(eventType: Int, params: Bundle?) = seAtual {}
