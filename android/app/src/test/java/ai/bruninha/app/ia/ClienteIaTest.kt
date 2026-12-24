@@ -63,6 +63,23 @@ class ClienteIaTest {
         assertFalse("abacaxi" in m.toString())
     }
 
+    @Test fun openRouterRespondeSemRaciocinar() {
+        fun raciocinio() = JSONObject(server.takeRequest().body?.utf8().orEmpty()).optJSONObject("reasoning")
+        responder("caiu", 502)
+        responder(resposta("Manga."))
+        assertEquals("Manga.", conversar(acesso("openrouter")))
+        repeat(2) { assertFalse(raciocinio()!!.getBoolean("enabled")) }
+        // Modelo que só responde raciocinando: tenta sem o campo e não esquece.
+        responder("obrigatório", 400)
+        repeat(2) { responder(resposta("Uva.")) }
+        repeat(2) { assertEquals("Uva.", conversar(acesso("openrouter"))) }
+        assertFalse(raciocinio()!!.getBoolean("enabled"))
+        repeat(2) { assertNull(raciocinio()) }
+        responder("caiu", 503)
+        responder("caiu", 503)
+        assertTrue("fora do ar" in falha(acesso("openrouter")))
+    }
+
     @Test fun semChaveNaoMandaCabecalho() {
         responder(resposta("Oi."))
         conversar(acesso(chave = ""))

@@ -21,13 +21,17 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketException
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.SSLException
 
 /** OpenAI-compatível ou Anthropic. Nenhum erro leva corpo de resposta nem chave. */
 class ClienteIa : Inteligencia {
+    /** Modelos que recusaram responder sem raciocinar. */
+    private val soRaciocinam: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override suspend fun modelos(acesso: AcessoIa): List<String> = withContext(Dispatchers.IO) {
         val caminho = if (anthropic(acesso)) "models?limit=100" else "models"
-        val dados = pedir(montar(acesso, caminho).build(), 6_000_000).optJSONArray("data") ?: throw FalhaIa(INVALIDA)
+        val dados = pedir(montar(acesso, caminho).build(), 6_000_000)?.optJSONArray("data") ?: throw FalhaIa(INVALIDA)
         objetos(dados)
             .mapNotNull { (it.opt("id") as? String)?.removePrefix("models/") }
             .filter { id -> id.length in 1..200 && id.none { it.isISOControl() || it.category == CharCategory.FORMAT } }
@@ -43,6 +47,7 @@ class ClienteIa : Inteligencia {
             val mensagens = alternar(conversa)
             if (mensagens.length() == 0) throw FalhaIa("Não há nada para enviar.")
             val anthropic = anthropic(acesso)
+            val openRouter = acesso.provedor == "openrouter"
             val corpo = JSONObject().put("model", acesso.modelo)
             if (anthropic) {
                 corpo.put("max_tokens", 1024).put("messages", mensagens)
@@ -54,10 +59,18 @@ class ClienteIa : Inteligencia {
                 objetos(mensagens).forEach { todas.put(it) }
                 corpo.put("messages", todas).put("stream", false)
             }
-            val pedido = montar(acesso, if (anthropic) "messages" else "chat/completions")
-                .post(corpo.toString().toRequestBody(JSON))
-                .build()
-            val resposta = pedir(pedido, 2_000_000)
+            // Raciocinar antes de "bom dia" leva uns 15 segundos nos modelos gratuitos; sem isso, menos de 1.
+            if (openRouter && acesso.modelo !in soRaciocinam) corpo.put("reasoning", JSONObject().put("enabled", false))
+            suspend fun mandar(aoRecusar: ((Int) -> Unit)?) = pedir(
+                montar(acesso, if (anthropic) "messages" else "chat/completions").post(corpo.toString().toRequestBody(JSON)).build(),
+                2_000_000, aoRecusar,
+            )
+            var codigo = 0
+            val resposta = (if (openRouter) mandar { codigo = it } else mandar(null)) ?: run {
+                // Há modelos que só respondem raciocinando. As outras recusas são quedas de um instante.
+                if (codigo == 400 && corpo.remove("reasoning") != null) soRaciocinam += acesso.modelo
+                mandar(null)
+            } ?: throw FalhaIa(INVALIDA)
             val texto = if (anthropic) textoAnthropic(resposta) else textoOpenAi(resposta)
             limparResposta(texto).ifEmpty { throw FalhaIa(VAZIA) }
         }
@@ -84,9 +97,14 @@ class ClienteIa : Inteligencia {
         return pedido
     }
 
-    private suspend fun pedir(pedido: Request, maximo: Long): JSONObject {
+    /** null = recusado de um jeito que vale tentar de novo, avisado em [aoRecusar]. Conversar não aciona nada, então pode repetir. */
+    private suspend fun pedir(pedido: Request, maximo: Long, aoRecusar: ((Int) -> Unit)? = null): JSONObject? {
         val texto = try {
             Rede.para(pedido.url).newCall(pedido).aguardar().use { r ->
+                if (aoRecusar != null && r.code in setOf(400, 502, 503)) {
+                    aoRecusar(r.code)
+                    return null
+                }
                 if (!r.isSuccessful) throw FalhaIa(motivo(r.code))
                 r.textoLimitado(maximo)
             }
