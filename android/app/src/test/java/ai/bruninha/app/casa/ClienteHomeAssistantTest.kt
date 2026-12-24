@@ -98,6 +98,23 @@ class ClienteHomeAssistantTest {
         assertEquals(RespostaCasa.NaoEntendeu, pedir("faz algo", "conversation.ia"))
     }
 
+    private fun comReserva() = ClienteHomeAssistant(filtro, curtos, reservas = { "conversation.b" })
+
+    @Test fun reservaTentaQuandoOPrincipalNaoEntende() {
+        casa.conversa { if (it.getString("agent_id") == "conversation.b") fala("São três horas.") else fala("Desculpe, não reconheço esse comando.") }
+        pedir("faz algo", "conversation.a", com = comReserva())
+        assertEquals(listOf("conversation.home_assistant", "conversation.a", "conversation.b"), casa.conversas().map { it.getString("agent_id") })
+    }
+
+    /** Reclamou de uma parte, mas mexeu em outra: o reserva repetiria a ação. */
+    @Test fun recusaQueMexeuEmAlgoNaoVaiAoReserva() {
+        casa.conversa {
+            fala("Desculpe, não reconheço esse comando.", dados = JSONObject().put("success", JSONArray().put(JSONObject().put("name", "Luz"))))
+        }
+        assertEquals(respondeu("Desculpe, não reconheço esse comando.", true), pedir("faz algo", "conversation.a", com = comReserva()))
+        assertEquals("conversation.a", casa.conversas().last().getString("agent_id"))
+    }
+
     @Test fun erroDoProvedorNuncaViraFala() {
         casa.conversa { fala("Sorry, I had a problem talking to the provider: Error code: 429") }
         assertEquals(RespostaCasa.SemConfirmacao, pedir("liga a luz", "conversation.ia"))
@@ -116,7 +133,7 @@ class ClienteHomeAssistantTest {
 
     @Test fun conversaVelhaNaoContinua() {
         var t = 0L
-        val c = ClienteHomeAssistant(filtro, curtos) { t }
+        val c = ClienteHomeAssistant(filtro, curtos, { t })
         casa.conversa { fala("Qual luz?") }
         pedir("liga a luz", "conversation.ia", com = c)
         t = 300_000
