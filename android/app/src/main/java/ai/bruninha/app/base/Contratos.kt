@@ -54,6 +54,8 @@ data class Ajustes(
     val portaoComSenha: Boolean = false,
     /** Depois de um comando cumprido ela não fica ouvindo, e a tela da chamada se fecha. */
     val fecharRapido: Boolean = true,
+    /** Ponto verde ou vermelho ao lado da bateria: a escuta pelo nome está de pé ou não. */
+    val pontoEscuta: Boolean = false,
     /** Com a voz da casa: o "Luz ligada." sai na voz do celular, sem esperar a casa gerar o áudio. */
     val confirmaRapida: Boolean = true,
     /** Quanto do que está atrás ainda se vê, em %, quando a tela escurece para ela aparecer. */

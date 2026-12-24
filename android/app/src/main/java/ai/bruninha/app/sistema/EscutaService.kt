@@ -39,6 +39,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,10 @@ enum class EstadoEscuta(val texto: String) {
     ECONOMIA("Em pausa pela economia de bateria do celular"),
     SEM_MICROFONE("O microfone não está disponível. Tentando de novo"),
     FALHOU("Não consegui abrir o reconhecimento no celular"),
+    ;
+
+    /** Durante a conversa também: quem chamou está sendo ouvido. */
+    val escutando get() = this == OUVINDO || this == OCUPADA
 }
 
 /** O que o teste da tela ouviu. */
@@ -350,6 +355,7 @@ class EscutaService : Service() {
 
     companion object {
         private const val CANAL = "escuta"
+        private const val CANAL_PAROU = "escuta-parou"
         private const val AVISO = 900_021 // longe dos números dos lembretes
         private const val LEMBRETE = 900_022
         private const val DESLIGAR = "ai.bruninha.app.DESLIGAR_ESCUTA"
@@ -437,11 +443,13 @@ class EscutaService : Service() {
         fun lembrar(c: Context) {
             val app = c.applicationContext as AppBruninha
             if (!app.guarda.ajustes.value.porNome || !temMicrofone(c) || !ModeloVoz.pronto(c)) return
-            criarCanal(c)
+            // Canal próprio: quem esconde o aviso de sempre ainda precisa saber que ela parou.
+            c.getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(CANAL_PAROU, "A escuta parou", NotificationManager.IMPORTANCE_LOW))
             val ligar = PendingIntent.getForegroundService(
                 c, 12, Intent(c, EscutaService::class.java), PendingIntent.FLAG_IMMUTABLE,
             )
-            val n = Notification.Builder(c, CANAL)
+            val n = Notification.Builder(c, CANAL_PAROU)
                 .setSmallIcon(Icon.createWithResource(c, R.drawable.ic_notificacao))
                 .setContentTitle("A escuta pelo nome parou")
                 .setContentText("Toque para voltar a ouvir")
@@ -449,6 +457,13 @@ class EscutaService : Service() {
                 .setAutoCancel(true)
                 .build()
             runCatching { c.getSystemService(NotificationManager::class.java).notify(LEMBRETE, n) }
+        }
+
+        /** Só a pessoa pode esconder o aviso de um microfone aberto; a escuta continua sem ele. */
+        fun telaDoAviso(c: Context): Intent {
+            criarCanal(c)
+            return Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, CANAL)
         }
 
         private fun abrirApp(c: Context) =

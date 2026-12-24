@@ -5,6 +5,7 @@ import ai.bruninha.app.escuta.ModeloVoz
 import ai.bruninha.app.escuta.NomeOuvido
 import ai.bruninha.app.sistema.EscutaService
 import ai.bruninha.app.sistema.EstadoEscuta
+import ai.bruninha.app.sistema.Sistema
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -104,6 +105,20 @@ fun SecaoNome() {
                 guarda.mudar { it.copy(sensibilidade = s.toInt()) }
             })
             CampoApelidos()
+            Interruptor(
+                "Ponto ao lado da bateria", a.pontoEscuta && Sistema.podeSobrepor(contexto),
+                { v ->
+                    guarda.mudar { it.copy(pontoEscuta = v) }
+                    if (v && !Sistema.podeSobrepor(contexto) && !contexto.abrir(Sistema.intentSobrepor(contexto))) {
+                        recado = "Não achei essa tela neste aparelho."
+                    }
+                },
+                "Verde: esperando o nome. Vermelho: parada ou em pausa. Fica por cima dos outros aplicativos, sem receber toque.",
+            )
+            Botao("Esconder o aviso fixo", {
+                if (!contexto.abrir(EscutaService.telaDoAviso(contexto))) contexto.abrir(telaDoApp(contexto))
+            }, Modifier.fillMaxWidth())
+            Nota("O Android exige um aviso enquanto o microfone fica aberto, e só você pode escondê-lo: desligue a notificação na tela que se abre. A escuta continua.")
             Teste(a.nome, estado != EstadoEscuta.DESLIGADA && estado != EstadoEscuta.FALHOU)
             Nota(
                 "O microfone fica aberto o tempo todo e o Android mostra o ponto verde. O som é entendido dentro do celular, " +

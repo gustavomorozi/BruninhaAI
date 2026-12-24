@@ -1,5 +1,6 @@
 package ai.bruninha.app.sistema
 
+import ai.bruninha.app.R
 import ai.bruninha.app.TelaInicial
 import ai.bruninha.app.ui.CORES
 import ai.bruninha.app.ui.FUNDO
@@ -15,6 +16,8 @@ import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.drawable.Icon
 import android.os.PersistableBundle
 
@@ -78,31 +81,29 @@ object IconeApp {
         return ShortcutInfo.Builder(c, ATALHO)
             .setShortLabel(rotulo)
             .setLongLabel(rotulo)
-            .setIcon(Icon.createWithAdaptiveBitmap(desenhar(corDoHex(cor))))
+            .setIcon(Icon.createWithAdaptiveBitmap(desenhar(c, corDoHex(cor))))
             .setIntent(Intent(c, TelaInicial::class.java).setAction(Intent.ACTION_MAIN))
             .setExtras(PersistableBundle().apply { putString(COR, cor) })
             .build()
     }
 
-    /** O mesmo desenho de res/drawable/icone.xml, na cor exata. */
-    private fun desenhar(cor: Int): Bitmap {
+    /** O desenho de res/drawable/icone.xml (android/ci/icone.py), pintado na cor exata, com o centro claro. */
+    private fun desenhar(c: Context, cor: Int): Bitmap {
         val imagem = Bitmap.createBitmap(LADO, LADO, Bitmap.Config.ARGB_8888)
         val tela = Canvas(imagem)
         tela.drawColor(FUNDO)
-        tela.scale(LADO / 108f, LADO / 108f)
-        val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-            color = cor
+        val meio = LADO / 2f
+        fun luz(raio: Float, vararg cores: Int) = tela.drawCircle(meio, meio, raio, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(meio, meio, raio, cores, null, Shader.TileMode.CLAMP)
+        })
+        val limpa = cor and 0xFFFFFF
+        luz(LADO * 38 / 108f, limpa or (0x66 shl 24), limpa or (0x26 shl 24), limpa)
+        c.getDrawable(R.drawable.icone)?.mutate()?.apply {
+            setTint(misturar(cor, -1, 0.2f))
+            setBounds(0, 0, LADO, LADO)
+            draw(tela)
         }
-        tela.drawCircle(54f, 54f, 26f, tinta)
-        tinta.color = misturar(cor, -1, 0.375f)
-        tinta.strokeCap = Paint.Cap.ROUND
-        tela.drawArc(36f, 36f, 72f, 72f, -90f, 90f, false, tinta)
-        tela.drawArc(36f, 36f, 72f, 72f, 90f, 90f, false, tinta)
-        tinta.style = Paint.Style.FILL
-        tinta.color = cor
-        tela.drawCircle(54f, 54f, 9f, tinta)
+        luz(LADO * 13 / 108f, -1, misturar(cor, -1, 0.55f), limpa)
         return imagem
     }
 }

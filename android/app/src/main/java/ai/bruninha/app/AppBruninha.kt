@@ -69,6 +69,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.Context
 import ai.bruninha.app.sistema.EscutaService
+import ai.bruninha.app.sistema.PontoEscuta
 import ai.bruninha.app.sistema.SomDoNome
 import android.app.Application
 import android.app.KeyguardManager
@@ -91,6 +92,7 @@ class AppBruninha : Application() {
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(contaTelas)
+        PontoEscuta(this, telas).observar()
         EscutaService.aoChamar = {
             rede
             val a = guarda.ajustes.value
