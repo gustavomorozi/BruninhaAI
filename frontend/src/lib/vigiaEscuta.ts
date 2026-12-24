@@ -185,6 +185,14 @@ export class FimDaFala {
     const antes = this.idos.get(i);
     if (antes === undefined) return t;
     if (final) this.idos.delete(i);
+    // só corta se é mesmo a frase já decidida: um chiado de uma palavra vira "Bruninha, cheguei" e o nome não pode sumir
+    const agora = plano(t).split(' ');
+    const velhas = antes.split(' ');
+    if (velhas.filter((p) => agora.includes(p)).length < velhas.length / 2) {
+      this.idos.delete(i);
+      if (!final) this.abertos.set(i, t);
+      return t;
+    }
     // conta palavras já normalizadas: "ar-condicionado" pode voltar como "ar condicionado"
     let faltam = antes.split(' ').length;
     const resto = t

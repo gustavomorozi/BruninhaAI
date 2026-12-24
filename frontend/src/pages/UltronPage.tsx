@@ -777,6 +777,7 @@ export function UltronPage() {
     });
     let espera = 0;
     const fala = new FimDaFala();
+    let semNomeAqui = false; // o navegador ouviu o nome e fomos nós que cortamos: vai para o diário
     let minhaVez = 0;
     const abertaEm = Date.now();
     let ouviu = false;
@@ -830,6 +831,8 @@ export function UltronPage() {
       if (mais) return void (timer = window.setTimeout(commit, mais));
       fala.decidiu();
       timer = undefined;
+      const cortado = semNomeAqui ? ' (nome já usado antes)' : '';
+      semNomeAqui = false;
       telaPedida = false;
       const jaSoou = aviso.fim();
       const said = semAviso(stripEcho(`${final} ${interim}`.replace(/\s+/g, ' ').trim()));
@@ -859,7 +862,7 @@ export function UltronPage() {
       // Exceção: "e desliga o ar", logo depois de um pedido aceito, é o resto dele.
       const emenda = settingsRef.current.wakeWord && !chamou(said) && ehEmenda(said, inicio, aceitaRef.current);
       if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said))
-        return void segundaChance(said, ring, inicio, fronteira).then((comEla) => comEla || diario('ignorada', 'sem o nome e fora do prazo', said, inicio));
+        return void segundaChance(said, ring, inicio, fronteira).then((comEla) => comEla || diario('ignorada', `sem o nome e fora do prazo${cortado}`, said, inicio));
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
@@ -903,7 +906,9 @@ export function UltronPage() {
       if (!comecou) comecou = Date.now();
       interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = fala.novo(i, e.results[i][0].transcript, e.results[i].isFinal);
+        const cru = e.results[i][0].transcript;
+        const t = fala.novo(i, cru, e.results[i].isFinal);
+        if (chamou(cru) && !chamou(t)) semNomeAqui = true;
         if (e.results[i].isFinal) final += ` ${t}`;
         else interim += t;
       }

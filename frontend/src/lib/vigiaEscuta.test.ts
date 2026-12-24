@@ -145,6 +145,19 @@ describe('fim da fala', () => {
     f.decidiu();
     expect(f.novo(0, 'Bruninha ligar luz do quarto', false)).toBe('do quarto');
   });
+  it('chiado já decidido que vira outra frase não leva o nome junto', () => {
+    const f = new FimDaFala();
+    f.novo(0, 'fitas', false);
+    f.decidiu();
+    expect(f.novo(0, 'Bruninha cheguei', false)).toBe('Bruninha cheguei');
+    expect(f.novo(0, 'Bruninha cheguei tô em casa', true)).toBe('Bruninha cheguei tô em casa');
+  });
+  it('a frase decidida, corrigida de leve no fim, não vira outro pedido', () => {
+    const f = new FimDaFala();
+    f.novo(0, 'Bruninha tô saindo', false);
+    f.decidiu();
+    expect(f.novo(0, 'Bruninha estou saindo', true)).toBe('');
+  });
   it('sabe se ainda há voz no microfone', () => {
     const som = (fim: number) => Float32Array.from({ length: 16000 * 4 }, (_, i) => (i > 16000 && i < fim ? 0.1 : 0.001) * (i % 2 ? 1 : -1));
     expect(aindaFala(som(64000), 64000, 16000)).toBe(true);
