@@ -1,0 +1,106 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+# Só leitura: nada aqui publica nem usa segredos. O APK sai como artefato da execução.
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  testes:
+    name: Testes e lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon --console=plain --continue testDebugUnitTest lintDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: relatorios
+          path: android/app/build/reports
+          retention-days: 7
+
+  apk:
+    name: APK de teste
+    needs: testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon --console=plain assembleRelease
+      - name: Conferir a voz e as bibliotecas do reconhecimento do nome
+        run: |
+          curl -fsSL --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip -o /tmp/voz.zip
+          echo "6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7  /tmp/voz.zip" | sha256sum -c
+          unzip -qo app/build/outputs/apk/release/app-release.apk 'lib/arm64-v8a/*' -d /tmp/apk
+          cd ~/.gradle/caches/modules-2/files-2.1
+          echo "ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad  $(find . -name vosk-android-0.3.75.aar)" | sha256sum -c
+          echo "8e93d068c4eab70ada4c79e010198a112aa3c581  $(find . -name jna-5.18.1.aar)" | sha1sum -c
+          for f in /tmp/apk/lib/arm64-v8a/lib{vosk,jnidispatch}.so; do
+            readelf -lW "$f" | awk '/LOAD/{n++; if ($NF!="0x4000") e=1} END{exit e||!n}' || echo "::warning::sem páginas de 16 KB: $f"
+          done
+      - name: Conferir o modelo que reconhece a voz do dono
+        run: |
+          curl -fsSL --retry 3 https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip -o /tmp/falante.zip
+          soma=$(sha256sum /tmp/falante.zip | cut -d' ' -f1); echo "SHA-256 do modelo de falante: $soma"
+          fixa=$(sed -n 's/.*const val SHA256 = "\(.*\)".*/\1/p' app/src/main/java/ai/bruninha/app/escuta/ModeloVozDono.kt)
+          [ "$soma" = "$fixa" ]
+      - name: Travas de banco e de acesso à tela
+        run: bash ci/travas.sh app/build/outputs/apk/release/app-release.apk
+      - name: Conferir assinatura e nomear
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose "$apk"
+          mkdir -p saida
+          cp "$apk" saida/BruninhaAI-teste.apk
+          (cd saida && sha256sum BruninhaAI-teste.apk | tee BruninhaAI-teste.apk.sha256)
+      # O APK de um fork tem código de outra pessoa: compila para conferir, mas não fica para baixar.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: BruninhaAI-teste-apk
+          path: android/saida
+          if-no-files-found: error
+          retention-days: 30
+
+  aparelho:
+    name: Telas e cofre no emulador
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - name: Compilar os testes de aparelho
+        run: ./gradlew --no-daemon --console=plain assembleDebug assembleDebugAndroidTest
+      - name: Rodar no emulador
+        run: bash ci/emulador.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capturas
+          path: android/capturas
+          if-no-files-found: ignore
+          retention-days: 7
