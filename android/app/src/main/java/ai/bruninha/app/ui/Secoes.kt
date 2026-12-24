@@ -965,8 +965,8 @@ fun SecaoCelular() {
     }
     Painel("Ao chamar pelo nome") {
         Interruptor(
-            "Acender a tela", a.acenderTela, { v -> app.guarda.mudar { it.copy(acenderTela = v) } },
-            "Com o celular apagado, a tela acende quando ela ouve o nome. A trava da tela continua.",
+            "Aparecer com a tela bloqueada", a.acenderTela, { v -> app.guarda.mudar { it.copy(acenderTela = v) } },
+            "A tela acende e a rede aparece quando ela ouve o nome, sem mostrar conversas antigas. A trava continua: as outras opções só surgem depois de desbloquear. Precisa de “Comandar a casa sem desbloquear” e da permissão de aparecer sobre outros aplicativos.",
         )
     }
     Painel("Sobre outros aplicativos") {

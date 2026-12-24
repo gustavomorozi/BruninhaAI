@@ -47,11 +47,13 @@ import ai.bruninha.app.sistema.VisorAndroid
 import ai.bruninha.app.nucleo.Assistente
 import ai.bruninha.app.nucleo.Caminho
 import ai.bruninha.app.nucleo.Conversa
+import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.rede.ClienteNoticias
 import ai.bruninha.app.rede.ClienteTempo
 import ai.bruninha.app.rede.Rede
 import ai.bruninha.app.seguranca.FiltroTrancas
 import ai.bruninha.app.sistema.AgendaAndroid
+import ai.bruninha.app.sistema.AssistenteActivity
 import ai.bruninha.app.sistema.CalendarioAndroid
 import ai.bruninha.app.sistema.CelularAndroid
 import ai.bruninha.app.sistema.MemoriaAndroid
@@ -95,7 +97,12 @@ class AppBruninha : Application() {
             if (a.acenderTela) acenderTela()
             // Só com o nome, o microfone do Android abre em seguida, com o som dele.
             if (a.somNome && !it.isNullOrBlank() && !Conversa.mandaCalar(it, a.nome)) SomDoNome.tocar()
+            val ultima = assistente.estado.value.mensagens.lastOrNull()?.id ?: -1L
             assistente.chamar(it)
+            // A rede flutuante não aparece sobre a trava da tela: ali quem mostra é a tela da assistente.
+            if (a.acenderTela && a.casaBloqueada && telaBloqueada() && assistente.estado.value.fase != Fase.ESPERA) {
+                AssistenteActivity.mostrarChamada(this, ultima)
+            }
         }
         Rede.naRedeLocal = {
             val redes = getSystemService(ConnectivityManager::class.java)

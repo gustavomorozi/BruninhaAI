@@ -7,9 +7,11 @@ import ai.bruninha.app.ui.PainelRapido
 import ai.bruninha.app.ui.TemaBruninha
 import android.Manifest
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -20,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
@@ -32,7 +35,8 @@ import kotlinx.coroutines.launch
  * Painel que aparece sobre o aplicativo aberto (assistente do aparelho, bolha e atalho).
  * É aberta por outros aplicativos: nada do Intent é lido, para ninguém injetar comando.
  * Sobre a tela bloqueada (se a pessoa deixou) só atende a casa e a conversa, sem mostrar o que foi
- * dito antes; o que mexe no celular pede o desbloqueio.
+ * dito antes; o que mexe no celular pede o desbloqueio. Chamada pelo nome com a tela bloqueada, acende a tela
+ * e se fecha sozinha no fim ([mostrarChamada]).
  */
 class AssistenteActivity : ComponentActivity() {
     private val app get() = application as AppBruninha
@@ -41,6 +45,9 @@ class AssistenteActivity : ComponentActivity() {
     private var desbloqueando = false
     private var indoParaOApp = false
     private var escondeAte by mutableLongStateOf(-1L)
+    private var travada by mutableStateOf(false)
+    /** Quando a chamada pela voz abriu esta tela; 0 = foi aberta de outro jeito. */
+    private var pelaVozEm by mutableLongStateOf(0L)
 
     private val pedirMicrofone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { aceitou ->
         pedindoMicrofone = false
@@ -65,10 +72,12 @@ class AssistenteActivity : ComponentActivity() {
         @Suppress("DEPRECATION") // setShowWhenLocked só existe do Android 8.1 em diante
         if (atendeBloqueado()) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         esconderAntigas()
+        val pelaVoz = savedInstanceState == null && veioDaVoz()
         // O pedido de quem abriu antes não vale para quem abre agora.
-        if (savedInstanceState == null) app.assistente.desistirDoDesbloqueio()
+        if (savedInstanceState == null && !pelaVoz) app.assistente.desistirDoDesbloqueio()
         // Só uma vez por abertura: girar a tela não volta a ouvir.
-        ouvirPendente = savedInstanceState?.getBoolean(OUVIR) ?: Sistema.podeOuvirSozinho(this)
+        ouvirPendente = savedInstanceState?.getBoolean(OUVIR) ?: (!pelaVoz && Sistema.podeOuvirSozinho(this))
+        travada = bloqueado()
         pedindoMicrofone = savedInstanceState?.getBoolean(PEDINDO) ?: false
         val transparente = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(transparente, transparente)
@@ -79,12 +88,29 @@ class AssistenteActivity : ComponentActivity() {
             LaunchedEffect(estado.aguardaDesbloqueio, estado.fase) {
                 if (estado.aguardaDesbloqueio != null && estado.fase != Fase.PENSANDO && bloqueado()) desbloquear()
             }
-            val travada = bloqueado()
+            // Desbloquear com o dedo ou o rosto não avisa esta tela.
+            LaunchedEffect(travada) {
+                while (travada) {
+                    delay(400)
+                    travada = bloqueado()
+                }
+            }
+            val falando = estado.fase != Fase.ESPERA
+            LaunchedEffect(pelaVozEm, falando) {
+                if (pelaVozEm == 0L) return@LaunchedEffect
+                // Apagar no meio da resposta calaria a assistente.
+                if (falando) return@LaunchedEffect window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                delay(DESPEDIDA_MS)
+                if (bloqueado() && !desbloqueando) finish()
+            }
             TemaBruninha(cor = ajustes.cor) {
                 PainelRapido(
                     estado = estado.copy(mensagens = estado.mensagens.filter { it.id > escondeAte && (it.bloqueada || !travada) }),
                     nome = ajustes.nome,
                     cor = cor,
+                    travada = travada,
+                    aoDesbloquear = ::desbloquear,
                     aoMicrofone = ::tocarMicrofone,
                     aoEnviar = { app.assistente.enviar(it) },
                     aoParar = { app.assistente.parar() },
@@ -100,7 +126,9 @@ class AssistenteActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         indoParaOApp = false
+        travada = bloqueado()
         esconderAntigas()
+        if (veioDaVoz()) return
         app.assistente.desistirDoDesbloqueio()
         ouvirPendente = Sistema.podeOuvirSozinho(this) // o onResume vem em seguida
     }
@@ -123,6 +151,8 @@ class AssistenteActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Ao acender a tela, o Android pode parar e retomar a tela que acabou de abrir.
+        if (pelaVozEm != 0L && SystemClock.elapsedRealtime() - pelaVozEm < ACENDENDO_MS) return
         if (isFinishing || isChangingConfigurations || desbloqueando || pedindoMicrofone) return
         app.assistente.parar()
         finish()
@@ -132,6 +162,18 @@ class AssistenteActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(OUVIR, ouvirPendente)
         outState.putBoolean(PEDINDO, pedindoMicrofone)
+    }
+
+    /** Aberta por [mostrarChamada]: a conversa já começou, só falta mostrar. */
+    private fun veioDaVoz(): Boolean {
+        val agora = SystemClock.elapsedRealtime()
+        if (agora - chamadaEm > VALE_CHAMADA_MS) return false
+        chamadaEm = NUNCA
+        pelaVozEm = agora
+        escondeAte = mostrarDepoisDe
+        @Suppress("DEPRECATION") // setTurnScreenOn só existe do Android 8.1 em diante
+        window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        return true
     }
 
     private fun bloqueado() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -158,6 +200,7 @@ class AssistenteActivity : ComponentActivity() {
 
                 private fun liberou() {
                     desbloqueando = false
+                    travada = false
                     if (app.assistente.desbloqueou()) return
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) ouvirSeDer()
                 }
@@ -204,9 +247,24 @@ class AssistenteActivity : ComponentActivity() {
         finish()
     }
 
-    private companion object {
-        const val OUVIR = "ouvir"
-        const val PEDINDO = "pedindo"
+    companion object {
+        private const val OUVIR = "ouvir"
+        private const val PEDINDO = "pedindo"
+        private const val DESPEDIDA_MS = 8_000L
+        private const val ACENDENDO_MS = 3_000L
+        private const val VALE_CHAMADA_MS = 10_000L
+        private const val NUNCA = Long.MIN_VALUE / 2
+
+        // Fica na memória deste processo, e não no Intent: outro aplicativo não consegue fingir uma chamada.
+        private var chamadaEm = NUNCA
+        private var mostrarDepoisDe = -1L
+
+        /** A assistente foi chamada pelo nome com a tela bloqueada. [depoisDe]: a última mensagem de antes. */
+        fun mostrarChamada(c: Context, depoisDe: Long) {
+            chamadaEm = SystemClock.elapsedRealtime()
+            mostrarDepoisDe = depoisDe
+            runCatching { c.startActivity(Intent(c, AssistenteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
     }
 }
 

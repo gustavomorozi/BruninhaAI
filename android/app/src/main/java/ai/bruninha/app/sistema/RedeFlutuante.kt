@@ -18,7 +18,10 @@ import android.view.Display
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -34,6 +37,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 
 /**
  * Mostra a rede por cima do aplicativo aberto quando a assistente trabalha sem nenhuma tela dela à vista: quem
@@ -41,7 +50,7 @@ import kotlin.math.roundToInt
  * Sobre a tela bloqueada o Android não mostra janelas assim. Tudo na thread principal.
  */
 class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<Int>) {
-    private class Janela(val vista: ComposeView, val dono: Dono, val gerente: WindowManager, val p: LayoutParams)
+    private class Janela(val vista: ComposeView, val dono: Dono, val relogio: Relogio, val gerente: WindowManager, val p: LayoutParams)
 
     private class Dono : SavedStateRegistryOwner {
         private val ciclo = LifecycleRegistry(this)
@@ -56,6 +65,32 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
 
         fun acabar() {
             ciclo.currentState = Lifecycle.State.DESTROYED
+        }
+    }
+
+    /**
+     * Aparelhos Samsung param as animações de quem está em segundo plano, e esta janela nasce justamente assim: com o
+     * relógio de quadros do Android, ela ficaria congelada no primeiro. Aqui o relógio é nosso, na thread principal.
+     */
+    private class Relogio(vista: ComposeView) {
+        private val quadros = BroadcastFrameClock()
+        private val escopo = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main + quadros)
+        private val desenho = Recomposer(escopo.coroutineContext)
+
+        init {
+            vista.setParentCompositionContext(desenho)
+            escopo.launch(start = CoroutineStart.UNDISPATCHED) { desenho.runRecomposeAndApplyChanges() }
+            escopo.launch(Dispatchers.Main) {
+                while (isActive) {
+                    if (quadros.hasAwaiters) quadros.sendFrame(System.nanoTime())
+                    delay(QUADRO_MS)
+                }
+            }
+        }
+
+        fun parar() {
+            desenho.cancel()
+            escopo.cancel()
         }
     }
 
@@ -122,6 +157,9 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
         val vista = ComposeView(contexto).apply {
             setViewTreeLifecycleOwner(dono)
             setViewTreeSavedStateRegistryOwner(dono)
+        }
+        val relogio = Relogio(vista)
+        vista.apply {
             setContent {
                 val e by estado.collectAsStateWithLifecycle()
                 val a by app.guarda.ajustes.collectAsStateWithLifecycle()
@@ -139,8 +177,9 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
         }
         try {
             gerente.addView(vista, p)
-            janela = Janela(vista, dono, gerente, p)
+            janela = Janela(vista, dono, relogio, gerente, p)
         } catch (_: Exception) {
+            relogio.parar()
             dono.acabar() // permissão tirada agora há pouco
         }
     }
@@ -149,6 +188,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
         val j = janela ?: return
         janela = null
         runCatching { j.gerente.removeView(j.vista) }
+        j.relogio.parar()
         j.dono.acabar()
     }
 
@@ -180,6 +220,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
 
     private companion object {
         const val LARGURA = 460
+        const val QUADRO_MS = 16L
         const val DESPEDIDA_MS = 4_000L
     }
 }

@@ -50,13 +50,14 @@ fun PainelRapido(
     estado: EstadoTela,
     nome: String,
     cor: Color,
+    travada: Boolean,
+    aoDesbloquear: () -> Unit,
     aoMicrofone: () -> Unit,
     aoEnviar: (String) -> Unit,
     aoParar: () -> Unit,
     aoAbrirApp: () -> Unit,
     aoFechar: () -> Unit,
 ) = TemaBruninha(hexDaCor(cor.toArgb())) {
-    val p = LocalPaleta.current
     var teclado by rememberSaveable { mutableStateOf(false) }
     // Só para o dedo: o TalkBack usa o botão Fechar.
     Box(
@@ -69,7 +70,7 @@ fun PainelRapido(
         Column(
             Modifier.fillMaxWidth().heightIn(max = maxHeight)
                 .pointerInput(Unit) { detectTapGestures { } } // toque aqui não fecha
-                .luzDaChamada(p, ateOFim = true)
+                .fundoDaChamada(ateOFim = true)
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .padding(start = 16.dp, end = 16.dp, top = if (baixa) 10.dp else 44.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -81,7 +82,8 @@ fun PainelRapido(
                         BotaoIcone(Icones.Microfone, if (ouvindo) "Enviar fala" else "Falar", aoMicrofone, aceso = ouvindo)
                     }
                     if (estado.fase != Fase.ESPERA) BotaoIcone(Icones.Parar, "Parar", aoParar)
-                    BotaoIcone(
+                    // Com a tela bloqueada só dá para falar: o resto aparece depois de desbloquear.
+                    if (!travada) BotaoIcone(
                         Icones.Teclado, if (teclado) "Esconder o teclado" else "Digitar",
                         {
                             if (estado.fase == Fase.OUVINDO) aoParar()
@@ -89,12 +91,16 @@ fun PainelRapido(
                         },
                         aceso = teclado,
                     )
-                    BotaoIcone(Icones.Abrir, "Abrir o aplicativo", aoAbrirApp)
+                    if (travada) {
+                        BotaoIcone(Icones.Cadeado, "Desbloquear para ver mais", aoDesbloquear)
+                    } else {
+                        BotaoIcone(Icones.Abrir, "Abrir o aplicativo", aoAbrirApp)
+                    }
                     BotaoIcone(Icones.Fechar, "Fechar", aoFechar)
                 }
             }
             Dito(estado, nome, Modifier.widthIn(max = 560.dp).weight(1f, fill = false))
-            if (teclado) {
+            if (teclado && !travada) {
                 val foco = remember { FocusRequester() }
                 LaunchedEffect(foco) { foco.requestFocus() }
                 Digitar(aoEnviar, estado.fase, aoMicrofone, Modifier.widthIn(max = 560.dp).focusRequester(foco))

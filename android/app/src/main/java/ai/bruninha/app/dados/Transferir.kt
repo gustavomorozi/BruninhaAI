@@ -36,7 +36,7 @@ object Transferir {
         "visaoModelo" to "Modelo de visão", "haReservas" to "Agentes reservas da casa",
         "iaPedidosDia" to "Pedidos à IA por dia", "iaLetrasDia" to "Letras à IA por dia", "iaSegundos" to "Tempo máximo da IA",
         "iaLetrasResposta" to "Tamanho máximo da resposta", "idiomaResposta" to "Idioma das respostas",
-        "eventoOuvindo" to "Evento ao começar a ouvir", "eventoFim" to "Evento ao terminar", "acenderTela" to "Acender a tela ao chamar",
+        "eventoOuvindo" to "Evento ao começar a ouvir", "eventoFim" to "Evento ao terminar", "acenderTela" to "Aparecer com a tela bloqueada",
         "leve" to "Modo leve", "transparencia" to "Transparência", "historico" to "Guardar histórico", "maximo" to "Mensagens no histórico",
         "dias" to "Dias de histórico", "lugar" to "Posição da rede", "tamanho" to "Tamanho da rede", "telaAcesa" to "Tela acesa na conversa",
     )

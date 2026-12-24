@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.5.1).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.5.2).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -65,6 +65,8 @@ visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
 - A tela principal, a do botão lateral e a rede sobre outros aplicativos mostram o mesmo: **Processando** com os pontinhos, **Falando** com a
   rede acompanhando a voz da casa, e a rede em vermelho quando algo falhou. Um toque curto avisa que ela entendeu o nome com o pedido.
 - Um **anel em volta da rede** esvazia enquanto conta o tempo para falar, também logo depois de chamar (8 segundos).
+- **Aparecer com a tela bloqueada** (em Chamar pelo nome): a tela acende, a rede aparece e some 8 segundos depois da conversa. Abrir o app
+  e digitar só surgem depois de desbloquear.
 - Uma ordem que para no meio ("liga o...") espera 5 segundos pelo resto.
 - **Conversar pela casa** (em Conversa): quem responde é o assistente do seu Home Assistant, com os modelos e as reservas escolhidos em
   Casa. O provedor de IA do app entra se ele falhar. O assistente da casa pode acionar o que você expôs a ele; a trava de portões vale antes.

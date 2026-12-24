@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -44,35 +44,16 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Fundo das telas de chamada: a luz da cor escolhida nasce atrás da rede e some para cima, sem caixa em volta.
+ * Fundo das telas de chamada: um preto transparente que nasce suave em cima, sem caixa em volta. O ajuste de
+ * transparência vale até o ponto em que o texto ainda se lê sobre um papel de parede claro.
  * [ateOFim]: vai até a borda de baixo da tela; senão some também embaixo.
  */
 @Composable
-internal fun Modifier.luzDaChamada(p: Paleta, ateOFim: Boolean): Modifier {
-    val forca = 1 - ajustes().transparencia / 100f
-    return drawWithCache {
-        val escuro = p.meio.copy(alpha = forca)
-        val sombra = Brush.verticalGradient(
-            0f to Color.Transparent, 0.16f to escuro.copy(alpha = forca * 0.8f), 0.45f to escuro,
-            0.94f to escuro, 1f to if (ateOFim) escuro else Color.Transparent,
-        )
-        val luz = Brush.radialGradient(
-            0f to p.cor.copy(alpha = 0.26f), 0.5f to p.cor.copy(alpha = 0.08f), 1f to Color.Transparent,
-            center = Offset(size.width / 2, size.height * 0.34f), radius = (size.width * 0.62f).coerceAtLeast(1f),
-        )
-        val grade = Brush.verticalGradient(0.1f to Color.Transparent, 0.5f to p.acento.copy(alpha = 0.09f), 1f to Color.Transparent)
-        val passo = 34.dp.toPx()
-        val fio = 1.dp.toPx()
-        onDrawBehind {
-            drawRect(sombra)
-            drawRect(luz)
-            var x = (size.width / 2) % passo
-            while (x < size.width) {
-                drawLine(grade, Offset(x, 0f), Offset(x, size.height), fio)
-                x += passo
-            }
-        }
-    }
+internal fun Modifier.fundoDaChamada(ateOFim: Boolean): Modifier {
+    val preto = Color.Black.copy(alpha = (0.8f * (1 - ajustes().transparencia / 100f)).coerceAtLeast(0.6f))
+    return background(
+        Brush.verticalGradient(0f to Color.Transparent, 0.2f to preto, 0.94f to preto, 1f to if (ateOFim) preto else Color.Transparent),
+    )
 }
 
 /** O anel que esvazia em volta da rede: quanto falta para falar sem dizer o nome. */
@@ -192,5 +173,5 @@ private fun Nome(nome: String) = Text(
 @Composable
 internal fun Dito(estado: EstadoTela, nome: String, modifier: Modifier) {
     if (estado.mensagens.isEmpty() && estado.parcial.isEmpty() && estado.aviso == null) return
-    Ultimas(estado, nome, modifier.fillMaxWidth().moldura(LocalPaleta.current).padding(horizontal = 14.dp, vertical = 12.dp))
+    Ultimas(estado, nome, modifier.fillMaxWidth().moldura(LocalPaleta.current, vidro = Color.Black.copy(alpha = 0.35f)).padding(horizontal = 14.dp, vertical = 12.dp))
 }

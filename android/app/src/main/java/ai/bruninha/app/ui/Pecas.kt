@@ -79,9 +79,9 @@ fun Modifier.fundoDoPainel(p: Paleta, raio: Dp = 22.dp): Modifier =
     clip(RoundedCornerShape(raio)).background(p.painel.copy(alpha = 1 - ajustes().transparencia / 100f))
 
 /** Painel do HUD: linha fina em volta e dois cantos acesos. */
-fun Modifier.moldura(p: Paleta, raio: Dp = 14.dp): Modifier {
+fun Modifier.moldura(p: Paleta, raio: Dp = 14.dp, vidro: Color = p.vidro): Modifier {
     val forma = RoundedCornerShape(raio)
-    return clip(forma).background(p.vidro).background(
+    return clip(forma).background(vidro).background(
         Brush.linearGradient(0f to p.acento.copy(alpha = 0.07f), 0.45f to Color.Transparent),
     ).border(1.dp, p.linha, forma).drawWithCache {
         val m = 1.dp.toPx()

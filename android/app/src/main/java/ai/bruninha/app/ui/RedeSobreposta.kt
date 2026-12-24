@@ -26,11 +26,10 @@ fun RedeSobreposta(
     aoFechar: () -> Unit,
     aoArrastar: (Float) -> Unit,
 ) {
-    val p = LocalPaleta.current
     TelaAcesa(estado.fase)
     val baixa = LocalConfiguration.current.screenHeightDp < 480
     Column(
-        Modifier.fillMaxWidth().luzDaChamada(p, ateOFim = false)
+        Modifier.fillMaxWidth().fundoDaChamada(ateOFim = false)
             .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> aoArrastar(dy) } }
             .padding(start = 14.dp, end = 14.dp, top = 28.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

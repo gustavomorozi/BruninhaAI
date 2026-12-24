@@ -19,6 +19,7 @@ object Icones {
     val Lixeira = traco("M4 7h16M9 7v-3h6v3M6 7l1 13h10l1 -13M10 11v5M14 11v5")
     val Teclado = traco("M3 6h18v12h-18zM7 10h0.1M11 10h0.1M15 10h0.1M8 14h8")
     val Abrir = traco("M14 4h6v6M20 4l-9 9M18 14v6h-14v-14h6")
+    val Cadeado = traco("M6 11h12v9h-12zM8 11v-3a4 4 0 0 1 8 0v3")
     val Baixo = traco("M6 9l6 6l6 -6")
     val Certo = traco("M5 12.5l4.5 4.5l9.5 -10")
 
