@@ -41,6 +41,8 @@ object Rota {
     fun simples(texto: String): String =
         Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
+    fun citaAparelho(texto: String): Boolean = APARELHO.containsMatchIn(simples(texto))
+
     /** [nome] da assistente: a voz escreve "Bruninha apaga tudo", sem vírgula. */
     fun pedeCasa(texto: String, nome: String = ""): Boolean {
         val chamada = simples(nome).trim()

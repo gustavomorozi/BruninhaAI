@@ -117,7 +117,8 @@ class HabilidadesTest {
         assertEquals("Pedi a próxima música.", fala("próxima música"))
         assertEquals("Lanterna ligada.", fala("liga a lanterna"))
         celular.toca = false
-        assertEquals("Não há nada tocando no celular.", fala("pausa a música"))
+        assertEquals("Não há nada tocando no celular.", fala("pausa a música do celular"))
+        assertNull(fala("pausa a música")) // deve ser de uma caixa da casa
         celular.deixa = false
         assertEquals("Não consegui desligar a lanterna.", fala("desliga a lanterna"))
         assertTrue(fala("toca música")!!.startsWith("Não começou a tocar"))
@@ -226,5 +227,16 @@ class HabilidadesTest {
         assertEquals(RespostaLocal.DESBLOQUEIE, bloqueado("o segundo", continua = true))
         assertTrue(celular.feito.isEmpty())
         assertEquals("Abrindo Banco Verde.", fala("o segundo", continua = true))
+    }
+
+    @Test fun previsaoSabeODiaEDeixaOComodoParaACasa() {
+        assertTrue(fala("vai chover no domingo")!!.startsWith("Em Cidade Exemplo: domingo não deve chover"))
+        assertTrue(fala("previsão do tempo para sábado")!!.contains("sábado"))
+        assertTrue(fala("vai chover na sexta-feira em Outra")!!.contains("sexta deve chover"))
+        assertEquals("outra", fonteTempo.pedida)
+        for (t in listOf("qual a temperatura no terraço", "qual a temperatura na academia", "quantos graus no andar de cima")) assertNull(t, fala(t))
+        assertTrue(fala("qual a temperatura no Rio de Janeiro")!!.startsWith("Em "))
+        val bloqueado = runBlocking { tempo.tentar(pedido("como está o tempo").copy(bloqueado = true), false) }!!.fala
+        assertTrue(bloqueado, bloqueado.startsWith("Hoje ") && "Cidade" !in bloqueado)
     }
 }

@@ -187,7 +187,8 @@ class Assistente(
             }
             descansar()
             val basta = voltas >= if (esperando != null) VOLTAS_MONTANDO else VOLTAS
-            if (porVoz && falou && a.seguirS > 0 && !basta && preso == null && podeSeguir()) {
+            val liberada = a.casaBloqueada || !bloqueado()
+            if (porVoz && falou && a.seguirS > 0 && !basta && liberada && preso == null && podeSeguir()) {
                 voltas++
                 tarefa = null // senão ouvir() e parar() cancelariam a si mesmos
                 ouvir(seguindo = true)

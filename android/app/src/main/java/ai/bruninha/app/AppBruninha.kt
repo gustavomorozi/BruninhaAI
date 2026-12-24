@@ -32,11 +32,8 @@ import ai.bruninha.app.voz.VozCasa
 import ai.bruninha.app.voz.VozComPronuncia
 import ai.bruninha.app.voz.VozEscolhida
 import android.app.Activity
-import androidx.core.content.ContextCompat
-import android.content.IntentFilter
 import android.content.Intent
 import android.content.Context
-import android.content.BroadcastReceiver
 import ai.bruninha.app.sistema.EscutaService
 import android.app.Application
 import android.app.KeyguardManager
@@ -57,11 +54,6 @@ class AppBruninha : Application() {
         super.onCreate()
         registerActivityLifecycleCallbacks(contaTelas)
         EscutaService.aoChamar = { assistente.chamar(it) }
-        // Quem pediu pelo nome, sem painel aberto, também só precisa desbloquear o celular.
-        val desbloqueio = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { assistente.desbloqueou() }
-        }
-        ContextCompat.registerReceiver(this, desbloqueio, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         Rede.naRedeLocal = {
             val redes = getSystemService(ConnectivityManager::class.java)
             val r = redes.getNetworkCapabilities(redes.activeNetwork)

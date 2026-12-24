@@ -52,8 +52,9 @@ data class Leitura(
 )
 
 object QuandoFalado {
-    fun ler(texto: String, agora: LocalDateTime, modo: Modo = Modo.FRASE): Leitura =
-        Leitor(palavras(texto), agora.truncatedTo(ChronoUnit.SECONDS), modo).ler()
+    /** [acordar]: "amanhã às 6" é de manhã; num lembrete comum, de 1 a 6 é à tarde. */
+    fun ler(texto: String, agora: LocalDateTime, modo: Modo = Modo.FRASE, acordar: Boolean = false): Leitura =
+        Leitor(palavras(texto), agora.truncatedTo(ChronoUnit.SECONDS), modo, acordar).ler()
 
     fun quando(texto: String, agora: LocalDateTime, modo: Modo = Modo.FRASE): LocalDateTime? = ler(texto, agora, modo).quando
 }
@@ -105,7 +106,7 @@ private val DEPOIS_DA_HORA = setOf(
     "de", "da", "do", "e", "horas", "hora", "h", "am", "pm", "amanha", "hoje", "para", "pra", "que", "to",
 )
 
-private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: Modo) {
+private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: Modo, val acordar: Boolean) {
     private val usada = BooleanArray(p.size)
     private var data: LocalDate? = null
     private var semana: DayOfWeek? = null
@@ -119,6 +120,9 @@ private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: M
     private var semSuporte = false
 
     private fun n(i: Int) = p.getOrNull(i)?.n.orEmpty()
+
+    /** A palavra anterior é "e", e não "é". */
+    private fun emenda(i: Int) = n(i - 1) == "and" || n(i - 1) == "e" && p[i - 1].original.lowercase().startsWith("e")
 
     /** Quantas palavras de [frase] casam a partir de [i]; 0 = não casou. */
     private fun casa(i: Int, frase: String): Int {
@@ -199,6 +203,7 @@ private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: M
         if (t == 0) return null
         val j = i + t
         SEMANA[n(j).removeSuffix("s")]?.let {
+            if (semana != null) semSuporte = true
             repete = Repeticao.SEMANAL
             semana = it
             return if (n(j + 1).removeSuffix("s") == "feira") j + 2 else j + 1
@@ -304,8 +309,14 @@ private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: M
         var fim = i + q + 1
         val feira = n(fim) == "feira"
         if (feira) fim++
-        val vale = nome !in SEMANA_AMBIGUA || q > 0 || feira || modo == Modo.RESPOSTA || n(fim) in setOf("as", "at")
+        val vale = nome !in SEMANA_AMBIGUA || q > 0 || feira || modo == Modo.RESPOSTA || n(fim) in setOf("as", "at") ||
+            semana != null && emenda(i)
         if (!vale) return null
+        if (semana != null && modo != Modo.RESPOSTA) {
+            // "toda segunda e quarta" são dois avisos; "na sexta... pro churrasco no domingo" fala de outra coisa.
+            if (repete == Repeticao.NENHUMA && !emenda(i)) return null
+            semSuporte = true
+        }
         semana = d
         proxima = n(i).startsWith("prox") || n(i + 1).startsWith("prox") || n(i) == "next"
         return fim
@@ -333,7 +344,21 @@ private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: M
         exata = fixa
     }
 
+    /** Um horário por pedido: "às 8 e às 20" são dois, e "às 3 que a reunião é às 4" fica com o primeiro. */
     private fun horario(i: Int): Int? {
+        val antes = hora
+        val (minutoAntes, exataAntes, periodoAntes) = Triple(minuto, exata, periodo)
+        val fim = lerHorario(i)
+        if (antes == null || fim == null || modo == Modo.RESPOSTA) return fim
+        if (emenda(i)) semSuporte = true
+        hora = antes
+        minuto = minutoAntes
+        exata = exataAntes
+        periodo = periodoAntes
+        return if (semSuporte) fim else null
+    }
+
+    private fun lerHorario(i: Int): Int? {
         // "quinze para as sete", "quarter to seven", "half past six"
         val antes = if (qual(i, "a quarter", "um quarto") > 0) 15 to i + 2 else if (n(i) == "quarter") 15 to i + 1 else numero(i, 45)
         if (antes != null) {
@@ -456,7 +481,7 @@ private class Leitor(val p: List<Palavra>, val agora: LocalDateTime, val modo: M
         val h = hora ?: return null
         val horas = horasPossiveis(h).map { LocalTime.of(it, minuto) }
         // Sem "manhã/tarde" em outro dia: de 1 a 6 é à tarde, o resto como foi dito.
-        val diurna = if (horas.size == 2 && h in 1..6) horas[1] else horas[0]
+        val diurna = if (horas.size == 2 && h in 1..6 && !acordar) horas[1] else horas[0]
         fun em(d: LocalDate, fixas: Boolean): LocalDateTime? =
             (if (fixas) listOf(diurna) else horas).map { d.atTime(it) }.firstOrNull { it.isAfter(agora) }
 

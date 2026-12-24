@@ -112,4 +112,61 @@ class LembretesTest {
         assertEquals(agora.plusDays(1).withHour(7), agenda.lista.last().quando)
         assertEquals(agora.plusDays(2), proximaVez(agora, Repeticao.DIARIA, agora.plusDays(1)))
     }
+
+    @Test
+    fun despertadorEDeManha() {
+        val quando = LocalDateTime.of(2026, 3, 10, 22, 0)
+        fun hora(t: String) = QuandoFalado.ler(t, quando, acordar = true).quando
+        assertEquals(LocalDateTime.of(2026, 3, 11, 6, 0), hora("amanhã às 6"))
+        assertEquals(LocalDateTime.of(2026, 3, 11, 5, 30), hora("todo dia às 5 e meia"))
+        assertEquals(LocalDateTime.of(2026, 3, 11, 18, 0), hora("amanhã às 6 da tarde"))
+        val avisos = AgendaFalsa()
+        val l = Lembretes(avisos, avisos) { quando }
+        assertEquals("Para que horas?", l.dizer("me acorda amanhã")!!.fala)
+        l.dizer("às 6", continua = true)
+        assertEquals(6, avisos.lista.single().quando.hour)
+    }
+
+    @Test
+    fun pedidoDaCasaNaoViraAlarmeNemTimer() {
+        val avisos = AgendaFalsa()
+        val l = Lembretes(avisos, avisos) { LocalDateTime.of(2026, 3, 10, 14, 0) }
+        l.dizer("timer de 5 minutos")
+        for (t in listOf(
+            "liga o alarme", "liga o alarme às 22h", "liga a luz com timer de 10 minutos", "põe o ar no timer de 2 horas",
+            "desliga a luz com timer de 10 minutos",
+        )) assertNull(t, l.dizer(t))
+        assertEquals(1, avisos.lista.size)
+        for (t in listOf("cria um timer de 3 minutos", "coloca aí um timer de 4 minutos", "set a 6 minute timer", "quero um timer de 7 minutos")) l.dizer(t)
+        assertEquals(5, avisos.lista.size)
+    }
+
+    @Test
+    fun perguntaAbertaNaoEngoleAOrdemDaCasa() {
+        val avisos = AgendaFalsa()
+        val l = Lembretes(avisos, avisos) { LocalDateTime.of(2026, 3, 10, 14, 0) }
+        for (t in listOf("apaga a luz", "apaga a luz às seis")) {
+            assertEquals("Para quando?", l.dizer("me lembra de tomar água")!!.fala)
+            assertNull(t, l.dizer(t, continua = true))
+        }
+        assertTrue(avisos.lista.isEmpty())
+        for (h in 5..8) l.dizer("me lembra às $h de tomar água")
+        assertTrue(l.dizer("apaga o lembrete da água")!!.espera)
+        assertNull(l.dizer("apaga a luz do quarto", continua = true))
+        assertEquals(4, avisos.lista.size)
+        assertTrue(l.dizer("apaga o lembrete da água")!!.espera)
+        l.dizer("o segundo", continua = true)
+        assertEquals(listOf(17, 19, 20), avisos.lista.map { it.quando.hour })
+    }
+
+    @Test
+    fun doisDiasOuDoisHorariosNaoSomemCalados() {
+        val quando = LocalDateTime.of(2026, 3, 10, 14, 0)
+        for (t in listOf("toda segunda e quarta às 8", "toda segunda, quarta e sexta às 8", "às 8 toda terça e quinta", "todo dia às 8 e às 20")) {
+            assertTrue(t, QuandoFalado.ler(t, quando).semSuporte)
+        }
+        val l = QuandoFalado.ler("às 3 que a reunião é às 4", quando)
+        assertEquals(15, l.quando!!.hour)
+        assertEquals(8 to 20, QuandoFalado.ler("amanhã às 8 e 20", quando).let { it.hora to it.minuto })
+    }
 }

@@ -14,6 +14,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.provider.Settings
 import java.time.LocalDateTime
 
 /** Toca os lembretes, trata "Feito" e "Adiar" e remarca tudo quando o sistema muda. */
@@ -40,27 +43,36 @@ class LembreteReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val CANAL = "lembretes"
+        private const val CANAL = "lembretes"
+        private const val ALARMES = "alarmes"
         const val ID = "id"
         private const val TEXTO = "texto"
         const val TOCAR = "ai.bruninha.app.TOCAR"
         private const val FEITO = "ai.bruninha.app.FEITO"
         private const val ADIAR = "ai.bruninha.app.ADIAR"
 
-        fun canal(c: Context) {
-            c.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CANAL, "Lembretes e alarmes", NotificationManager.IMPORTANCE_HIGH),
+        /** Alarme e timer tocam como despertador: pelo volume de alarme, mesmo no silencioso. */
+        fun canal(tipo: TipoAviso) = if (tipo == TipoAviso.LEMBRETE) CANAL else ALARMES
+
+        fun criarCanais(c: Context) {
+            val som = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: Settings.System.DEFAULT_ALARM_ALERT_URI
+            val alarmes = NotificationChannel(ALARMES, "Alarmes e timers", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(som, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+                enableVibration(true)
+            }
+            c.getSystemService(NotificationManager::class.java).createNotificationChannels(
+                listOf(NotificationChannel(CANAL, "Lembretes", NotificationManager.IMPORTANCE_HIGH), alarmes),
             )
         }
 
         fun mostrar(c: Context, l: Lembrete) {
-            canal(c)
+            criarCanais(c)
             val titulo = when (l.tipo) {
                 TipoAviso.LEMBRETE -> "Lembrete"
                 TipoAviso.ALARME -> "Alarme"
                 TipoAviso.TEMPORIZADOR -> "Timer terminado"
             }
-            fun base() = Notification.Builder(c, CANAL).setSmallIcon(R.drawable.ic_notificacao).setContentTitle(titulo)
+            fun base() = Notification.Builder(c, canal(l.tipo)).setSmallIcon(R.drawable.ic_notificacao).setContentTitle(titulo)
             fun acao(nome: String, acao: String) = Notification.Action.Builder(
                 Icon.createWithResource(c, R.drawable.ic_notificacao), nome,
                 PendingIntent.getBroadcast(
@@ -85,6 +97,8 @@ class LembreteReceiver : BroadcastReceiver() {
                 .addAction(feito)
                 .addAction(adiar)
                 .build()
+            // Repete o som até a pessoa ver.
+            if (l.tipo != TipoAviso.LEMBRETE) aviso.flags = aviso.flags or Notification.FLAG_INSISTENT
             c.getSystemService(NotificationManager::class.java).notify(l.id, aviso)
         }
     }

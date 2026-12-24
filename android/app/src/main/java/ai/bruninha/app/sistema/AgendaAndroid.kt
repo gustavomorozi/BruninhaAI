@@ -60,27 +60,30 @@ class AgendaAndroid(context: Context) : GuardaLembretes, AgendaDeAvisos {
         return prefs.edit().putString("lista", json.toString()).putInt("proximo", proximo).commit()
     }
 
-    override fun salvar(lembrete: Lembrete): Lembrete? {
+    // A voz grava numa thread e o aviso que toca, noutra e com outra instância: sem a trava, um apagaria o do outro.
+    override fun salvar(lembrete: Lembrete): Lembrete? = synchronized(TRAVA) {
         val proximo = prefs.getInt("proximo", 1)
         val salvo = if (lembrete.id == 0) lembrete.copy(id = proximo) else lembrete
         val lista = todos().filter { it.id != salvo.id } + salvo
-        return salvo.takeIf { gravar(lista, if (lembrete.id == 0) proximo + 1 else proximo) }
+        salvo.takeIf { gravar(lista, if (lembrete.id == 0) proximo + 1 else proximo) }
     }
 
-    override fun apagar(id: Int): Boolean = gravar(todos().filter { it.id != id }, prefs.getInt("proximo", 1))
+    override fun apagar(id: Int): Boolean = synchronized(TRAVA) {
+        gravar(todos().filter { it.id != id }, prefs.getInt("proximo", 1))
+    }
 
     fun alarmesExatos(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes.canScheduleExactAlarms()
 
     /** false = a pessoa não vai ver o aviso. */
-    fun podeAvisar(): Boolean {
+    fun podeAvisar(tipo: TipoAviso = TipoAviso.LEMBRETE): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             return false
         }
-        LembreteReceiver.canal(c)
+        LembreteReceiver.criarCanais(c)
         return avisos.areNotificationsEnabled() &&
-            avisos.getNotificationChannel(LembreteReceiver.CANAL)?.importance != NotificationManager.IMPORTANCE_NONE
+            avisos.getNotificationChannel(LembreteReceiver.canal(tipo))?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     private fun alarme(id: Int): PendingIntent = PendingIntent.getBroadcast(
@@ -101,7 +104,7 @@ class AgendaAndroid(context: Context) : GuardaLembretes, AgendaDeAvisos {
         }
         if (!exato) alarmes.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, alarme(lembrete.id))
         when {
-            !podeAvisar() -> Agendado.SEM_AVISO
+            !podeAvisar(lembrete.tipo) -> Agendado.SEM_AVISO
             exato -> Agendado.NO_HORARIO
             else -> Agendado.PODE_ATRASAR
         }
@@ -115,7 +118,9 @@ class AgendaAndroid(context: Context) : GuardaLembretes, AgendaDeAvisos {
     }
 
     /** O alarme disparou (ou passou com o aparelho desligado): avisa e marca a próxima vez. */
-    fun tocar(id: Int) {
+    fun tocar(id: Int) = synchronized(TRAVA) { tocarAgora(id) }
+
+    private fun tocarAgora(id: Int) {
         val l = todos().firstOrNull { it.id == id } ?: return
         // relógio atrasado depois de marcado: ainda não é hora
         if (instante(l.quando) > System.currentTimeMillis() + 60_000) {
@@ -128,9 +133,13 @@ class AgendaAndroid(context: Context) : GuardaLembretes, AgendaDeAvisos {
     }
 
     /** Depois de reiniciar, atualizar o app ou mudar a hora ou o fuso. */
-    fun reagendar() {
+    fun reagendar() = synchronized(TRAVA) {
         val agoraMs = System.currentTimeMillis()
         for (l in todos()) if (instante(l.quando) <= agoraMs) tocar(l.id) else agendar(l)
+    }
+
+    private companion object {
+        val TRAVA = Any()
     }
 }
 

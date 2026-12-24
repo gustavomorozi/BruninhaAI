@@ -3,6 +3,7 @@ package ai.bruninha.app.habilidades
 import ai.bruninha.app.base.Habilidade
 import ai.bruninha.app.base.PedidoLocal
 import ai.bruninha.app.base.RespostaLocal
+import ai.bruninha.app.nucleo.Rota
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -134,6 +135,12 @@ private val VAZIAS = setOf(
     "the", "my", "for", "to", "of", "about", "sobre", "numero", "number", "esse", "este", "aquele", "that", "one",
 )
 
+/** O que pode ficar entre o verbo e "timer": "cria um timer", "apaga esse alarme". "Liga a luz com timer" é da casa. */
+private val LIGACAO = VAZIAS + setOf(
+    "novo", "nova", "outro", "me", "mim", "ai", "todos", "todas", "tudo", "all", "ultimo", "primeiro", "a", "an", "new", "essa", "esta", "aquela",
+    "proximo", "agora", "up",
+)
+
 private const val LIMITE = 50
 
 private enum class Falta { QUANDO, O_QUE, DURACAO, CONFIRMA, QUAL }
@@ -167,6 +174,13 @@ class Lembretes(
         if (p.isEmpty()) return null
         novo(p, pedido.conversa, ingles)?.let { return it }
         if (anterior == null || !continua || anterior.conversa != pedido.conversa || agora().isAfter(anterior.expira)) return null
+        // "Para quando?" ... "apaga a luz": mudou de assunto, e quem atende é a casa.
+        val daCasa = when (anterior.falta) {
+            Falta.O_QUE -> false
+            Falta.QUANDO, Falta.DURACAO -> Rota.pedeCasa(pedido.texto, pedido.nome)
+            Falta.QUAL, Falta.CONFIRMA -> Rota.pedeCasa(pedido.texto, pedido.nome) && Rota.citaAparelho(pedido.texto)
+        }
+        if (daCasa) return null
         return responder(anterior, p, ingles)
     }
 
@@ -205,6 +219,11 @@ class Lembretes(
 
     private fun gatilho(p: List<Palavra>): Gatilho? {
         fun n(i: Int) = p.getOrNull(i)?.n.orEmpty()
+        /** Entre as posições só há artigo, tempo ("5 minute timer") ou jeito de pedir. */
+        fun livre(de: Int, ate: Int): Boolean {
+            val meio = p.subList(de, ate).joinToString(" ") { it.original }
+            return palavras(QuandoFalado.ler(meio, agora(), Modo.TIMER).resto).all { it.n in LIGACAO || it.n in ANTES_DO_PEDIDO || it.n in CRIAR }
+        }
         for (i in p.indices) {
             val a = n(i)
             val b = n(i + 1)
@@ -218,13 +237,18 @@ class Lembretes(
             if (a == "me" && b in acordar || a in acordar && b == "me") return Gatilho(i, i + 2, TipoAviso.ALARME)
             if (a == "wake" && b == "me") return Gatilho(i, if (n(i + 2) == "up") i + 3 else i + 2, TipoAviso.ALARME)
             if (a in CRIAR) {
-                for (j in i + 1..i + 4) SUBSTANTIVOS[n(j)]?.let { return Gatilho(i, j + 1, it) }
+                for (j in i + 1..i + 4) {
+                    val tipo = SUBSTANTIVOS[n(j)] ?: continue
+                    // "liga o alarme" é o da casa.
+                    if (!livre(i + 1, j) || a.startsWith("lig") && n(j).startsWith("alarm")) return null
+                    return Gatilho(i, j + 1, tipo)
+                }
             }
         }
         // sem verbo de criar: "timer de 5 minutos", "5 minute timer", "alarme para as 7"
         for (i in p.indices) {
             val tipo = SUBSTANTIVOS[n(i)] ?: continue
-            if (tipo == TipoAviso.TEMPORIZADOR) return Gatilho(i, i + 1, tipo, true)
+            if (tipo == TipoAviso.TEMPORIZADOR) return if (livre(0, i)) Gatilho(i, i + 1, tipo, true) else null
             val inicio = i == 0 || i == 1 && n(0) in setOf("um", "uma", "novo", "a", "new")
             if (inicio && n(i + 1) in setOf("para", "pra", "as", "de", "for", "at", "to", "daqui", "em", "amanha")) {
                 return Gatilho(0, i + 1, tipo, tipo == TipoAviso.ALARME)
@@ -248,9 +272,10 @@ class Lembretes(
         if (primeira in setOf("qual", "quais", "quem", "onde", "como", "quando", "se", "when", "if", "what", "who", "where")) return null
         if (primeira == "o" && depois.getOrNull(1)?.n == "que") return null
 
+        // Em "set a 5 minute timer" a duração vem antes do nome.
+        if (g.tipo == TipoAviso.TEMPORIZADOR) return temporizador(junta(p.take(g.ate - 1) + depois), conversa, ingles, g.exigeHora)
         val frase = junta(p.take(g.de) + depois)
-        if (g.tipo == TipoAviso.TEMPORIZADOR) return temporizador(frase, conversa, ingles, g.exigeHora)
-        val l = QuandoFalado.ler(frase, agora())
+        val l = QuandoFalado.ler(frase, agora(), acordar = g.tipo == TipoAviso.ALARME)
         if (l.semSuporte) return semRepeticao(ingles)
         if (g.exigeHora && l.trecho.isEmpty()) return null
         var texto = limpar(l.resto)
@@ -267,8 +292,8 @@ class Lembretes(
     }
 
     private fun semRepeticao(ingles: Boolean) = RespostaLocal(
-        if (ingles) "I can only repeat daily or weekly. Nothing was scheduled."
-        else "Só sei repetir todo dia ou toda semana. Não agendei nada.",
+        if (ingles) "I can set one day and one time per reminder, repeating daily or weekly. Nothing was scheduled."
+        else "Em cada aviso cabe um dia e um horário, repetindo todo dia ou toda semana. Não agendei nada.",
     )
 
     /** Pergunta o que faltar; com tudo em mãos, agenda. */
@@ -384,7 +409,7 @@ class Lembretes(
         val verbo = p.first().n
         if (verbo !in APAGAR && verbo !in PARAR) return null
         val i = p.indexOfFirst { it.n in SUBSTANTIVOS }
-        if (i < 1 || i > 4 || p.any { it.n == "casa" }) return null
+        if (i < 1 || i > 4 || p.any { it.n == "casa" } || p.subList(1, i).any { it.n !in LIGACAO }) return null
         val nome = p[i].n
         val tipo = SUBSTANTIVOS.getValue(nome)
         if (verbo in PARAR && tipo == TipoAviso.LEMBRETE) return null
@@ -457,7 +482,8 @@ class Lembretes(
             Falta.QUAL -> {
                 val lista = ordenados().filter { it.id in e.ids }
                 val ordem = listOf("primeiro", "segundo", "terceiro", "quarto", "quinto")
-                val posicao = p.firstNotNullOfOrNull { w -> ordem.indexOf(w.n).takeIf { it >= 0 } }
+                // Só a ordem: em "o do quarto do bebê", quarto não é o número 4.
+                val posicao = p.filter { it.n !in VAZIAS && it.n !in APAGAR }.singleOrNull()?.let { w -> ordem.indexOf(w.n).takeIf { it >= 0 } }
                 when {
                     p.any { it.n in setOf("todos", "ambos", "all", "both") } -> remover(lista.map { it.id }, ingles)
                     posicao != null && posicao < lista.size -> remover(listOf(lista[posicao].id), ingles)
@@ -469,10 +495,10 @@ class Lembretes(
                 val texto = limpar(l.resto)
                 if (texto.isEmpty()) return null
                 val trecho = "${e.trecho} ${l.trecho}".trim()
-                completar(e.copy(texto = texto, trecho = trecho), QuandoFalado.ler(trecho, agora()), ingles)
+                completar(e.copy(texto = texto, trecho = trecho), QuandoFalado.ler(trecho, agora(), acordar = e.tipo == TipoAviso.ALARME), ingles)
             }
             Falta.QUANDO -> {
-                val l = QuandoFalado.ler("${e.trecho} $frase".trim(), agora(), Modo.RESPOSTA)
+                val l = QuandoFalado.ler("${e.trecho} $frase".trim(), agora(), Modo.RESPOSTA, e.tipo == TipoAviso.ALARME)
                 when {
                     l.semSuporte -> semRepeticao(ingles)
                     l.quando != null -> completar(e, l, ingles)

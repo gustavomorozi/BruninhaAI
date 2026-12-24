@@ -85,7 +85,7 @@ class AcoesCelular(
         // "no celular" diz que é comigo; o que sobra tem de ser um comando inteiro, sem cômodo nem aparelho.
         val t = CELULAR.replace(frase, "").trim()
         val citou = t != frase
-        return relogio(t) ?: bateria(t) ?: lanterna(t, preso) ?: volume(t, citou, preso) ?: midia(t, preso) ?: ajustes(t, preso)
+        return relogio(t) ?: bateria(t) ?: lanterna(t, preso) ?: volume(t, citou, preso) ?: midia(t, citou, preso) ?: ajustes(t, preso)
             ?: abrir(t, pedido.conversa, preso)
     }
 
@@ -169,7 +169,7 @@ class AcoesCelular(
         return resposta("Volume do celular em ${depois.porcento}%.")
     }
 
-    private suspend fun midia(t: String, preso: Boolean): RespostaLocal? {
+    private suspend fun midia(t: String, citou: Boolean, preso: Boolean): RespostaLocal? {
         val comando = when {
             TOCAR.matches(t) -> Midia.TOCAR
             PAUSAR.matches(t) -> Midia.PAUSAR
@@ -177,6 +177,8 @@ class AcoesCelular(
             ANTERIOR.matches(t) -> Midia.ANTERIOR
             else -> return null
         }
+        // Nada tocando aqui: a música deve ser de uma caixa da casa.
+        if (!citou && comando != Midia.TOCAR && !celular.tocando()) return null
         if (preso) return RespostaLocal.DESBLOQUEIE
         if (comando == Midia.PAUSAR && !celular.tocando()) return resposta("Não há nada tocando no celular.")
         val certo = celular.midia(comando)

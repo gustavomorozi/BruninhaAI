@@ -5,6 +5,7 @@ import ai.bruninha.app.nucleo.EstadoTela
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.nucleo.Mensagem
 import ai.bruninha.app.nucleo.Origem
+import ai.bruninha.app.sistema.EscutaService
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,7 +90,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                 Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Aviso(estado.aviso, assistente::fecharAviso)
                     Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
-                    if (altura > 260.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar)
+                    if (altura > 260.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar) { MaosLivres(a.porNome, aoAjustes) }
                     Digitar(enviar, estado.fase, mic.pedir)
                 }
             }
@@ -106,7 +109,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                 }
                 TextoEstado(estado.fase)
                 Aviso(estado.aviso, assistente::fecharAviso)
-                if (altura > 400.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar)
+                if (altura > 400.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar) { MaosLivres(a.porNome, aoAjustes) }
                 Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
                 Digitar(enviar, estado.fase, mic.pedir)
             }
@@ -270,7 +273,7 @@ private fun Vazia(a: Ajustes, aoEnviar: (String) -> Unit, aoAjustes: () -> Unit,
 /** As cápsulas embaixo do orbe. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Controles(fase: Fase, aoMicrofone: () -> Unit, aoParar: () -> Unit) {
+fun Controles(fase: Fase, aoMicrofone: () -> Unit, aoParar: () -> Unit, mais: @Composable () -> Unit = {}) {
     val ouvindo = fase == Fase.OUVINDO
     FlowRow(
         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -278,7 +281,20 @@ fun Controles(fase: Fase, aoMicrofone: () -> Unit, aoParar: () -> Unit) {
     ) {
         Botao(if (ouvindo) "ENVIAR FALA" else "FALAR", aoMicrofone, icone = Icones.Microfone, aceso = ouvindo)
         if (fase != Fase.ESPERA) Botao("PARAR", aoParar, Modifier.testTag("parar"), Tipo.PERIGO, icone = Icones.Parar)
+        mais()
     }
+}
+
+/** Liga e desliga a chamada pelo nome. Na primeira vez falta baixar a voz e permitir: isso fica nos ajustes. */
+@Composable
+private fun MaosLivres(ligado: Boolean, aoAjustes: () -> Unit) {
+    val contexto = LocalContext.current
+    Botao(
+        "MÃOS LIVRES",
+        { if (ligado) EscutaService.desligar(contexto) else if (!EscutaService.ligar(contexto)) aoAjustes() },
+        Modifier.semantics { stateDescription = if (ligado) "Ligado" else "Desligado" },
+        icone = Icones.Microfone, aceso = ligado,
+    )
 }
 
 /** A barra de baixo: microfone, texto e enviar. */
