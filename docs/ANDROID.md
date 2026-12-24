@@ -121,11 +121,19 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
 - A transcrição do Android costuma usar o serviço de voz do fabricante ou do Google, pela internet. Em **Voz** dá
   para pedir a transcrição sem internet ou usar a da casa.
 
+## O que ela nunca faz
+
+- **Não mexe na tela de outros aplicativos.** O Modo Piloto do PC não existe no celular: ele precisaria da permissão de
+  acessibilidade, que alcança tudo o que aparece na tela, inclusive o banco. Cada compilação confere o APK pronto e falha
+  se surgir um serviço de acessibilidade, de captura de tela, de leitura de notificações, ou uma permissão fora da lista
+  ([travas.sh](../android/ci/travas.sh)).
+- **Não abre aplicativo nem site de banco, pagamento ou senhas** que reconheça pelo nome ou pelo pacote.
+- **Não aciona portões, portas e trancas.**
+
 ## Ainda não faz
 
-- **Só a voz do dono**: por enquanto, qualquer voz pode chamar.
-- O que depende do PC: abrir programas, ler a tela, modo Piloto e modo Visão.
-- Ler e-mail, criar evento na agenda e ler a tela. A conversa some ao fechar o aplicativo.
+- Ler e-mail e criar evento na agenda. A conversa some ao fechar o aplicativo.
+- O que é próprio do computador: abrir programas do Windows, modo Piloto e ler a tela.
 
 ## Compilar
 

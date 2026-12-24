@@ -3,12 +3,17 @@ package ai.bruninha.app.sistema
 import ai.bruninha.app.AppBruninha
 import ai.bruninha.app.TelaInicial
 import ai.bruninha.app.R
+import ai.bruninha.app.escuta.Amostra
+import ai.bruninha.app.escuta.CadastroVoz
 import ai.bruninha.app.escuta.DetectaFala
 import ai.bruninha.app.escuta.Dito
 import ai.bruninha.app.escuta.ModeloVoz
+import ai.bruninha.app.escuta.ModeloVozDono
 import ai.bruninha.app.escuta.MotorNome
 import ai.bruninha.app.escuta.MotorVosk
 import ai.bruninha.app.escuta.NomeOuvido
+import ai.bruninha.app.escuta.Veredito
+import ai.bruninha.app.escuta.VozDono
 import ai.bruninha.app.escuta.certeza
 import ai.bruninha.app.nucleo.Fase
 import android.Manifest
@@ -57,6 +62,9 @@ enum class EstadoEscuta(val texto: String) {
 /** O que o teste da tela ouviu. */
 data class OuvidoNoTeste(val texto: String, val nome: Boolean)
 
+/** Uma fala ouvida para o cadastro ou o teste da voz; [amostra] null = não deu para medir. */
+class VozOuvida(val amostra: Amostra?)
+
 /**
  * Fica com o microfone aberto à espera do nome. O som é reconhecido aqui mesmo: não é gravado, não sai do
  * celular e não vai para log. Só depois do nome a conversa comum começa, por [aoChamar].
@@ -74,6 +82,8 @@ class EscutaService : Service() {
     /** Última resposta falada, para não se ouvir. */
     @Volatile private var falado = ""
     @Volatile private var calouEm = Long.MIN_VALUE / 2
+    /** Voz dos pedaços já ouvidos da fala atual; só na thread da escuta. */
+    private var vozDaFala: Amostra? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -208,7 +218,9 @@ class EscutaService : Service() {
         try {
             gravador = g
             if (ocupada || !ativo) return true // mudou enquanto abria
+            prepararVoz(motor)
             motor.procurar(nome.gramatica)
+            vozDaFala = null
             g.startRecording()
             if (g.recordingState != AudioRecord.RECORDSTATE_RECORDING) return false
             avisar(EstadoEscuta.OUVINDO)
@@ -229,12 +241,19 @@ class EscutaService : Service() {
                     if (!falava) while (antes.isNotEmpty()) antes.removeFirst().let { b -> motor.ouvir(b, b.size) }
                     val frase = motor.ouvir(bloco, n)
                     if (frase != null && decidir(frase)) return true
-                    if (acabou) motor.terminar()?.let { if (decidir(it)) return true }
+                    if (acabou) {
+                        motor.terminar()?.let { if (decidir(it)) return true }
+                        if (SystemClock.elapsedRealtime() < vozAte) _vozOuvida.value = VozOuvida(vozDaFala)
+                        vozDaFala = null
+                    }
                 }
                 if (++conferir >= BLOCOS_ENTRE_CONFERENCIAS) {
                     conferir = 0
                     if (pausa() != null) return true
-                    if (!fala.falando) motor.procurar(nome.gramatica) // o nome pode ter mudado nos ajustes
+                    if (!fala.falando) { // o nome e a voz podem ter mudado nos ajustes
+                        prepararVoz(motor)
+                        motor.procurar(nome.gramatica)
+                    }
                 }
             }
             return true
@@ -244,6 +263,16 @@ class EscutaService : Service() {
             g.release()
             // Joga fora o resto da frase, para não emendar com a próxima.
             motor.terminar()
+        }
+    }
+
+    /** O modelo de falante só ocupa memória e processador quando serve: cadastrando, ou filtrando com voz cadastrada. */
+    private fun prepararVoz(motor: MotorNome) {
+        val quer = SystemClock.elapsedRealtime() < vozAte || app.guarda.ajustes.value.soDono && CadastroVoz.ler(this) != null
+        try {
+            motor.falante(if (quer && ModeloVozDono.pronto(this)) ModeloVozDono.pasta(this) else null)
+        } catch (_: IOException) {
+            ModeloVozDono.apagar(this) // estragado: a tela volta a oferecer baixar
         }
     }
 
@@ -262,6 +291,9 @@ class EscutaService : Service() {
 
     /** true = chamou, e o microfone deve ser solto. */
     private fun decidir(dito: Dito): Boolean {
+        val voz = VozDono.juntar(vozDaFala, dito.voz)
+        vozDaFala = voz
+        if (SystemClock.elapsedRealtime() < vozAte) return false // cadastrando: nada é chamado
         if (SystemClock.elapsedRealtime() < testeAte) {
             _teste.value = OuvidoNoTeste(dito.texto, nome.soa(dito) || nome.tem(dito.texto))
             return false
@@ -271,9 +303,14 @@ class EscutaService : Service() {
             certeza = p.certeza()
             p.joinToString(" ") { it.texto }
         } ?: return false
+        // Sem cadastro ou sem modelo, atende como sempre.
+        val cadastro = if (app.guarda.ajustes.value.soDono && ModeloVozDono.pronto(this)) CadastroVoz.ler(this) else null
+        val quem = cadastro?.let { VozDono.julgar(it, voz, CadastroVoz.rigor(this)) }
+        if (quem == Veredito.OUTRO) return false
         if (SystemClock.elapsedRealtime() - calouEm < ECO_MS && NomeOuvido.eEco(dito.texto, falado)) return false
         // Este reconhecedor é pequeno e erra bastante: na dúvida, a conversa comum ouve o pedido de novo.
-        val junto = pedido.takeIf { it.isNotBlank() && certeza >= CERTEZA_DO_PEDIDO }
+        // Curto demais para saber quem é: atende, mas não aproveita o pedido ouvido aqui.
+        val junto = pedido.takeIf { it.isNotBlank() && certeza >= CERTEZA_DO_PEDIDO && quem != Veredito.CURTO }
         calouEm = SystemClock.elapsedRealtime() // segura o microfone fechado até a conversa começar
         principal.postDelayed({ if (ativo) aoChamar(junto) }, SOLTAR_MS)
         return true
@@ -347,6 +384,22 @@ class EscutaService : Service() {
         fun pararTeste() {
             testeAte = 0L
             _teste.value = null
+        }
+
+        private val _vozOuvida = MutableStateFlow<VozOuvida?>(null)
+        /** Só na memória e só durante o cadastro ou o teste da voz. */
+        val vozOuvida: StateFlow<VozOuvida?> = _vozOuvida
+        @Volatile private var vozAte = 0L
+
+        /** Por [ms], cada fala vai para [vozOuvida] em vez de chamar a assistente. */
+        fun ouvirVoz(ms: Long) {
+            _vozOuvida.value = null
+            vozAte = SystemClock.elapsedRealtime() + ms
+        }
+
+        fun pararVoz() {
+            vozAte = 0L
+            _vozOuvida.value = null
         }
 
         fun temMicrofone(c: Context) =

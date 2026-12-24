@@ -215,22 +215,25 @@ class AcoesCelular(
         val site = alvo.replace(" ponto ", ".").replace(" barra ", "/")
         if (SITE.matches(site) && !LOCAL.containsMatchIn(site)) {
             if (proibido(site)) return resposta(FiltroTrancas.RECUSA)
+            if (Bancos.cita(site.replace(Regex("[./-]"), " "))) return resposta(Bancos.RECUSA)
             return livre(preso) { resposta(if (celular.abrirSite("https://$site")) "Abrindo o site." else NAO_ABRIU) }
         }
         if (tipo == "site" || COISA_DA_CASA.containsMatchIn(alvo)) return null
         if (proibido("$artigo $alvo")) return resposta(FiltroTrancas.RECUSA)
-        val achados = parecidos(alvo, celular.apps().filterNot { proibido(it) })
-        if (preso && (achados.isNotEmpty() || tipo.isNotEmpty())) return RespostaLocal.DESBLOQUEIE
+        val parecidos = parecidos(alvo, celular.apps().filterNot { proibido(it) })
+        val achados = parecidos.filterNot { Bancos.eh(it.nome, it.pacote) }
+        if (preso && (parecidos.isNotEmpty() || tipo.isNotEmpty())) return RespostaLocal.DESBLOQUEIE
         return when {
             achados.size == 1 -> abrirApp(achados[0])
             achados.size > 1 -> perguntar(achados.take(4), qual)
+            parecidos.isNotEmpty() -> resposta(Bancos.RECUSA)
             tipo.isNotEmpty() -> resposta("Não achei esse aplicativo no celular.")
             else -> null
         }
     }
 
     private fun abrirApp(app: AppInstalado) =
-        resposta(if (celular.abrirApp(app.pacote)) "Abrindo ${app.nome}." else NAO_ABRIU)
+        if (Bancos.eh(app.nome, app.pacote)) resposta(Bancos.RECUSA) else resposta(if (celular.abrirApp(app.pacote)) "Abrindo ${app.nome}." else NAO_ABRIU)
 
     private fun perguntar(lista: List<AppInstalado>, qual: Int): RespostaLocal {
         opcoes = lista

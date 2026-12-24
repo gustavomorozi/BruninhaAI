@@ -132,15 +132,25 @@ class HabilidadesTest {
         assertTrue(fala("abre o youtube")!!.startsWith("O Android não deixou"))
     }
 
+    @Test fun bancoESenhaNuncaAbrem() {
+        celular.instalados = listOf(AppInstalado("Nubank", "com.nu.production"), AppInstalado("Conta", "com.itau"), AppInstalado("Contatos", "a.contatos"))
+        for (frase in listOf("abre o nubank", "abre a conta", "abre o site nubank.com.br", "abre o site itau.com.br")) {
+            assertEquals(frase, Bancos.RECUSA, fala(frase))
+        }
+        assertEquals(RespostaLocal.DESBLOQUEIE, bloqueado("abre o nubank"))
+        assertTrue(celular.feito.isEmpty())
+        assertEquals("Abrindo Contatos.", fala("abre os contatos"))
+    }
+
     @Test fun naDuvidaPergunta() {
-        celular.instalados = listOf(AppInstalado("Banco Azul", "a.azul"), AppInstalado("Banco Verde", "a.verde"))
-        val pergunta = pedir("abre o banco")!!
+        celular.instalados = listOf(AppInstalado("Rádio Azul", "a.azul"), AppInstalado("Rádio Verde", "a.verde"))
+        val pergunta = pedir("abre o rádio")!!
         assertTrue(pergunta.espera)
-        assertEquals("Achei Banco Azul e Banco Verde. Qual deles?", pergunta.fala)
-        assertEquals("Abrindo Banco Verde.", fala("o segundo", continua = true))
-        pedir("abre o banco")
-        assertEquals("Abrindo Banco Azul.", fala("azul", continua = true))
-        pedir("abre o banco")
+        assertEquals("Achei Rádio Azul e Rádio Verde. Qual deles?", pergunta.fala)
+        assertEquals("Abrindo Rádio Verde.", fala("o segundo", continua = true))
+        pedir("abre o rádio")
+        assertEquals("Abrindo Rádio Azul.", fala("azul", continua = true))
+        pedir("abre o rádio")
         assertNull(runBlocking { acoes.tentar(pedido("azul", conversa = 1), true) })
     }
 
@@ -221,12 +231,12 @@ class HabilidadesTest {
     }
 
     @Test fun bloqueadoNaoPerdeAPergunta() {
-        celular.instalados = listOf(AppInstalado("Banco Azul", "a.azul"), AppInstalado("Banco Verde", "a.verde"))
-        assertEquals(RespostaLocal.DESBLOQUEIE, bloqueado("abre o banco"))
-        pedir("abre o banco")
+        celular.instalados = listOf(AppInstalado("Rádio Azul", "a.azul"), AppInstalado("Rádio Verde", "a.verde"))
+        assertEquals(RespostaLocal.DESBLOQUEIE, bloqueado("abre o rádio"))
+        pedir("abre o rádio")
         assertEquals(RespostaLocal.DESBLOQUEIE, bloqueado("o segundo", continua = true))
         assertTrue(celular.feito.isEmpty())
-        assertEquals("Abrindo Banco Verde.", fala("o segundo", continua = true))
+        assertEquals("Abrindo Rádio Verde.", fala("o segundo", continua = true))
     }
 
     @Test fun previsaoSabeODiaEDeixaOComodoParaACasa() {

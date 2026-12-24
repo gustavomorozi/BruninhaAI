@@ -60,6 +60,14 @@ jobs:
           for f in /tmp/apk/lib/arm64-v8a/lib{vosk,jnidispatch}.so; do
             readelf -lW "$f" | awk '/LOAD/{n++; if ($NF!="0x4000") e=1} END{exit e||!n}' || echo "::warning::sem páginas de 16 KB: $f"
           done
+      - name: Conferir o modelo que reconhece a voz do dono
+        run: |
+          curl -fsSL --retry 3 https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip -o /tmp/falante.zip
+          soma=$(sha256sum /tmp/falante.zip | cut -d' ' -f1); echo "SHA-256 do modelo de falante: $soma"
+          fixa=$(sed -n 's/.*const val SHA256 = "\(.*\)".*/\1/p' app/src/main/java/ai/bruninha/app/escuta/ModeloVozDono.kt)
+          if [ -z "$fixa" ]; then echo "::warning::preencher SHA256 em ModeloVozDono.kt"; else [ "$soma" = "$fixa" ]; fi
+      - name: Travas de banco e de acesso à tela
+        run: bash ci/travas.sh app/build/outputs/apk/release/app-release.apk
       - name: Conferir assinatura e nomear
         run: |
           apk=app/build/outputs/apk/release/app-release.apk

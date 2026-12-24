@@ -99,7 +99,10 @@ fun TelaAjustes(aoVoltar: () -> Unit) {
                         }
                         Secao.VOZ -> SecaoVoz(completo = true)
                         Secao.CASA -> SecaoCasa(completo = true)
-                        Secao.NOME -> SecaoNome()
+                        Secao.NOME -> {
+                            SecaoNome()
+                            SecaoVozDono()
+                        }
                         Secao.LEMBRETES -> SecaoLembretes()
                         Secao.HABILIDADES -> SecaoHabilidades()
                         Secao.SCRIPTS -> SecaoScripts()
