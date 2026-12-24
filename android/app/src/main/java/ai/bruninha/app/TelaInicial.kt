@@ -8,6 +8,7 @@ import ai.bruninha.app.sistema.Sistema
 import ai.bruninha.app.ui.BoasVindas
 import ai.bruninha.app.ui.TelaAjustes
 import ai.bruninha.app.ui.TelaPaineis
+import ai.bruninha.app.ui.TelaCasa
 import ai.bruninha.app.ui.TelaPrincipal
 import ai.bruninha.app.ui.TelaVisao
 import ai.bruninha.app.ui.TemaBruninha
@@ -46,7 +47,8 @@ class TelaInicial : ComponentActivity() {
                     vendo && ajustes.visao -> TelaVisao(estado, ajustes, app.modoVisao) { app.modoVisao.ligado.value = false }
                     tela == "ajustes" -> TelaAjustes { tela = "" }
                     tela == "paineis" -> TelaPaineis(app.caminho, app.assistente::limpar) { tela = "" }
-                    else -> TelaPrincipal(estado, ajustes, aoPaineis = { tela = "paineis" }) { tela = "ajustes" }
+                    tela == "casa" -> TelaCasa(ajustes.haEndereco) { tela = "" }
+                    else -> TelaPrincipal(estado, ajustes, aoPaineis = { tela = "paineis" }, aoCasa = { tela = "casa" }) { tela = "ajustes" }
                 }
             }
         }

@@ -30,6 +30,8 @@ jobs:
         with:
           persist-credentials: false
       - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - name: Trava de portões na página da casa
+        run: node --test ci/casa.test.mjs
       - run: ./gradlew --no-daemon --console=plain --continue testDebugUnitTest lintDebug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

@@ -7,10 +7,7 @@ import ai.bruninha.app.nucleo.Mensagem
 import ai.bruninha.app.nucleo.Origem
 import ai.bruninha.app.sistema.EscutaService
 import ai.bruninha.app.sistema.EstadoEscuta
-import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -76,7 +73,7 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit) {
+fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoCasa: () -> Unit, aoAjustes: () -> Unit) {
     TelaAcesa(estado.fase)
     val assistente = app().assistente
     val p = LocalPaleta.current
@@ -94,7 +91,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
         if (deitado) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Topo(a, aoPaineis, aoAjustes, estreito = true)
+                    Topo(a, aoPaineis, aoCasa, aoAjustes, estreito = true)
                     if (altura > 220.dp) {
                         Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).anelDoPrazo(estado).padding(6.dp))
                     }
@@ -113,7 +110,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Topo(a, aoPaineis, aoAjustes)
+                Topo(a, aoPaineis, aoCasa, aoAjustes)
                 if (altura > 480.dp) {
                     // Sem conversa ainda, a orbe ocupa o palco.
                     val vazia = estado.mensagens.isEmpty() && estado.parcial.isEmpty()
@@ -143,7 +140,7 @@ private fun acaoDoMicrofone(fase: Fase) = when (fase) {
 }
 
 @Composable
-private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit, estreito: Boolean = false) {
+private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoCasa: () -> Unit, aoAjustes: () -> Unit, estreito: Boolean = false) {
     val nome = a.nome
     val contexto = LocalContext.current
     val p = LocalPaleta.current
@@ -164,7 +161,7 @@ private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit, estre
             // Com os quatro botões ao lado, o rótulo quebraria letra por letra.
             if (!estreito) Text("INTERFACE NEURAL", color = p.fraco, style = Letra.rotulo.copy(letterSpacing = 0.05.em), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (a.haEndereco.isNotEmpty()) BotaoIcone(Icones.Casa, "Abrir a tela da casa", { abrirCasa(contexto, a.haEndereco) })
+        if (a.haEndereco.isNotEmpty()) BotaoIcone(Icones.Casa, "Abrir a tela da casa", { if (podeAbrirCasaAqui()) aoCasa() else abrirCasaFora(contexto, a.haEndereco) })
         if (a.visao) {
             val app = app()
             BotaoIcone(Icones.Camera, "Modo Visão", { app.modoVisao.ligado.value = true })
@@ -172,16 +169,6 @@ private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit, estre
         BotaoIcone(Icones.Paineis, "Painéis", aoPaineis)
         BotaoIcone(Icones.Ajustes, "Ajustes", aoAjustes)
     }
-}
-
-/**
- * A tela da casa abre fora daqui: no aplicativo oficial do Home Assistant ou, sem ele, no navegador. Dentro do app
- * ela daria acesso a portões e trancas, que aqui ficam bloqueados.
- */
-private fun abrirCasa(c: Context, endereco: String) {
-    val oficial = listOf("io.homeassistant.companion.android", "io.homeassistant.companion.android.minimal")
-        .firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it) }
-    c.abrir(oficial ?: Intent(Intent.ACTION_VIEW, Uri.parse(endereco)))
 }
 
 fun textoDaFase(fase: Fase) = when (fase) {
