@@ -107,7 +107,7 @@ fun TelaVisao(estado: EstadoTela, a: Ajustes, modo: ModoVisao, aoSair: () -> Uni
                 Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(56.dp))
                 Column(Modifier.weight(1f)) {
                     Rotulo("Visão")
-                    TextoEstado(estado.fase)
+                    TextoEstado(estado.fase, resta = estado.resta)
                 }
                 BotaoIcone(Icones.Fechar, "Sair do Modo Visão", aoSair)
             }

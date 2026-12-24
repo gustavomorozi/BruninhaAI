@@ -44,7 +44,7 @@ fun RedeSobreposta(
             Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(orbeDp.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(nome, color = p.acento, style = Letra.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextoEstado(estado.fase)
+                TextoEstado(estado.fase, resta = estado.resta)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (estado.fase == Fase.ESPERA || estado.fase == Fase.OUVINDO) {
                         val ouvindo = estado.fase == Fase.OUVINDO

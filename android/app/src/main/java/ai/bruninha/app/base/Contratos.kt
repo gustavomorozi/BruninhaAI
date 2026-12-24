@@ -42,6 +42,12 @@ data class Ajustes(
     val cidade: String = "",
     /** Depois de responder a um pedido falado, por quantos segundos ouve de novo sem toque; 0 = não ouve. */
     val seguirS: Int = 8,
+    /** O mesmo, quando a resposta dela termina em pergunta; 0 = não ouve. */
+    val respostaS: Int = 12,
+    /** Falar o nome enquanto ela responde a interrompe. Só com [porNome]. */
+    val interromper: Boolean = true,
+    /** Como no PC: quem conversa é o assistente da casa, com os modelos dele; o provedor de IA fica de reserva. */
+    val conversaPelaCasa: Boolean = false,
     /** Id em ia.Provedores usado se o principal falhar; vazio = nenhum. */
     val reserva: String = "",
     val reservaModelo: String = "",

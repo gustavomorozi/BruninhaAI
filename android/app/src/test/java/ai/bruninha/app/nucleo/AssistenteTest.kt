@@ -242,7 +242,9 @@ class AssistenteTest {
         a.tocarMicrofone()
         escuta(Escuta.Final("e quando foi?"))
         assertEquals(Fase.OUVINDO, a.estado.value.fase)
-        escuta(Escuta.Final(""))
+        escuta(Escuta.Final("")) // o Android desistiu antes do prazo: abre de novo
+        assertEquals(Fase.OUVINDO, a.estado.value.fase)
+        testScheduler.advanceTimeBy(13_000)
         assertEquals(Fase.ESPERA, a.estado.value.fase)
         assertEquals(null, a.estado.value.aviso)
     }
@@ -252,6 +254,60 @@ class AssistenteTest {
         assertEquals(Fase.OUVINDO, a.estado.value.fase)
         testScheduler.advanceTimeBy(9_000)
         assertEquals(Fase.ESPERA, a.estado.value.fase)
+    }
+
+    @Test fun chegaCalaSemResponder() = caso { a ->
+        a.chamar("quem descobriu o Brasil?")
+        val antes = a.estado.value.mensagens.size
+        escuta(Escuta.Final("chega"))
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        a.chamar("para")
+        assertEquals(antes, a.estado.value.mensagens.size)
+    }
+
+    @Test fun ordemPelaMetadeEsperaOResto() = caso { a ->
+        a.tocarMicrofone()
+        escuta(Escuta.Final("liga a"))
+        assertTrue(pedidosCasa.isEmpty())
+        assertEquals(Fase.OUVINDO, a.estado.value.fase)
+        escuta(Escuta.Final("luz da sala"))
+        assertEquals(listOf("liga a luz da sala"), pedidosCasa)
+        a.parar()
+        a.chamar("liga")
+        testScheduler.advanceTimeBy(6_000)
+        assertEquals("liga", pedidosCasa.last())
+        a.parar()
+    }
+
+    @Test fun trancaEmDuasMetadesNaoSai() = caso { a ->
+        a.chamar("abre o")
+        escuta(Escuta.Final("portão"))
+        assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
+        a.parar()
+    }
+
+    @Test fun meEscutaEConversaNova() = caso { a ->
+        a.chamar("me escuta")
+        assertEquals(Conversa.PODE_FALAR, a.ultima.texto)
+        assertEquals(Conversa.ESCUTA_S, a.estado.value.resta)
+        a.enviar("quem descobriu o Brasil?")
+        a.enviar("nova conversa")
+        a.enviar("e quando foi?")
+        assertEquals(1, pedidosIa.last().size)
+    }
+
+    @Test fun conversaPelaCasaComAIaDeReserva() = caso { a ->
+        guarda.mudar { it.copy(conversaPelaCasa = true) }
+        daCasa = RespostaCasa.Respondeu("Foi Cabral. Quer saber mais?", true)
+        a.enviar("quem descobriu o Brasil?")
+        assertEquals(Origem.CASA, a.ultima.origem)
+        assertTrue(pedidosIa.isEmpty())
+        daCasa = RespostaCasa.NaoEntendeu
+        a.enviar("sim, conta")
+        assertEquals(Origem.IA, a.ultima.origem)
+        a.enviar("abre o portão")
+        assertEquals(2, pedidosCasa.size)
+        assertEquals(1, pedidosIa.size)
     }
 
     @Test fun emCriseNaoDependeDaIa() = caso { a ->

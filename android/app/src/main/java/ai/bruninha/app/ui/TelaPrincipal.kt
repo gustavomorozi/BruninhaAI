@@ -6,6 +6,7 @@ import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.nucleo.Mensagem
 import ai.bruninha.app.nucleo.Origem
 import ai.bruninha.app.sistema.EscutaService
+import ai.bruninha.app.sistema.EstadoEscuta
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -89,7 +90,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                     if (altura > 220.dp) {
                         Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
                     }
-                    TextoEstado(estado.fase)
+                    TextoEstado(estado.fase, resta = estado.resta)
                 }
                 Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Aviso(estado.aviso, assistente::fecharAviso)
@@ -111,7 +112,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                     val parte = (if (vazia) 0.46f else 0.38f) - if (altura < 680.dp) 0.12f else 0f
                     Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(a.nome, estado.fase, mic.pedir))
                 }
-                TextoEstado(estado.fase)
+                TextoEstado(estado.fase, resta = estado.resta)
                 Aviso(estado.aviso, assistente::fecharAviso)
                 if (altura > 400.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar) { MaosLivres(a.porNome, aoAjustes) }
                 Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
@@ -183,8 +184,16 @@ fun textoDaFase(fase: Fase) = when (fase) {
 }
 
 @Composable
-fun TextoEstado(fase: Fase, modifier: Modifier = Modifier) {
+fun TextoEstado(fase: Fase, modifier: Modifier = Modifier, resta: Int = 0) {
     val p = LocalPaleta.current
+    val escuta by EscutaService.estado.collectAsStateWithLifecycle()
+    val texto = when {
+        fase == Fase.OUVINDO && resta > 0 -> "Ouvindo · continuação ${resta}s"
+        fase != Fase.ESPERA -> textoDaFase(fase)
+        escuta == EstadoEscuta.OUVINDO || escuta == EstadoEscuta.OCUPADA -> "Aguardando “${ajustes().nome}”"
+        escuta == EstadoEscuta.ABRINDO -> "Ligando o microfone…"
+        else -> textoDaFase(fase)
+    }
     Row(
         // "Ouvindo" dito em voz alta entraria no microfone.
         modifier.semantics(mergeDescendants = true) { if (fase == Fase.PENSANDO) liveRegion = LiveRegionMode.Polite },
@@ -192,7 +201,7 @@ fun TextoEstado(fase: Fase, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).brilho(p.acento, 4.dp, 10.dp).clip(CircleShape).background(p.acento))
-        Rotulo(textoDaFase(fase))
+        Rotulo(texto)
     }
 }
 

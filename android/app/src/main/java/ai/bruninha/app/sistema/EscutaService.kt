@@ -81,6 +81,8 @@ class EscutaService : Service() {
     @Volatile private var nome = NomeOuvido("")
     /** Última resposta falada, para não se ouvir. */
     @Volatile private var falado = ""
+    /** Ela está falando e pode ser interrompida: o microfone fica aberto, e o que soa como ela mesma não conta. */
+    @Volatile private var falando = false
     @Volatile private var calouEm = Long.MIN_VALUE / 2
     /** Voz dos pedaços já ouvidos da fala atual; só na thread da escuta. */
     private var vozDaFala: Amostra? = null
@@ -124,9 +126,12 @@ class EscutaService : Service() {
             },
             app.escopo.launch {
                 app.assistente.estado.collect { e ->
-                    val agora = e.fase != Fase.ESPERA
                     if (e.fase == Fase.FALANDO) falado = e.mensagens.lastOrNull()?.texto.orEmpty()
-                    if (ocupada && !agora) calouEm = SystemClock.elapsedRealtime()
+                    // Se a resposta cita o nome, ela se interromperia sozinha.
+                    val antes = falando
+                    falando = e.fase == Fase.FALANDO && app.guarda.ajustes.value.interromper && !nome.tem(falado)
+                    val agora = e.fase != Fase.ESPERA && !falando
+                    if (!agora && (ocupada || antes && !falando)) calouEm = SystemClock.elapsedRealtime()
                     ocupada = agora
                     // Na hora: o reconhecimento da conversa vai abrir o microfone em seguida.
                     if (agora) runCatching { gravador?.stop() }
@@ -307,7 +312,7 @@ class EscutaService : Service() {
         val cadastro = if (app.guarda.ajustes.value.soDono && ModeloVozDono.pronto(this)) CadastroVoz.ler(this) else null
         val quem = cadastro?.let { VozDono.julgar(it, voz, CadastroVoz.rigor(this)) }
         if (quem == Veredito.OUTRO) return false
-        if (SystemClock.elapsedRealtime() - calouEm < ECO_MS && NomeOuvido.eEco(dito.texto, falado)) return false
+        if ((falando || SystemClock.elapsedRealtime() - calouEm < ECO_MS) && NomeOuvido.eEco(dito.texto, falado)) return false
         // Este reconhecedor é pequeno e erra bastante: na dúvida, a conversa comum ouve o pedido de novo.
         // Curto demais para saber quem é: atende, mas não aproveita o pedido ouvido aqui.
         val junto = pedido.takeIf { it.isNotBlank() && certeza >= CERTEZA_DO_PEDIDO && quem != Veredito.CURTO }

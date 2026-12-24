@@ -80,7 +80,7 @@ fun PainelRapido(
                         nome, Modifier.semantics { heading() }, color = p.acento, style = Letra.titulo,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    TextoEstado(estado.fase)
+                    TextoEstado(estado.fase, resta = estado.resta)
                 }
                 BotaoIcone(Icones.Abrir, "Abrir o aplicativo", aoAbrirApp)
                 BotaoIcone(Icones.Fechar, "Fechar", aoFechar)

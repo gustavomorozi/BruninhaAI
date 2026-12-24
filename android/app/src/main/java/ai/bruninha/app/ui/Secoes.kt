@@ -355,6 +355,17 @@ fun SecaoVoz(completo: Boolean) {
                 vazio = "Por ${a.seguirS} segundos",
             )
             Nota("Depois de responder a um pedido falado, ela ouve de novo por esse tempo, sem você tocar em nada.")
+            Escolha(
+                "Quando ela pergunta",
+                listOf(0, 8, 12, 20, 30).map { s -> Opcao("$s", if (s == 0) "O mesmo tempo de cima" else "Espera $s segundos") },
+                "${a.respostaS}",
+                { v -> app.guarda.mudar { it.copy(respostaS = v.toInt()) } },
+                vazio = "Espera ${a.respostaS} segundos",
+            )
+            Interruptor(
+                "Interromper pela voz", a.interromper, { v -> app.guarda.mudar { it.copy(interromper = v) } },
+                "Com “Chamar pelo nome” ligado, diga “${a.nome}, para” enquanto ela fala, ou já faça outro pedido.",
+            )
         }
     }
 
@@ -761,7 +772,14 @@ fun SecaoConversa(pendencia: Pendencia? = null) {
     Registrar(pendencia, pendente) { buscar() }
 
     Painel("Conversa por IA") {
-        Nota("Para conversar sobre qualquer assunto. A IA nunca aciona nada na casa.")
+        if (a.haEndereco.isNotEmpty()) {
+            Interruptor(
+                "Conversar pela casa", a.conversaPelaCasa, { v -> app.guarda.mudar { it.copy(conversaPelaCasa = v) } },
+                "Igual ao programa do PC: quem responde é o assistente da casa, com os modelos e as reservas escolhidos em Casa. " +
+                    "O provedor abaixo entra só se ela falhar.",
+            )
+        }
+        Nota("Para conversar sobre qualquer assunto. O provedor daqui nunca aciona nada na casa.")
         Escolha(
             "Provedor",
             listOf(Opcao("", "Nenhum", "Só os pedidos da casa")) + Provedores.lista.map { Opcao(it.id, it.nome) },

@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.4.2).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.5.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -55,6 +55,16 @@ aberto, com o aviso do Android e uma notificação, e isso gasta mais bateria. S
 notificação para voltar a ouvir: o Android não deixa o microfone voltar sozinho. Qualquer voz pode chamar, a não ser que você ligue
 **Só a minha voz**: ela grava uma medida da sua voz no aparelho (não o som) e ignora as outras. Ajuda contra a TV e as
 visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
+
+### Conversar, como no programa do PC
+
+- **Aguardando “nome”** aparece quando ela só espera ser chamada. Depois de responder, a tela mostra **Ouvindo · continuação** com os
+  segundos em que você ainda pode falar sem dizer o nome. Se ela terminou com uma pergunta, esse tempo é maior.
+- **"Para"**, **"chega"** ou **"silêncio"** calam, sem resposta. Com **Interromper pela voz**, diga o nome enquanto ela fala.
+- **"Me escuta"**: ela responde "Pode falar." e ouve por 15 segundos. **"Nova conversa"** esquece o assunto atual.
+- Uma ordem que para no meio ("liga o...") espera 5 segundos pelo resto.
+- **Conversar pela casa** (em Conversa): quem responde é o assistente do seu Home Assistant, com os modelos e as reservas escolhidos em
+  Casa. O provedor de IA do app entra se ele falhar. O assistente da casa pode acionar o que você expôs a ele; a trava de portões vale antes.
 
 ### O que ela faz no celular
 
@@ -125,7 +135,8 @@ bloqueada. Em Ajustes, no mesmo lugar, dá para desligar e escolher a transparê
    Se você falou, o áudio já passou pelo serviço de voz escolhido, que é quem escreve o texto.
 2. **Pedido da casa** ("liga a luz") vai só ao Home Assistant: primeiro as frases prontas, depois o agente escolhido.
    Se falhar, ela diz que falhou. O pedido não passa para a IA de conversa.
-3. **O resto** é tentado como frase pronta da casa (para as frases que você criou) e depois vai ao provedor de IA.
+3. **O resto** é tentado como frase pronta da casa (para as frases que você criou) e depois vai ao provedor de IA. Com **Conversar pela casa**, vai
+   primeiro ao assistente da casa.
    Essa IA só conversa: não tem como acionar nada. Se a casa não responder, a conversa deixa de tentá-la por 3 minutos.
 
 "Mas a casa não confirmou" quer dizer que o agente **disse** que fez, e o Home Assistant não mostrou o

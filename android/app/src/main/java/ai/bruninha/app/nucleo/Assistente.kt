@@ -52,6 +52,8 @@ data class EstadoTela(
     val aviso: String? = null,
     /** Pedido que espera a tela ser desbloqueada; o painel pede o desbloqueio e o reenvia. */
     val aguardaDesbloqueio: String? = null,
+    /** Segundos que faltam para falar sem dizer o nome; 0 = sem prazo correndo. */
+    val resta: Int = 0,
 )
 
 /**
@@ -97,6 +99,11 @@ class Assistente(
     private var voltas = 0
     /** O que já foi dito à casa enquanto ela só pergunta de volta. */
     private var ditoACasa = ""
+    /** A última resposta da casa foi conversa: a próxima fala volta a passar pelas funções do celular. */
+    private var soConversaNaCasa = false
+    /** Ordem que parou no meio ("liga o..."), à espera do resto. */
+    private var metade = ""
+    private var jaRepetiu = false
     /** O pedido que espera o desbloqueio e até quando ele vale. */
     private var preso: Pedido? = null
 
@@ -117,16 +124,30 @@ class Assistente(
     fun chamar(pedido: String?) {
         if (_estado.value.fase == Fase.OUVINDO || _estado.value.fase == Fase.PENSANDO) return
         voltas = 0
+        val nome = guarda.ajustes.value.nome
         if (!pedido.isNullOrBlank()) {
-            enviar(pedido, porVoz = true)
+            when {
+                Conversa.mandaCalar(pedido, nome) -> parar()
+                Conversa.pelaMetade(pedido, nome) -> {
+                    parar()
+                    esperarResto(pedido)
+                }
+                else -> enviar(pedido, porVoz = true)
+            }
         } else {
             parar()
             ouvir()
         }
     }
 
-    /** [seguindo]: continua a conversa sem toque; o silêncio encerra sem aviso. */
-    private fun ouvir(seguindo: Boolean = false) {
+    private fun esperarResto(comeco: String) {
+        metade = comeco
+        ouvir(seguindo = true, segundos = Conversa.RESTO_S)
+        _estado.update { it.copy(parcial = comeco) }
+    }
+
+    /** [seguindo]: continua a conversa sem toque, por [segundos]; o silêncio encerra sem aviso. */
+    private fun ouvir(seguindo: Boolean = false, segundos: Int = 0) {
         if (!ouvido.disponivel()) {
             if (!seguindo) avisar("Este aparelho não tem reconhecimento de voz. Você pode digitar.")
             return
@@ -136,33 +157,63 @@ class Assistente(
         avisarEscuta(true)
         limite?.cancel()
         limite = if (!seguindo) null else escopo.launch {
-            delay(a.seguirS * 1000L)
-            if (_estado.value.fase == Fase.OUVINDO) parar()
+            for (s in segundos downTo 1) {
+                _estado.update { it.copy(resta = s) }
+                delay(1000)
+            }
+            if (_estado.value.fase == Fase.OUVINDO) acabouOPrazo()
         }
+        abrirOuvido(a, seguindo)
+    }
+
+    /** Ninguém completou a ordem: vai como estava. */
+    private fun acabouOPrazo() {
+        val m = metade
+        if (m.isEmpty()) parar() else enviar(m, porVoz = true)
+    }
+
+    private fun comecouAFalar() {
+        limite?.cancel() // só o silêncio encerra; quem está falando termina
+        _estado.update { it.copy(resta = 0) }
+    }
+
+    private fun abrirOuvido(a: Ajustes, seguindo: Boolean) {
         ouvido.ouvir(a.idioma, a.ouvirSemInternet) { e ->
             if (_estado.value.fase != Fase.OUVINDO) return@ouvir
             when (e) {
                 is Escuta.Nivel -> _estado.update { it.copy(nivel = e.valor) }
-                Escuta.Comecou -> limite?.cancel() // só o silêncio encerra; quem está falando termina
+                Escuta.Comecou -> comecouAFalar()
                 is Escuta.Parcial -> {
-                    limite?.cancel()
-                    _estado.update { it.copy(parcial = e.texto) }
+                    comecouAFalar()
+                    _estado.update { it.copy(parcial = "$metade ${e.texto}".trim()) }
                 }
                 is Escuta.Erro -> {
                     avisarEscuta(false)
                     descansar()
                     if (!seguindo) avisar(e.mensagem)
                 }
-                is Escuta.Final -> {
-                    avisarEscuta(false, e.texto.length)
-                    descansar()
-                    if (e.texto.isNotBlank()) {
-                        enviar(e.texto, porVoz = true)
-                    } else if (!seguindo) {
-                        avisar("Não ouvi nada. Toque no microfone e fale de novo.")
-                    }
-                }
+                is Escuta.Final -> ouviu(e.texto, a, seguindo)
             }
+        }
+    }
+
+    private fun ouviu(texto: String, a: Ajustes, seguindo: Boolean) {
+        if (texto.isBlank() && seguindo && limite?.isActive == true) {
+            abrirOuvido(a, true) // o reconhecimento do Android desiste antes do prazo
+            return
+        }
+        limite?.cancel()
+        avisarEscuta(false, texto.length)
+        val antes = metade
+        metade = ""
+        descansar()
+        val fala = "$antes $texto".trim()
+        when {
+            fala.isEmpty() -> if (!seguindo) avisar("Não ouvi nada. Toque no microfone e fale de novo.")
+            // Com uma pergunta em aberto, "cancela" é resposta para quem perguntou.
+            esperando == null && Conversa.mandaCalar(fala, a.nome) -> Unit
+            antes.isEmpty() && esperando == null && Conversa.pelaMetade(fala, a.nome) -> esperarResto(fala)
+            else -> enviar(fala, porVoz = true)
         }
     }
 
@@ -200,13 +251,26 @@ class Assistente(
             }
             caminho.fim(turno)
             descansar()
+            val segundos = prazoParaResponder(resposta, a)
             val basta = voltas >= if (esperando != null) VOLTAS_MONTANDO else VOLTAS
             val liberada = a.casaBloqueada || !bloqueado()
-            if (porVoz && falou && a.seguirS > 0 && !basta && liberada && preso == null && podeSeguir()) {
+            if (porVoz && falou && segundos > 0 && !basta && liberada && preso == null && podeSeguir()) {
                 voltas++
                 tarefa = null // senão ouvir() e parar() cancelariam a si mesmos
-                ouvir(seguindo = true)
+                ouvir(seguindo = true, segundos = segundos)
             }
+        }
+    }
+
+    /** Por quantos segundos a próxima fala vale sem o nome. Quem ouviu uma pergunta ganha mais tempo. */
+    private fun prazoParaResponder(resposta: String, a: Ajustes): Int {
+        val repetir = Conversa.pedeRepetir(resposta) && !jaRepetiu // uma vez só: com barulho, pediria para sempre
+        jaRepetiu = Conversa.pedeRepetir(resposta)
+        return when {
+            resposta == Conversa.PODE_FALAR -> Conversa.ESCUTA_S
+            a.respostaS > 0 && esperando != null -> maxOf(a.respostaS, Conversa.MONTANDO_S)
+            Conversa.terminaEmPergunta(resposta) || repetir -> maxOf(a.respostaS, a.seguirS)
+            else -> a.seguirS
         }
     }
 
@@ -217,6 +281,7 @@ class Assistente(
         tarefa?.cancel()
         tarefa = null
         limite?.cancel()
+        metade = ""
         ouvido.cancelar()
         voz.calar()
         caminho.parar()
@@ -238,6 +303,7 @@ class Assistente(
         numeroDaConversa++
         esperando = null
         ditoACasa = ""
+        soConversaNaCasa = false
         casa.esquecerConversa()
     }
 
@@ -257,15 +323,17 @@ class Assistente(
 
     fun fecharAviso() = _estado.update { it.copy(aviso = null) }
 
-    private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean, porVoz: Boolean, travada: Boolean): Pair<Origem, String> {
+    private suspend fun responder(pedido: String, anterior: String, perguntaDaCasa: Boolean, porVoz: Boolean, travada: Boolean): Pair<Origem, String> {
         val a = guarda.ajustes.value
         if (travada != conversaBloqueada) {
             // Quem pega o celular bloqueado não continua a conversa de quem o desbloqueou.
             conversaBloqueada = travada
             esquecer()
         }
-        val antes = if (respondeACasa) ditoACasa else ""
+        val antes = if (perguntaDaCasa) ditoACasa else ""
+        val respondeACasa = perguntaDaCasa && !soConversaNaCasa
         ditoACasa = ""
+        soConversaNaCasa = false
         // A ordem partida ("abre o..." "Qual?" "o da esquerda") vale pela frase inteira.
         val partida = antes.isNotEmpty() && withContext(fundo) { filtro.recusa("$antes $pedido", a.nome, "") }
         if (partida || withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) {
@@ -276,6 +344,11 @@ class Assistente(
             esperando = null
             return Origem.APP to it
         }
+        if (Conversa.querNova(pedido, a.nome)) {
+            esquecer()
+            return Origem.APP to Conversa.NOVA
+        }
+        if (porVoz && esperando == null && Conversa.pedeEscuta(pedido, a.nome)) return Origem.APP to Conversa.PODE_FALAR
         noCelular(PedidoLocal(pedido, a.nome, a.idioma, porVoz, numeroDaConversa, travada), respondeACasa)?.let { return Origem.APP to it }
         val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to lerAcessoIa(a, a.provedor, a.modelo) }
 
@@ -283,8 +356,17 @@ class Assistente(
             acesso ?: return Origem.APP to SEM_CASA
             return pedirACasa(acesso, pedido, antes, a)
         }
-        if (acesso != null && acessoIa == null) return pedirACasa(acesso, pedido, antes, a)
-        if (acesso != null && casaFora?.let { (qual, ate) -> qual == acesso && agora() < ate } != true) {
+        if (acesso != null && acessoIa == null && !a.conversaPelaCasa) return pedirACasa(acesso, pedido, antes, a)
+        val casaResponde = acesso != null && casaFora?.let { (qual, ate) -> qual == acesso && agora() < ate } != true
+        if (a.conversaPelaCasa && acesso != null && casaResponde) {
+            val r = naCasa(acesso, pedido, antes, a)
+            // A IA daqui não aciona nada: passar a conversa para ela não repete o que a casa possa ter feito.
+            if (r is RespostaCasa.Respondeu || r == RespostaCasa.Bloqueado || acessoIa == null) {
+                soConversaNaCasa = true
+                return Origem.CASA to dizer(r)
+            }
+            if (r == RespostaCasa.NaoConectou) casaFora = acesso to agora() + DESCANSO
+        } else if (acesso != null && casaResponde) {
             // Pode ser uma frase que a pessoa criou na casa ("hora do filme").
             when (val r = caminho.etapa(TipoEtapa.CASA, "Frases da casa", ::daCasa) { casa.fraseFixa(acesso, pedido, a.idioma) }) {
                 // Fora de casa, a conversa não espera a casa a cada fala.
@@ -336,12 +418,15 @@ class Assistente(
         return null
     }
 
-    private suspend fun pedirACasa(acesso: Acesso, pedido: String, antes: String, a: Ajustes): Pair<Origem, String> {
+    private suspend fun pedirACasa(acesso: Acesso, pedido: String, antes: String, a: Ajustes): Pair<Origem, String> =
+        Origem.CASA to dizer(naCasa(acesso, pedido, antes, a))
+
+    private suspend fun naCasa(acesso: Acesso, pedido: String, antes: String, a: Ajustes): RespostaCasa {
         val r = caminho.etapa(TipoEtapa.CASA, a.haAgente.ifEmpty { "Assistente da casa" }, ::daCasa) {
             casa.pedir(acesso, pedido, a.idioma, a.haAgente)
         }
         ditoACasa = "$antes $pedido".trim().takeLast(MAXIMO)
-        return Origem.CASA to dizer(r)
+        return r
     }
 
     private fun desbloqueie(pedido: String, porVoz: Boolean): String {
@@ -403,7 +488,7 @@ class Assistente(
 
     private fun avisar(texto: String) = _estado.update { it.copy(aviso = texto) }
 
-    private fun descansar() = _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "") }
+    private fun descansar() = _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "", resta = 0) }
 
     companion object {
         const val MAXIMO = 1000
