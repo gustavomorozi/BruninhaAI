@@ -153,3 +153,66 @@ export class Freio {
     this.ate = this.seguidas < 3 ? 0 : agora + Math.min(5000 * 2 ** (this.seguidas - 3), 60000);
   }
 }
+
+const plano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Ainda há voz no microfone? Compara o último instante com o ponto mais alto dos últimos segundos. */
+export function aindaFala(buf: Float32Array, pos: number, rate: number): boolean {
+  const j = Math.floor(rate / 10);
+  const vol = (n: number) => volumeRecente(buf, pos - n * j, j); // n décimos de segundo atrás
+  let pico = 0;
+  for (let n = 0; n < 40 && pos - n * j > j; n++) pico = Math.max(pico, vol(n));
+  let agora = 0;
+  for (let n = 0; n < 5; n++) agora = Math.max(agora, vol(n));
+  return agora > Math.max(0.008, pico * 0.3);
+}
+
+/**
+ * Quando a frase acabou. O navegador reenvia o mesmo texto depois que a pessoa para: isso não
+ * recomeça a pausa. E o texto final que chega depois da decisão não vira um segundo pedido.
+ */
+export class FimDaFala {
+  static readonly TETO_MS = 1500; // TV ligada nunca se cala: não espera o silêncio para sempre
+  private texto = '';
+  private prazo = 0;
+  private idos = new Map<number, string>(); // resultados já decididos, e o que diziam
+  private abertos = new Map<number, string>();
+
+  /** O que há de novo no resultado `i` do navegador. */
+  novo(i: number, t: string, final: boolean): string {
+    if (final) this.abertos.delete(i);
+    else this.abertos.set(i, t);
+    const antes = this.idos.get(i);
+    if (antes === undefined) return t;
+    if (final) this.idos.delete(i);
+    // conta palavras já normalizadas: "ar-condicionado" pode voltar como "ar condicionado"
+    let faltam = antes.split(' ').length;
+    const resto = t
+      .trim()
+      .split(/\s+/)
+      .filter((p) => (faltam > 0 ? ((faltam -= plano(p) ? plano(p).split(' ').length : 0), false) : true))
+      .join(' ');
+    return antes.endsWith(plano(resto)) ? '' : resto;
+  }
+
+  /** Texto ouvido agora. Devolve em quanto tempo (ms) decidir. */
+  ouviu(texto: string, agora: number, pausa: number): number {
+    const t = plano(texto);
+    if (t !== this.texto || !this.prazo) this.prazo = agora + pausa;
+    this.texto = t;
+    return Math.max(0, this.prazo - agora);
+  }
+
+  /** Venceu a pausa: espera mais um pouco se ainda há voz e o texto está atrasado. 0: pode decidir. */
+  segura(agora: number, falando: boolean): number {
+    return falando && agora < this.prazo + FimDaFala.TETO_MS ? 250 : 0;
+  }
+
+  /** Decidiu: o que ainda ia mudar já foi usado. */
+  decidiu() {
+    for (const [i, t] of this.abertos) this.idos.set(i, plano(t));
+    this.abertos.clear();
+    this.texto = '';
+    this.prazo = 0;
+  }
+}

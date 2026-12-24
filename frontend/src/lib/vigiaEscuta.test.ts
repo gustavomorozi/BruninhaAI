@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nomeSolto, Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
+import { aindaFala, FimDaFala, nomeSolto, Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
 import { pedido } from './marca';
 
 const FALA = 0.05;
@@ -116,4 +116,38 @@ it('fora da espera, o modelo local descansa quando a conversa não é com ela', 
 it('nome inventado no barulho não acorda ninguém', () => {
   for (const t of ['Bruninha', 'Bruninha Bruninha Bruninha.', 'e aí, tudo bem?', '']) expect(nomeSolto(pedido(t))).toBe(true);
   expect(nomeSolto(pedido('Bruninha, desliga a TV'))).toBe(false);
+});
+
+describe('fim da fala', () => {
+  it('o mesmo texto reenviado não recomeça a pausa; texto novo recomeça', () => {
+    const f = new FimDaFala();
+    expect(f.ouviu('Bruninha ligar a luz', 1000, 1600)).toBe(1600);
+    expect(f.ouviu('bruninha, ligar a luz.', 2200, 1600)).toBe(400);
+    expect(f.ouviu('Bruninha ligar a luz do quarto', 2300, 1600)).toBe(1600);
+  });
+  it('voz atrasada segura a decisão, com teto', () => {
+    const f = new FimDaFala();
+    f.ouviu('ligar', 0, 1600);
+    expect(f.segura(1600, true)).toBeGreaterThan(0);
+    expect(f.segura(1600, false)).toBe(0);
+    expect(f.segura(1600 + FimDaFala.TETO_MS, true)).toBe(0);
+  });
+  it('texto final que chega depois da decisão não vira outro pedido', () => {
+    const f = new FimDaFala();
+    expect(f.novo(0, 'Bruninha ligar ar-condicionado', false)).toBe('Bruninha ligar ar-condicionado');
+    f.decidiu();
+    expect(f.novo(0, 'Bruninha ligar ar condicionado', true)).toBe('');
+    expect(f.novo(1, 'desligar a TV', false)).toBe('desligar a TV');
+  });
+  it('o que foi dito a mais continua valendo', () => {
+    const f = new FimDaFala();
+    f.novo(0, 'Bruninha ligar luz', false);
+    f.decidiu();
+    expect(f.novo(0, 'Bruninha ligar luz do quarto', false)).toBe('do quarto');
+  });
+  it('sabe se ainda há voz no microfone', () => {
+    const som = (fim: number) => Float32Array.from({ length: 16000 * 4 }, (_, i) => (i > 16000 && i < fim ? 0.1 : 0.001) * (i % 2 ? 1 : -1));
+    expect(aindaFala(som(64000), 64000, 16000)).toBe(true);
+    expect(aindaFala(som(48000), 64000, 16000)).toBe(false);
+  });
 });

@@ -92,3 +92,13 @@ def test_voz_da_microsoft_nao_passa_pelo_google(google, monkeypatch):
     monkeypatch.setenv("ULTRON_VOICE", "pt-BR-AntonioNeural")
     voz.synth("Oi")
     assert not google.google and google.edge[0][1] == "pt-BR-AntonioNeural"
+
+
+def test_microsoft_guarda_frase_curta_por_voz(google, monkeypatch):
+    monkeypatch.setenv("ULTRON_VOICE", "pt-BR-AntonioNeural")
+    primeira = voz.synth("Luz ligada.")[0]
+    assert np.allclose(voz.synth("Luz ligada.")[0], primeira) and len(google.edge) == 1
+    voz.synth("Luz ligada.", "pt-BR-FranciscaNeural")
+    voz.synth("a" * 80)
+    voz.synth("a" * 80)
+    assert len(google.edge) == 4

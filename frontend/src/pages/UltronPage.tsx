@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
-import { Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
+import { aindaFala, FimDaFala, Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
 import { minhaVez, OUTRA_JANELA_MS } from '../lib/janelaUnica';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
@@ -773,6 +773,7 @@ export function UltronPage() {
       awakeRef.current = Math.max(awakeRef.current, Date.now() + SO_NOME_MS);
     });
     let espera = 0;
+    const fala = new FimDaFala();
     let minhaVez = 0;
     const abertaEm = Date.now();
     let ouviu = false;
@@ -816,6 +817,10 @@ export function UltronPage() {
       }
     };
     const commit = () => {
+      const som = pcmRef.current;
+      const mais = fala.segura(Date.now(), !!som && aindaFala(som.buf, som.pos, som.rate));
+      if (mais) return void (timer = window.setTimeout(commit, mais));
+      fala.decidiu();
       timer = undefined;
       telaPedida = false;
       const jaSoou = aviso.fim();
@@ -873,7 +878,6 @@ export function UltronPage() {
     r.onresult = (e: any) => {
       if (recogRef.current !== r) return; // sessão trocada pelo vigia
       ouviu = true;
-      minhaVez = ++vezRef.current;
       vigiaRef.current.ouviu(Date.now());
       ouviuEmRef.current = Date.now();
       micErrRef.current = 0;
@@ -891,7 +895,7 @@ export function UltronPage() {
       if (!comecou) comecou = Date.now();
       interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
+        const t = fala.novo(i, e.results[i][0].transcript, e.results[i].isFinal);
         if (e.results[i].isFinal) final += ` ${t}`;
         else interim += t;
       }
@@ -905,8 +909,10 @@ export function UltronPage() {
         final = '';
         interim = '';
         uttFrom = -1;
+        comecou = 0;
         return;
       }
+      minhaVez = ++vezRef.current; // só o que é novo conta: o texto final repetido não derruba uma conferência em curso
       netErrRef.current = 0;
       chamadoRef.current = chamou(live) || !settingsRef.current.wakeWord;
       // o que não é com ela nem chega a aparecer na tela
@@ -934,7 +940,7 @@ export function UltronPage() {
       window.clearTimeout(timer);
       espera = aviso.ouviu(settingsRef.current.wakeWord && pedido(live) === 'Oi', settingsRef.current.pauseMs);
       if (settingsRef.current.wakeWord && ordemPelaMetade(pedido(live))) espera = Math.max(espera, RESTO_MS);
-      timer = window.setTimeout(commit, espera);
+      timer = window.setTimeout(commit, fala.ouviu(live, Date.now(), espera));
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     r.onerror = (e: any) => {

@@ -149,11 +149,15 @@ def _google(text: str, nome: str) -> bytes | None:
     except (httpx.HTTPError, ValueError, LookupError, TypeError) as exc:
         _descansa(60, type(exc).__name__)  # so o tipo: a mensagem pode trazer o pedido
         return None
+    _guarda(ficha, som)
+    return som
+
+
+def _guarda(ficha: tuple[str, str, str], som: bytes) -> None:
     if len(ficha[2]) <= _CURTA:
         _guardadas[ficha] = som
         while len(_guardadas) > 64:
             _guardadas.popitem(last=False)
-    return som
 
 
 def em_uso() -> str:
@@ -194,11 +198,18 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
                 buf += chunk["data"]
         return buf
 
+    ficha = ("edge", escolhida, text.strip())  # "Luz ligada." se repete o dia todo: sai na hora
+    if ficha in _guardadas:
+        _guardadas.move_to_end(ficha)
+        data, sr = sf.read(io.BytesIO(_guardadas[ficha]), dtype="float32")
+        return fx(data, sr), sr
     try:
         got = asyncio.run(grab())
     except edge_tts.exceptions.NoAudioReceived:  # comes and goes: the next try usually works
         got = b""
-    data, sr = sf.read(io.BytesIO(got or asyncio.run(grab())), dtype="float32")
+    got = got or asyncio.run(grab())
+    data, sr = sf.read(io.BytesIO(got), dtype="float32")
+    _guarda(ficha, got)  # so depois de lido: audio estragado nao fica guardado
     return fx(data, sr), sr
 
 
