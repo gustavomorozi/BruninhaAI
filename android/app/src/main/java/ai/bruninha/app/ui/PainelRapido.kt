@@ -3,6 +3,7 @@ package ai.bruninha.app.ui
 import ai.bruninha.app.nucleo.EstadoTela
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.nucleo.Origem
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,7 +62,7 @@ fun PainelRapido(
     var teclado by rememberSaveable { mutableStateOf(false) }
     // Só para o dedo: o TalkBack usa o botão Fechar.
     Box(
-        Modifier.fillMaxSize().clearAndSetSemantics { }
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = pretoDaChamada(ajustes().transparencia))).clearAndSetSemantics { }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = aoFechar),
     )
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), contentAlignment = Alignment.BottomCenter) {
@@ -70,7 +71,6 @@ fun PainelRapido(
         Column(
             Modifier.fillMaxWidth().heightIn(max = maxHeight)
                 .pointerInput(Unit) { detectTapGestures { } } // toque aqui não fecha
-                .fundoDaChamada(ateOFim = true)
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .padding(start = 16.dp, end = 16.dp, top = if (baixa) 10.dp else 44.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -7,6 +7,7 @@ import ai.bruninha.app.dados.LugarRede
 import ai.bruninha.app.nucleo.EstadoTela
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.ui.RedeSobreposta
+import ai.bruninha.app.ui.pretoDaChamada
 import ai.bruninha.app.ui.TemaBruninha
 import android.content.Context
 import android.content.Intent
@@ -139,7 +140,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
             minOf(medidas.widthPixels, (LARGURA * medidas.density).roundToInt()),
             LayoutParams.WRAP_CONTENT,
             LayoutParams.TYPE_APPLICATION_OVERLAY,
-            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_HARDWARE_ACCELERATED or LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.CENTER_HORIZONTAL or when (opcoes.lugar) {
@@ -147,6 +148,8 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
                 LugarRede.NO_MEIO -> Gravity.CENTER_VERTICAL
                 LugarRede.EMBAIXO -> Gravity.BOTTOM
             }
+            // Escurece a tela inteira, e o aplicativo de baixo continua aceitando o toque.
+            dimAmount = pretoDaChamada(app.guarda.ajustes.value.transparencia)
             windowAnimations = android.R.style.Animation_Toast
         }
         // Com o pedido dito junto com o nome, a pergunta já entrou na conversa.

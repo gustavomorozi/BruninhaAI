@@ -8,7 +8,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -44,17 +42,10 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Fundo das telas de chamada: um preto transparente que nasce suave em cima, sem caixa em volta. O ajuste de
- * transparência vale até o ponto em que o texto ainda se lê sobre um papel de parede claro.
- * [ateOFim]: vai até a borda de baixo da tela; senão some também embaixo.
+ * Quanto a tela inteira escurece enquanto ela é chamada e responde. O ajuste de transparência vale até o ponto em que
+ * o texto ainda se lê sobre um papel de parede claro.
  */
-@Composable
-internal fun Modifier.fundoDaChamada(ateOFim: Boolean): Modifier {
-    val preto = Color.Black.copy(alpha = (0.8f * (1 - ajustes().transparencia / 100f)).coerceAtLeast(0.6f))
-    return background(
-        Brush.verticalGradient(0f to Color.Transparent, 0.2f to preto, 0.94f to preto, 1f to if (ateOFim) preto else Color.Transparent),
-    )
-}
+internal fun pretoDaChamada(transparencia: Int) = (0.8f * (1 - transparencia / 100f)).coerceAtLeast(0.6f)
 
 /** O anel que esvazia em volta da rede: quanto falta para falar sem dizer o nome. */
 @Composable
