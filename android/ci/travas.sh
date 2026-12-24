@@ -22,6 +22,9 @@ while read -r p; do
   if [[ $p != android.permission.* ]] || ! grep -qw -- "$curta" <<<"$permitidas"; then echo "::error::permissão fora da lista: $p"; erro=1; fi
 done < <(sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" <<<"$permissoes")
 if grep -E "$proibidos" <<<"$manifesto"; then echo "::error::serviço que alcança outros aplicativos"; erro=1; fi
+# O Android oferece ao assistente o conteúdo da tela aberta; a sessão tem de recusar.
+grep -rqE 'disabledShowContext = SHOW_WITH_ASSIST or SHOW_WITH_SCREENSHOT' "$(dirname "$0")/../app/src/main/java" ||
+  { echo "::error::a sessão do assistente não recusa o conteúdo da tela"; erro=1; }
 # 0x20 = mediaProjection: gravar ou fotografar a tela.
 while read -r tipo; do
   if (( tipo & 0x20 )); then echo "::error::serviço que captura a tela"; erro=1; fi

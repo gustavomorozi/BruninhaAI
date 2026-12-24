@@ -958,6 +958,9 @@ fun SecaoCelular() {
     Painel("Assistente do aparelho") {
         if (assistente) {
             Text("${a.nome} é a assistente deste celular")
+            if (!Sistema.assistenteCompleto(contexto)) {
+                Nota("Falta um passo para a escuta pelo nome voltar sozinha depois de reiniciar ou atualizar: toque em Trocar, escolha outro assistente e depois a BruninhaAI de novo.")
+            }
         } else {
             Nota("Chame ${a.nome} pelo gesto ou botão do assistente, no lugar do assistente atual. Na próxima tela, abra o app de assistente digital e escolha BruninhaAI.")
         }

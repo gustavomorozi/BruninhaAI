@@ -121,6 +121,13 @@ fun SecaoNome() {
                 "Verde: esperando o nome. Vermelho: parada ou em pausa. Fica por cima dos outros aplicativos, sem receber toque.",
             )
             EsconderAviso()
+            Nota(
+                if (Sistema.assistenteCompleto(contexto)) {
+                    "Depois de reiniciar o celular ou atualizar o aplicativo, a escuta volta sozinha."
+                } else {
+                    "Para a escuta voltar sozinha depois de reiniciar ou atualizar, escolha a BruninhaAI como assistente do aparelho em No celular."
+                },
+            )
             Teste(a.nome, estado != EstadoEscuta.DESLIGADA && estado != EstadoEscuta.FALHOU)
             Nota(
                 "O microfone fica aberto o tempo todo e o Android mostra o ponto verde. O som é entendido dentro do celular, " +

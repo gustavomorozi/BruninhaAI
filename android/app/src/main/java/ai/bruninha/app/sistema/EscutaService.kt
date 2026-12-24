@@ -418,7 +418,7 @@ class EscutaService : Service() {
         fun temMicrofone(c: Context) =
             c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-        /** Só com o app na tela: fora dela o Android recusa o microfone. false = falta algo ou foi recusado. */
+        /** Só com o app na tela ou pelo assistente completo: fora disso o Android recusa o microfone. false = falta algo ou foi recusado. */
         fun ligar(c: Context): Boolean {
             if (!temMicrofone(c) || !ModeloVoz.pronto(c)) return false
             (c.applicationContext as AppBruninha).guarda.mudar { if (it.porNome) it else it.copy(porNome = true) }
@@ -428,6 +428,12 @@ class EscutaService : Service() {
             } catch (_: Exception) {
                 false // ForegroundServiceStartNotAllowedException
             }
+        }
+
+        /** Chamada pelo assistente completo, a quem o Android deixa abrir o microfone sem tela. */
+        fun voltar(c: Context) {
+            val quer = (c.applicationContext as AppBruninha).guarda.ajustes.value.porNome
+            if (quer && !ouvindo && !ligar(c)) lembrar(c)
         }
 
         /** Só muda a preferência: o serviço a observa e para sozinho. */

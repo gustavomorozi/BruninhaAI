@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- supportsAssist é exigido para ser assistente do aparelho; a sessão recusa o conteúdo da tela (AssistenteCompleto.kt). -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="ai.bruninha.app.sistema.SemReconhecedor"
+    android:sessionService="ai.bruninha.app.sistema.SessaoAssistenteService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

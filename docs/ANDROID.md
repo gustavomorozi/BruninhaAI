@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.7.1).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.7.2).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -51,8 +51,8 @@ Em **Ajustes > Chamar pelo nome**, ligue **Ouvir quando eu chamar**. Na primeira
 português (31 MB, projeto Vosk, Apache 2.0) e confere o arquivo. Depois é só dizer o nome e falar, com o aplicativo
 fechado. O nome é reconhecido **dentro do celular**: o som não é gravado e não sai dele antes do nome. O microfone fica
 aberto, com o ponto verde do Android, e isso gasta mais bateria. Se o nome não for entendido, use
-**Testar** e guarde o que o celular ouviu como outro jeito de chamar. Depois de reiniciar o aparelho, toque na
-notificação para voltar a ouvir: o Android não deixa o microfone voltar sozinho. Qualquer voz pode chamar, a não ser que você ligue
+**Testar** e guarde o que o celular ouviu como outro jeito de chamar. Depois de reiniciar o aparelho, a
+escuta volta sozinha se a BruninhaAI for o assistente do celular; se não for, toque na notificação. Qualquer voz pode chamar, a não ser que você ligue
 **Só a minha voz**: ela grava uma medida da sua voz no aparelho (não o som) e ignora as outras. Ajuda contra a TV e as
 visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
 
@@ -126,7 +126,8 @@ Em **No celular**, toque em **Usar como assistente** e escolha a BruninhaAI na t
 lateral é outro ajuste: **Configurações > Recursos avançados > Botão lateral > Manter pressionado > Assistente
 digital**. Os nomes mudam um pouco conforme a versão. Com a tela bloqueada, ela atende
 a casa e a conversa; o que mexe no celular (abrir aplicativo, volume, lembretes, agenda) pede o desbloqueio. Dá para
-desligar isso em **Ajustes > No celular**.
+desligar isso em **Ajustes > No celular**. O Android oferece a todo assistente o texto e a foto da tela aberta: a BruninhaAI
+recusa os dois ([AssistenteCompleto.kt](../android/app/src/main/java/ai/bruninha/app/sistema/AssistenteCompleto.kt)).
 
 ### Sobre outros aplicativos
 

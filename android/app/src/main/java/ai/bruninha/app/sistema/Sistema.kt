@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.service.voice.VoiceInteractionService
 
 /** O que depende do sistema: assistente digital do aparelho e botão sobre outros apps. */
 object Sistema {
@@ -19,6 +20,10 @@ object Sistema {
         val atual = runCatching { Settings.Secure.getString(c.contentResolver, "assistant") }.getOrNull()
         return atual?.let { ComponentName.unflattenFromString(it) }?.packageName == c.packageName
     }
+
+    /** O assistente completo está de pé: a escuta volta sozinha. Falso logo após atualizar de uma versão antiga. */
+    fun assistenteCompleto(c: Context): Boolean =
+        VoiceInteractionService.isActiveService(c, ComponentName(c, AssistenteCompleto::class.java))
 
     /** ROLE_ASSISTANT não aceita pedido direto: a pessoa escolhe na tela do sistema. */
     fun intentAssistente(c: Context): Intent =
