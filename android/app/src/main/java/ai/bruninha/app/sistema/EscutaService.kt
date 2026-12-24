@@ -48,7 +48,7 @@ import java.io.IOException
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** [texto] vai para a notificação: nunca o que foi ouvido. */
+/** [texto] aparece nos ajustes: nunca o que foi ouvido. */
 enum class EstadoEscuta(val texto: String) {
     DESLIGADA("Desligada"),
     ABRINDO("Preparando"),
@@ -97,7 +97,7 @@ class EscutaService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Primeiro o primeiro plano: quem chamou startForegroundService exige isto mesmo para parar.
-        val aviso = aviso(if (trabalho == null) EstadoEscuta.ABRINDO else _estado.value)
+        val aviso = aviso()
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 startForeground(AVISO, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -332,11 +332,11 @@ class EscutaService : Service() {
 
     private fun avisar(novo: EstadoEscuta) {
         if (!ativo || _estado.value == novo) return
-        _estado.value = novo
-        runCatching { getSystemService(NotificationManager::class.java).notify(AVISO, aviso(novo)) }
+        _estado.value = novo // sem tocar na notificação: quem a dispensou não a quer de volta
     }
 
-    private fun aviso(estado: EstadoEscuta): Notification {
+    /** O Android exige este aviso para abrir o microfone sem tela. Dá para dispensar ou esconder de vez ([telaDoAviso]). */
+    private fun aviso(): Notification {
         criarCanal(this)
         val parar = PendingIntent.getService(
             this, 11, Intent(this, EscutaService::class.java).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE,
@@ -345,16 +345,16 @@ class EscutaService : Service() {
         return Notification.Builder(this, CANAL)
             .setSmallIcon(icone)
             .setContentTitle("Chamar pelo nome")
-            .setContentText(estado.texto)
+            .setContentText("Esperando o nome")
             .setContentIntent(abrirApp(this))
-            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(icone, "Desligar", parar).build())
             .build()
     }
 
     companion object {
-        private const val CANAL = "escuta"
+        /** Só dos avisos que o Android obriga a ter; o nome é antigo para quem já o escondeu não o ver voltar. */
+        const val CANAL = "escuta"
         private const val CANAL_PAROU = "escuta-parou"
         private const val AVISO = 900_021 // longe dos números dos lembretes
         private const val LEMBRETE = 900_022
@@ -459,6 +459,12 @@ class EscutaService : Service() {
             runCatching { c.getSystemService(NotificationManager::class.java).notify(LEMBRETE, n) }
         }
 
+        fun avisoEscondido(c: Context): Boolean {
+            val avisos = c.getSystemService(NotificationManager::class.java)
+            return !avisos.areNotificationsEnabled() ||
+                avisos.getNotificationChannel(CANAL)?.importance == NotificationManager.IMPORTANCE_NONE
+        }
+
         /** Só a pessoa pode esconder o aviso de um microfone aberto; a escuta continua sem ele. */
         fun telaDoAviso(c: Context): Intent {
             criarCanal(c)
@@ -469,7 +475,7 @@ class EscutaService : Service() {
         private fun abrirApp(c: Context) =
             PendingIntent.getActivity(c, 10, Intent(c, TelaInicial::class.java), PendingIntent.FLAG_IMMUTABLE)
 
-        private fun criarCanal(c: Context) = c.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CANAL, "Chamar pelo nome", NotificationManager.IMPORTANCE_LOW))
+        fun criarCanal(c: Context) = c.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CANAL, "Aviso fixo do Android", NotificationManager.IMPORTANCE_LOW))
     }
 }

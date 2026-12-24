@@ -7,6 +7,7 @@ import ai.bruninha.app.sistema.EscutaService
 import ai.bruninha.app.sistema.EstadoEscuta
 import ai.bruninha.app.sistema.Sistema
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -25,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,12 +53,15 @@ fun SecaoNome() {
     val escopo = rememberCoroutineScope()
     var explicar by remember { mutableStateOf(false) }
     var negado by remember { mutableStateOf(false) }
+    var esconder by remember { mutableStateOf(false) }
     var recado by remember { mutableStateOf("") }
     var andamento by remember { mutableStateOf<Float?>(null) }
     var baixando by remember { mutableStateOf<Job?>(null) }
 
     fun ligar() {
-        recado = if (EscutaService.ligar(contexto)) "" else "O Android não deixou ligar a escuta agora. Tente de novo com o aplicativo aberto."
+        val ligou = EscutaService.ligar(contexto)
+        esconder = ligou && !EscutaService.avisoEscondido(contexto)
+        recado = if (ligou) "" else "O Android não deixou ligar a escuta agora. Tente de novo com o aplicativo aberto."
     }
 
     fun preparar() {
@@ -115,10 +120,7 @@ fun SecaoNome() {
                 },
                 "Verde: esperando o nome. Vermelho: parada ou em pausa. Fica por cima dos outros aplicativos, sem receber toque.",
             )
-            Botao("Esconder o aviso fixo", {
-                if (!contexto.abrir(EscutaService.telaDoAviso(contexto))) contexto.abrir(telaDoApp(contexto))
-            }, Modifier.fillMaxWidth())
-            Nota("O Android exige um aviso enquanto o microfone fica aberto, e só você pode escondê-lo: desligue a notificação na tela que se abre. A escuta continua.")
+            EsconderAviso()
             Teste(a.nome, estado != EstadoEscuta.DESLIGADA && estado != EstadoEscuta.FALHOU)
             Nota(
                 "O microfone fica aberto o tempo todo e o Android mostra o ponto verde. O som é entendido dentro do celular, " +
@@ -140,7 +142,7 @@ fun SecaoNome() {
         Confirmar(
             "Deixar o microfone aberto",
             "Para ouvir o nome, o aplicativo usa o microfone o tempo todo, mesmo fora da tela. O som não é gravado e não sai do " +
-                "celular antes do nome. Uma notificação fica visível, com o botão para desligar.$baixar",
+                "celular antes do nome. O Android põe um aviso fixo, que você pode esconder em seguida.$baixar",
             if (baixar.isEmpty()) "Continuar" else "Baixar e ligar",
             { explicar = false },
             {
@@ -151,6 +153,14 @@ fun SecaoNome() {
             Tipo.PRINCIPAL,
         )
     }
+    if (esconder) {
+        Confirmar(
+            "Esconder o aviso fixo?",
+            "O Android mostra uma notificação enquanto o microfone fica aberto, e só você pode tirá-la: desligue “Permitir notificações” " +
+                "na tela que se abre. A escuta continua, e lembretes, alarmes e o aviso de que ela parou não mudam.",
+            "Abrir", { esconder = false }, { contexto.esconderAviso() }, Tipo.PRINCIPAL,
+        )
+    }
     if (negado) {
         Confirmar(
             "Microfone bloqueado",
@@ -158,6 +168,24 @@ fun SecaoNome() {
             "Abrir configurações", { negado = false }, { contexto.abrir(telaDoApp(contexto)) }, Tipo.PRINCIPAL,
         )
     }
+}
+
+private fun Context.esconderAviso() {
+    if (!abrir(EscutaService.telaDoAviso(this))) abrir(telaDoApp(this))
+}
+
+/** Some quando o aviso já está escondido. */
+@Composable
+internal fun EsconderAviso() {
+    val contexto = LocalContext.current
+    var escondido by remember { mutableStateOf(EscutaService.avisoEscondido(contexto)) }
+    LifecycleResumeEffect(Unit) {
+        escondido = EscutaService.avisoEscondido(contexto)
+        onPauseOrDispose { }
+    }
+    if (escondido) return
+    Botao("Esconder o aviso fixo", { contexto.esconderAviso() }, Modifier.fillMaxWidth())
+    Nota("O Android exige esse aviso, e só você pode escondê-lo: desligue a notificação na tela que se abre. Lembretes e alarmes não mudam.")
 }
 
 /** Salva ao confirmar e ao sair da tela. */

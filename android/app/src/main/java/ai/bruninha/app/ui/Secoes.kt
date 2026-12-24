@@ -1002,6 +1002,7 @@ fun SecaoCelular() {
             },
             "Um botão pequeno por cima dos outros aplicativos. Tocar nele abre a conversa.",
         )
+        if (a.bolha && sobrepoe) EsconderAviso()
         Interruptor(
             "Mostrar a rede em outras telas", a.redeFlutuante && sobrepoe,
             { v ->

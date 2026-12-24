@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.7.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.7.1).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -50,7 +50,7 @@ O Home Assistant não lista o celular como um aparelho satélite, então ele nã
 Em **Ajustes > Chamar pelo nome**, ligue **Ouvir quando eu chamar**. Na primeira vez o aplicativo baixa a voz em
 português (31 MB, projeto Vosk, Apache 2.0) e confere o arquivo. Depois é só dizer o nome e falar, com o aplicativo
 fechado. O nome é reconhecido **dentro do celular**: o som não é gravado e não sai dele antes do nome. O microfone fica
-aberto, com o aviso do Android e uma notificação, e isso gasta mais bateria. Se o nome não for entendido, use
+aberto, com o ponto verde do Android, e isso gasta mais bateria. Se o nome não for entendido, use
 **Testar** e guarde o que o celular ouviu como outro jeito de chamar. Depois de reiniciar o aparelho, toque na
 notificação para voltar a ouvir: o Android não deixa o microfone voltar sozinho. Qualquer voz pode chamar, a não ser que você ligue
 **Só a minha voz**: ela grava uma medida da sua voz no aparelho (não o som) e ignora as outras. Ajuda contra a TV e as
@@ -131,7 +131,7 @@ desligar isso em **Ajustes > No celular**.
 ### Sobre outros aplicativos
 
 O **botão flutuante** abre um cartão por cima do que você estiver usando. O Android exige a permissão **Aparecer por
-cima** e uma notificação fixa. O botão não ouve nada sozinho: o microfone só liga depois do toque.
+cima**. O Android exige um aviso fixo, que dá para esconder nos ajustes. O botão não ouve nada sozinho: o microfone só liga depois do toque.
 Se o Android disser que a configuração é restrita, abra a página do aplicativo nas configurações do aparelho, toque
 nos três pontos e em **Permitir configurações restritas**. Para desligar, arraste o botão até o X. Há também um atalho para as **Configurações rápidas**.
 

@@ -6,7 +6,6 @@ import ai.bruninha.app.R
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -126,9 +125,9 @@ class BolhaService : Service() {
     }
 
     private fun aviso(): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CANAL, "Botão flutuante", NotificationManager.IMPORTANCE_LOW),
-        )
+        val avisos = getSystemService(NotificationManager::class.java)
+        runCatching { avisos.deleteNotificationChannel(CANAL_ANTIGO) }
+        EscutaService.criarCanal(this) // o mesmo: esconder uma vez vale para os dois
         val abrir = PendingIntent.getActivity(
             this, 0, Intent(this, TelaInicial::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -136,11 +135,10 @@ class BolhaService : Service() {
             this, 1, Intent(this, BolhaService::class.java).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE,
         )
         val icone = Icon.createWithResource(this, R.drawable.ic_notificacao)
-        return Notification.Builder(this, CANAL)
+        return Notification.Builder(this, EscutaService.CANAL)
             .setSmallIcon(icone)
             .setContentTitle("Botão flutuante ligado")
             .setContentIntent(abrir)
-            .setOngoing(true)
             .addAction(Notification.Action.Builder(icone, "Desligar", parar).build())
             .build()
     }
@@ -358,7 +356,7 @@ class BolhaService : Service() {
     }
 
     private companion object {
-        const val CANAL = "bolha"
+        const val CANAL_ANTIGO = "bolha"
         const val AVISO = 900_001 // longe dos números dos lembretes
         const val DESLIGAR = "ai.bruninha.app.DESLIGAR_BOLHA"
         const val TAMANHO = 56
