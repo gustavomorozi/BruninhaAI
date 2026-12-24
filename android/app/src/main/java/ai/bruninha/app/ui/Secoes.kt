@@ -8,7 +8,12 @@ import ai.bruninha.app.base.Segredos
 import ai.bruninha.app.base.TesteCasa
 import ai.bruninha.app.base.Genero
 import ai.bruninha.app.base.VOZ_DA_CASA
+import ai.bruninha.app.base.Pronuncia
 import ai.bruninha.app.base.VozDisponivel
+import ai.bruninha.app.voz.MAXIMO_PRONUNCIAS
+import ai.bruninha.app.voz.MAXIMO_TERMO
+import ai.bruninha.app.voz.chave
+import ai.bruninha.app.voz.com
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Endereco
 import ai.bruninha.app.rede.Enderecos
@@ -103,10 +108,17 @@ fun CampoNome(pendencia: Pendencia? = null, aoDigitar: (String) -> Unit = {}) {
     val guarda = app().guarda
     val a = ajustes()
     var nome by rememberSaveable { mutableStateOf(a.nome) }
+    fun falaDe(escrita: String) = guarda.ajustes.value.pronuncias.firstOrNull { it.ativa && chave(it.escrita) == chave(escrita) }?.fala.orEmpty()
+    var falado by rememberSaveable { mutableStateOf(falaDe(a.nome)) }
+    var mexeuNaFala by rememberSaveable { mutableStateOf(false) }
     val salvar = remember(guarda) {
         {
             val novo = nomeValido(nome)
-            if (novo != null) guarda.mudar { if (it.nome == novo) it else it.copy(nome = novo) }
+            if (novo != null) {
+                guarda.mudar { if (it.nome == novo) it else it.copy(nome = novo) }
+                if (mexeuNaFala) guarda.mudar { it.copy(pronuncias = it.pronuncias.com(novo, falado)) }
+                mexeuNaFala = false
+            }
             novo != null
         }
     }
@@ -116,7 +128,12 @@ fun CampoNome(pendencia: Pendencia? = null, aoDigitar: (String) -> Unit = {}) {
     Campo(
         nome,
         {
+            val mudou = chave(nome) != chave(it.take(24))
             nome = it.take(24)
+            if (mudou) {
+                falado = falaDe(nome)
+                mexeuNaFala = false
+            }
             aoDigitar(nome)
         },
         "Nome da assistente",
@@ -129,6 +146,20 @@ fun CampoNome(pendencia: Pendencia? = null, aoDigitar: (String) -> Unit = {}) {
     if (nomeValido(nome) == null) {
         Recado("Use de 2 a 24 letras, números ou espaços.", LocalPaleta.current.erro)
     }
+    var falaTinhaFoco by remember { mutableStateOf(false) }
+    Campo(
+        falado,
+        {
+            falado = it.take(MAXIMO_TERMO)
+            mexeuNaFala = true
+        },
+        "Como se fala (se a voz errar o nome)",
+        Modifier.testTag("nome-falado").onFocusChanged {
+            if (falaTinhaFoco && !it.isFocused) salvar()
+            falaTinhaFoco = it.isFocused
+        },
+        dica = "Igual ao que se escreve", aoConcluir = { salvar() },
+    )
 }
 
 @Composable
@@ -306,6 +337,8 @@ fun SecaoVoz(completo: Boolean) {
         }
     }
 
+    if (completo) SecaoPronuncia()
+
     Painel("Microfone") {
         val mic = microfone { }
         if (mic.permitido) Nota("Microfone liberado. Ele só escuta quando você toca no botão.") else {
@@ -328,6 +361,78 @@ fun SecaoVoz(completo: Boolean) {
             Interruptor("Ouvir pela casa", a.ouvirPelaCasa, { v -> app.guarda.mudar { it.copy(ouvirPelaCasa = v) } }, "O áudio vai para a casa, e não para o serviço de voz do Android.", temCasa)
             if (!temCasa) Nota("Conecte o Home Assistant primeiro, em Casa.")
         }
+    }
+}
+
+/** Vale só para o que ela diz: a tela e os pedidos continuam com a escrita certa. */
+@Composable
+private fun SecaoPronuncia() {
+    val app = app()
+    val a = ajustes()
+    val escopo = rememberCoroutineScope()
+    /** A linha em edição, pela escrita; "" = uma nova; null = nenhuma. */
+    var editando by rememberSaveable { mutableStateOf<String?>(null) }
+    var escrita by rememberSaveable { mutableStateOf("") }
+    var falada by rememberSaveable { mutableStateOf("") }
+    var erro by remember { mutableStateOf("") }
+    var fala by remember { mutableStateOf<Job?>(null) }
+
+    fun ouvir(texto: String) {
+        fala?.cancel()
+        erro = ""
+        app.assistente.parar()
+        fala = escopo.launch {
+            if (!app.vozCrua.falar(texto, a.idioma, a.voz, a.velocidade)) erro = "Não consegui falar com esta voz."
+        }
+    }
+    fun trocar(como: (List<Pronuncia>) -> List<Pronuncia>) = app.guarda.mudar { it.copy(pronuncias = como(it.pronuncias)) }
+    fun abrir(qual: String, comEscrita: String, comFala: String) {
+        editando = qual
+        escrita = comEscrita
+        falada = comFala
+        erro = ""
+    }
+
+    Painel("Pronúncia") {
+        Nota("Ensine a voz a falar uma palavra do jeito certo. Na tela, ela continua escrita como sempre." + if (a.idioma == "pt-BR") "" else " Só vale quando falo em português.")
+        a.pronuncias.forEach { p ->
+            Interruptor(p.escrita, p.ativa, { v -> trocar { l -> l.map { if (it.escrita == p.escrita) it.copy(ativa = v) else it } } }, "Fala: ${p.fala}")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Botao("Ouvir", { ouvir(p.fala) }, Modifier.weight(1f))
+                Botao("Editar", { abrir(p.escrita, p.escrita, p.fala) }, Modifier.weight(1f))
+                Botao("Apagar", {
+                    trocar { l -> l.filter { it.escrita != p.escrita } }
+                    if (editando == p.escrita) editando = null
+                }, Modifier.weight(1f))
+            }
+        }
+        val qual = editando
+        if (qual == null) {
+            if (a.pronuncias.size < MAXIMO_PRONUNCIAS) Botao("Adicionar palavra", { abrir("", "", "") }, Modifier.fillMaxWidth().testTag("pronuncia-nova"))
+            else Nota("A lista chegou ao limite de $MAXIMO_PRONUNCIAS palavras.")
+        } else {
+            Campo(escrita, { escrita = it.take(MAXIMO_TERMO) }, "Como se escreve", Modifier.testTag("escrita"), dica = "Edith")
+            Campo(falada, { falada = it.take(MAXIMO_TERMO) }, "Como se fala", Modifier.testTag("fala"), dica = "Edíti")
+            Nota("Escreva como soa. O acento mostra a sílaba mais forte.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Botao("Ouvir", { ouvir(falada) }, Modifier.weight(1f), habilitado = falada.isNotBlank())
+                Botao("Cancelar", { editando = null }, Modifier.weight(1f))
+                Botao("Salvar", {
+                    val repetida = a.pronuncias.any { it.escrita != qual && chave(it.escrita) == chave(escrita) }
+                    when {
+                        chave(escrita).isEmpty() || falada.none { it.isLetterOrDigit() } -> erro = "Preencha os dois campos."
+                        repetida -> erro = "Essa palavra já está na lista."
+                        else -> {
+                            val nova = Pronuncia(escrita, falada)
+                            trocar { l -> if (qual.isEmpty()) listOf(nova) + l else l.map { if (it.escrita == qual) nova.copy(ativa = it.ativa) else it } }
+                            editando = null
+                            erro = ""
+                        }
+                    }
+                }, Modifier.weight(1f), Tipo.PRINCIPAL)
+            }
+        }
+        Recado(erro, LocalPaleta.current.erro)
     }
 }
 

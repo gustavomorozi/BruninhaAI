@@ -1,5 +1,6 @@
 package ai.bruninha.app
 
+import ai.bruninha.app.base.Voz
 import ai.bruninha.app.casa.ClienteHomeAssistant
 import ai.bruninha.app.dados.CofreAndroid
 import ai.bruninha.app.dados.GuardaAjustesAndroid
@@ -12,6 +13,7 @@ import ai.bruninha.app.voz.OuvidoCasa
 import ai.bruninha.app.voz.OuvidoEscolhido
 import ai.bruninha.app.voz.VozAndroid
 import ai.bruninha.app.voz.VozCasa
+import ai.bruninha.app.voz.VozComPronuncia
 import ai.bruninha.app.voz.VozEscolhida
 import android.app.Application
 import android.net.ConnectivityManager
@@ -42,7 +44,9 @@ class AppBruninha : Application() {
     private val ouvido by lazy {
         OuvidoEscolhido(guarda, OuvidoAndroid(this), OuvidoCasa(casa, { assistente.acessoCasa() }, escopo, this))
     }
-    val voz by lazy {
+    val voz by lazy { VozComPronuncia(vozCrua) { guarda.ajustes.value.pronuncias } }
+    /** Lê exatamente o que recebe: para ouvir uma pronúncia antes de salvar. */
+    val vozCrua: Voz by lazy {
         val android = VozAndroid(this)
         VozEscolhida(android, VozCasa(casa, { assistente.acessoCasa() }, this, android))
     }

@@ -2,6 +2,9 @@ package ai.bruninha.app.base
 
 import kotlinx.coroutines.flow.StateFlow
 
+/** [escrita] aparece na tela; a voz lê [fala] no lugar. */
+data class Pronuncia(val escrita: String, val fala: String, val ativa: Boolean = true)
+
 /** Preferências sem segredo nenhum. As chaves ficam só no [Cofre]. */
 data class Ajustes(
     val primeiroUsoFeito: Boolean = false,
@@ -14,6 +17,8 @@ data class Ajustes(
     val voz: String = "",
     val velocidade: Float = 1f,
     val falarRespostas: Boolean = true,
+    /** Começa com poucos exemplos, que a pessoa pode desligar ou apagar. */
+    val pronuncias: List<Pronuncia> = PRONUNCIAS_DE_FABRICA,
     /** Pede ao Android para transcrever sem internet, se ele souber. */
     val ouvirSemInternet: Boolean = false,
     /** Id em ia.Provedores; vazio = sem conversa por IA. */
@@ -31,6 +36,12 @@ data class Ajustes(
     val avisarCasa: Boolean = false,
     /** Botão flutuante sobre os outros aplicativos. */
     val bolha: Boolean = false,
+)
+
+private val PRONUNCIAS_DE_FABRICA = listOf(
+    Pronuncia("Claude", "Clód"),
+    Pronuncia("Gemini", "Gêmini"),
+    Pronuncia("Home Assistant", "Home Assístant"),
 )
 
 interface GuardaAjustes {

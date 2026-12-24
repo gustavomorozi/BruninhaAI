@@ -31,6 +31,12 @@ O primeiro uso pergunta tudo, e só o nome é obrigatório. Depois, tudo muda em
 
 A chave da casa é criada no seu perfil do Home Assistant, aba **Segurança**. Prefira um usuário **sem administrador**.
 
+### Pronúncia
+
+Se a voz errar uma palavra, abra **Voz > Pronúncia**, escreva a palavra e como ela soa: "Edith" e "Edíti". **Ouvir** toca
+antes de salvar, e cada linha pode ser desligada. O nome da assistente tem um campo próprio, em **Aparência**. A troca
+vale só para a voz: a tela, o histórico, os pedidos e o bloqueio de portões continuam com a escrita certa.
+
 ### Satélite da sua casa
 
 Em **Voz**, ligue **Ouvir pela casa**: o áudio vai para o assistente preferido (Assist), que devolve o texto. Para a

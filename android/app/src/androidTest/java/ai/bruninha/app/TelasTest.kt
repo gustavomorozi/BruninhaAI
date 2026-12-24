@@ -1,6 +1,7 @@
 package ai.bruninha.app
 
 import ai.bruninha.app.base.Ajustes
+import ai.bruninha.app.base.Pronuncia
 import ai.bruninha.app.seguranca.FiltroTrancas
 import ai.bruninha.app.ui.Secao
 import android.graphics.Bitmap
@@ -125,6 +126,26 @@ class TelasTest {
     fun ajustesComCasaNaoLiberamPortoes() {
         trocar(Ajustes(primeiroUsoFeito = true, falarRespostas = false, haEndereco = "http://homeassistant.local:8123"))
         percorrerAjustes("-com-casa")
+    }
+
+    @Test
+    fun ensinaUmaPronuncia() {
+        trocar(Ajustes(primeiroUsoFeito = true, falarRespostas = false, pronuncias = emptyList()))
+        esperar("texto")
+        tela.onNodeWithContentDescription("Ajustes").performClick()
+        esperar("secao-VOZ")
+        tela.onNodeWithTag("secao-VOZ").performScrollTo().performClick()
+        esperar("pronuncia-nova")
+        tela.onNodeWithTag("pronuncia-nova").performScrollTo().performClick()
+        esperar("escrita")
+        tela.onNodeWithTag("escrita").performScrollTo().performTextReplacement("Edith")
+        tela.onNodeWithTag("fala").performScrollTo().performTextReplacement("Edíti")
+        tela.onNodeWithText("Salvar").performScrollTo().performClick()
+        tela.waitUntil(5_000) { app.guarda.ajustes.value.pronuncias == listOf(Pronuncia("Edith", "Edíti")) }
+        tela.onNodeWithText("Apagar").performScrollTo()
+        capturar("ajustes-pronuncia")
+        tela.onNodeWithText("Apagar").performClick()
+        tela.waitUntil(5_000) { app.guarda.ajustes.value.pronuncias.isEmpty() }
     }
 
     @Test

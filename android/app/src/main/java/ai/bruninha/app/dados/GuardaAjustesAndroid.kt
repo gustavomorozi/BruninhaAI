@@ -2,9 +2,12 @@ package ai.bruninha.app.dados
 
 import ai.bruninha.app.base.Ajustes
 import ai.bruninha.app.base.GuardaAjustes
+import ai.bruninha.app.base.Pronuncia
+import ai.bruninha.app.voz.limparPronuncias
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
 
@@ -20,6 +23,10 @@ fun Ajustes.paraJson(): String = JSONObject()
     // O JSONObject recusa número não finito.
     .put("velocidade", if (velocidade.isFinite()) velocidade.toDouble() else 1.0)
     .put("falarRespostas", falarRespostas)
+    .put(
+        "pronuncias",
+        JSONArray().also { l -> pronuncias.forEach { l.put(JSONObject().put("escrita", it.escrita).put("fala", it.fala).put("ativa", it.ativa)) } },
+    )
     .put("ouvirSemInternet", ouvirSemInternet)
     .put("provedor", provedor)
     .put("modelo", modelo)
@@ -46,6 +53,7 @@ fun ajustesDeJson(texto: String?): Ajustes {
         voz = frase("voz", padrao.voz),
         velocidade = (o.opt("velocidade") as? Number)?.toFloat()?.takeIf { it in 0.5f..2f } ?: padrao.velocidade,
         falarRespostas = sim("falarRespostas", padrao.falarRespostas),
+        pronuncias = (o.opt("pronuncias") as? JSONArray)?.let(::pronunciasDe) ?: padrao.pronuncias,
         ouvirSemInternet = sim("ouvirSemInternet", padrao.ouvirSemInternet),
         provedor = frase("provedor", padrao.provedor),
         modelo = frase("modelo", padrao.modelo),
@@ -57,6 +65,12 @@ fun ajustesDeJson(texto: String?): Ajustes {
         bolha = sim("bolha", padrao.bolha),
     )
 }
+
+private fun pronunciasDe(lista: JSONArray): List<Pronuncia> = limparPronuncias(
+    (0 until lista.length()).mapNotNull { lista.optJSONObject(it) }.mapNotNull {
+        Pronuncia(it.opt("escrita") as? String ?: return@mapNotNull null, it.opt("fala") as? String ?: return@mapNotNull null, it.opt("ativa") as? Boolean ?: true)
+    },
+)
 
 class GuardaAjustesAndroid(contexto: Context) : GuardaAjustes {
     private val prefs = contexto.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE)

@@ -1,6 +1,7 @@
 package ai.bruninha.app.dados
 
 import ai.bruninha.app.base.Ajustes
+import ai.bruninha.app.base.Pronuncia
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -11,8 +12,16 @@ class AjustesJsonTest {
             velocidade = 1.3f, falarRespostas = false, ouvirSemInternet = true, provedor = "personalizado",
             modelo = "modelo-1", enderecoIa = "http://10.0.0.5:11434/v1", haEndereco = "http://homeassistant.local:8123",
             haAgente = "conversation.teste", ouvirPelaCasa = true, avisarCasa = true, bolha = true,
+            pronuncias = listOf(Pronuncia("Edith", "Edíti"), Pronuncia("kWh", "quilowatt-hora", false)),
         )
         assertEquals(a, ajustesDeJson(a.paraJson()))
+    }
+
+    @Test fun pronunciaEstragadaSaiESoElaSai() {
+        val a = ajustesDeJson("""{"nome":"Ana","pronuncias":[1,{},{"escrita":"a"},{"escrita":" ","fala":"x"},{"escrita":"Edith","fala":"Edíti"}]}""")
+        assertEquals(Ajustes(nome = "Ana", pronuncias = listOf(Pronuncia("Edith", "Edíti"))), a)
+        assertEquals(emptyList<Pronuncia>(), ajustesDeJson("""{"pronuncias":[]}""").pronuncias)
+        assertEquals(Ajustes(), ajustesDeJson("""{"pronuncias":"x"}"""))
     }
 
     @Test fun lixoViraPadrao() {
