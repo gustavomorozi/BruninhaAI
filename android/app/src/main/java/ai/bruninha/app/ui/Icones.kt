@@ -22,6 +22,10 @@ object Icones {
     val Baixo = traco("M6 9l6 6l6 -6")
     val Certo = traco("M5 12.5l4.5 4.5l9.5 -10")
 
+    val Casa = traco("M4 11l8 -7l8 7M6 10v10h12v-10M10 20v-5h4v5")
+    val Camera = traco("M4 8h4l2 -3h4l2 3h4v11h-16zM12 10a3.2 3.2 0 1 0 0.1 0")
+    val Paineis = traco("M4 20h16M6 16v-4M12 16v-10M18 16v-7")
+
     private fun traco(desenho: String, cheio: Boolean = false): ImageVector =
         ImageVector.Builder(
             defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,

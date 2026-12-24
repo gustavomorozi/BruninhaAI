@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.gustavomorozi.bruninha"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.0"
+        versionCode = 9
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -71,6 +71,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
+    for (parte in listOf("camera2", "lifecycle", "view")) implementation("androidx.camera:camera-$parte:1.7.0") // Modo Visão
     implementation("com.alphacephei:vosk-android:0.3.75") // o nome é reconhecido dentro do celular
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")

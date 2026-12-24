@@ -6,7 +6,10 @@ import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.nucleo.Mensagem
 import ai.bruninha.app.nucleo.Origem
 import ai.bruninha.app.sistema.EscutaService
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,7 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 
 @Composable
-fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
+fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit) {
+    TelaAcesa(estado.fase)
     val assistente = app().assistente
     val p = LocalPaleta.current
     val mic = microfone { assistente.tocarMicrofone() }
@@ -81,7 +85,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
         if (deitado) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Topo(a.nome, aoAjustes)
+                    Topo(a, aoPaineis, aoAjustes)
                     if (altura > 220.dp) {
                         Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
                     }
@@ -100,7 +104,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoAjustes: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Topo(a.nome, aoAjustes)
+                Topo(a, aoPaineis, aoAjustes)
                 if (altura > 480.dp) {
                     // Sem conversa ainda, a orbe ocupa o palco.
                     val vazia = estado.mensagens.isEmpty() && estado.parcial.isEmpty()
@@ -130,7 +134,9 @@ private fun acaoDoMicrofone(fase: Fase) = when (fase) {
 }
 
 @Composable
-private fun Topo(nome: String, aoAjustes: () -> Unit) {
+private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit) {
+    val nome = a.nome
+    val contexto = LocalContext.current
     val p = LocalPaleta.current
     Row(
         Modifier.fillMaxWidth(),
@@ -148,8 +154,24 @@ private fun Topo(nome: String, aoAjustes: () -> Unit) {
             )
             Rotulo("Interface neural", cor = p.fraco)
         }
+        if (a.haEndereco.isNotEmpty()) BotaoIcone(Icones.Casa, "Abrir a tela da casa", { abrirCasa(contexto, a.haEndereco) })
+        if (a.visao) {
+            val app = app()
+            BotaoIcone(Icones.Camera, "Modo Visão", { app.modoVisao.ligado.value = true })
+        }
+        BotaoIcone(Icones.Paineis, "Painéis", aoPaineis)
         BotaoIcone(Icones.Ajustes, "Ajustes", aoAjustes)
     }
+}
+
+/**
+ * A tela da casa abre fora daqui: no aplicativo oficial do Home Assistant ou, sem ele, no navegador. Dentro do app
+ * ela daria acesso a portões e trancas, que aqui ficam bloqueados.
+ */
+private fun abrirCasa(c: Context, endereco: String) {
+    val oficial = listOf("io.homeassistant.companion.android", "io.homeassistant.companion.android.minimal")
+        .firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it) }
+    c.abrir(oficial ?: Intent(Intent.ACTION_VIEW, Uri.parse(endereco)))
 }
 
 fun textoDaFase(fase: Fase) = when (fase) {

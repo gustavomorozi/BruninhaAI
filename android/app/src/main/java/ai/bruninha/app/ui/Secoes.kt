@@ -19,6 +19,7 @@ import ai.bruninha.app.voz.MAXIMO_PRONUNCIAS
 import ai.bruninha.app.voz.MAXIMO_TERMO
 import ai.bruninha.app.voz.chave
 import ai.bruninha.app.voz.com
+import ai.bruninha.app.dados.EVENTO
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Endereco
 import ai.bruninha.app.rede.Enderecos
@@ -277,6 +278,13 @@ fun SecaoVoz(completo: Boolean) {
                 }
             }
             if (a.idioma == "en-US") Nota("As mensagens do próprio aplicativo continuam em português.")
+        }
+        if (completo) {
+            Escolha(
+                "Idioma das respostas da conversa",
+                listOf(Opcao("", "O mesmo da escuta"), Opcao("pt-BR", "Português"), Opcao("en-US", "Inglês")), a.idiomaResposta,
+                { v -> app.guarda.mudar { it.copy(idiomaResposta = v) } },
+            )
         }
         val lista = vozes
         when {
@@ -631,8 +639,24 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
                 "Avisar a casa ao ouvir", a.avisarCasa, { v -> app.guarda.mudar { it.copy(avisarCasa = v) } },
                 "Permite, por exemplo, acender uma luz enquanto você fala. Só funciona com chave de administrador; com uma chave comum, nada acontece.",
             )
+            if (a.avisarCasa) {
+                var ouvindo by remember { mutableStateOf(a.eventoOuvindo) }
+                var fim by remember { mutableStateOf(a.eventoFim) }
+                Campo(ouvindo, { v ->
+                    ouvindo = v.trim().take(64)
+                    if (EVENTO.matches(ouvindo)) app.guarda.mudar { it.copy(eventoOuvindo = ouvindo) }
+                }, "Evento ao começar a ouvir")
+                Campo(fim, { v ->
+                    fim = v.trim().take(64)
+                    if (EVENTO.matches(fim)) app.guarda.mudar { it.copy(eventoFim = fim) }
+                }, "Evento ao terminar")
+                if (!EVENTO.matches(ouvindo) || !EVENTO.matches(fim)) Recado("Use só letras sem acento, números, traço e sublinhado.")
+            }
             Botao("Desconectar a casa", { remover = true }, Modifier.fillMaxWidth())
         }
+    }
+    if (completo && a.haEndereco.isNotEmpty()) {
+        SecaoReservas(a.haReservas) { v -> app.guarda.mudar { it.copy(haReservas = v) } }
     }
     if (completo) {
         Painel("Portões e fechaduras") {
@@ -648,7 +672,7 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
             escopo.launch {
                 noCofre { app.cofre.apagar(Segredos.CASA) }
                 app.guarda.mudar {
-                    it.copy(haEndereco = "", haAgente = "", ouvirPelaCasa = false, avisarCasa = false, voz = it.voz.takeUnless { v -> v.startsWith(VOZ_DA_CASA) }.orEmpty())
+                    it.copy(haEndereco = "", haAgente = "", haReservas = "", ouvirPelaCasa = false, avisarCasa = false, voz = it.voz.takeUnless { v -> v.startsWith(VOZ_DA_CASA) }.orEmpty())
                 }
                 app.casa.esquecerConversa()
                 endereco = ""
@@ -915,6 +939,12 @@ fun SecaoCelular() {
             "Comandar a casa sem desbloquear", a.casaBloqueada,
             { v -> app.guarda.mudar { it.copy(casaBloqueada = v) } },
             "Vale para a casa e a conversa. Quem estiver com o celular na mão também consegue. Mexer no celular sempre pede o desbloqueio.",
+        )
+    }
+    Painel("Ao chamar pelo nome") {
+        Interruptor(
+            "Acender a tela", a.acenderTela, { v -> app.guarda.mudar { it.copy(acenderTela = v) } },
+            "Com o celular apagado, a tela acende quando ela ouve o nome. A trava da tela continua.",
         )
     }
     Painel("Sobre outros aplicativos") {

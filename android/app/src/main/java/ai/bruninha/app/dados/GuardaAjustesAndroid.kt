@@ -49,6 +49,20 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("soDono", soDono)
     .put("redeFlutuante", redeFlutuante)
     .put("transparencia", transparencia)
+    .put("visao", visao)
+    .put("visaoModelo", visaoModelo)
+    .put("haReservas", haReservas)
+    .put("privadoGratis", privadoGratis)
+    .put("iaPedidosDia", iaPedidosDia)
+    .put("iaLetrasDia", iaLetrasDia)
+    .put("iaSegundos", iaSegundos)
+    .put("iaLetrasResposta", iaLetrasResposta)
+    .put("skillsFonte", skillsFonte)
+    .put("skillsLigadas", skillsLigadas)
+    .put("idiomaResposta", idiomaResposta)
+    .put("eventoOuvindo", eventoOuvindo)
+    .put("eventoFim", eventoFim)
+    .put("acenderTela", acenderTela)
     .toString()
 
 /** Nunca falha: o que faltar ou não valer fica no padrão. */
@@ -88,8 +102,25 @@ fun ajustesDeJson(texto: String?): Ajustes {
         soDono = sim("soDono", padrao.soDono),
         redeFlutuante = sim("redeFlutuante", padrao.redeFlutuante),
         transparencia = (o.opt("transparencia") as? Number)?.toInt()?.takeIf { it in 0..60 } ?: padrao.transparencia,
+        visao = sim("visao", padrao.visao),
+        visaoModelo = frase("visaoModelo", padrao.visaoModelo).trim(),
+        haReservas = frase("haReservas", padrao.haReservas),
+        privadoGratis = sim("privadoGratis", padrao.privadoGratis),
+        iaPedidosDia = numero("iaPedidosDia", -1..1_000_000, padrao.iaPedidosDia),
+        iaLetrasDia = numero("iaLetrasDia", -1..2_000_000_000, padrao.iaLetrasDia),
+        iaSegundos = numero("iaSegundos", 5..90, padrao.iaSegundos),
+        iaLetrasResposta = numero("iaLetrasResposta", 200..2000, padrao.iaLetrasResposta),
+        skillsFonte = frase("skillsFonte", padrao.skillsFonte).trim(),
+        skillsLigadas = frase("skillsLigadas", padrao.skillsLigadas),
+        idiomaResposta = frase("idiomaResposta", padrao.idiomaResposta).takeIf { it in listOf("", "pt-BR", "en-US") } ?: padrao.idiomaResposta,
+        eventoOuvindo = frase("eventoOuvindo", padrao.eventoOuvindo).takeIf(EVENTO::matches) ?: padrao.eventoOuvindo,
+        eventoFim = frase("eventoFim", padrao.eventoFim).takeIf(EVENTO::matches) ?: padrao.eventoFim,
+        acenderTela = sim("acenderTela", padrao.acenderTela),
     )
 }
+
+/** O nome entra no endereço da chamada à casa: só o que um evento do Home Assistant pode ter. */
+internal val EVENTO = Regex("[A-Za-z0-9_-]{1,64}")
 
 private fun pronunciasDe(lista: JSONArray): List<Pronuncia> = limparPronuncias(
     (0 until lista.length()).mapNotNull { lista.optJSONObject(it) }.mapNotNull {

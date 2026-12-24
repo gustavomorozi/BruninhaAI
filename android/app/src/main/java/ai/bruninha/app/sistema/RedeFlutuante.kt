@@ -2,6 +2,8 @@ package ai.bruninha.app.sistema
 
 import ai.bruninha.app.AppBruninha
 import ai.bruninha.app.TelaInicial
+import ai.bruninha.app.dados.GuardaTela
+import ai.bruninha.app.dados.LugarRede
 import ai.bruninha.app.nucleo.EstadoTela
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.ui.RedeSobreposta
@@ -96,6 +98,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
             app
         }
         val gerente = contexto.getSystemService(WindowManager::class.java)
+        val opcoes = GuardaTela.de(app).ajustes.value
         val medidas = contexto.resources.displayMetrics
         val p = LayoutParams(
             minOf(medidas.widthPixels, (LARGURA * medidas.density).roundToInt()),
@@ -104,7 +107,11 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
             LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL or when (opcoes.lugar) {
+                LugarRede.EM_CIMA -> Gravity.TOP
+                LugarRede.NO_MEIO -> Gravity.CENTER_VERTICAL
+                LugarRede.EMBAIXO -> Gravity.BOTTOM
+            }
             windowAnimations = android.R.style.Animation_Toast
         }
         // Com o pedido dito junto com o nome, a pergunta já entrou na conversa.
@@ -120,7 +127,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
                 val a by app.guarda.ajustes.collectAsStateWithLifecycle()
                 TemaBruninha(cor = a.cor) {
                     RedeSobreposta(
-                        visiveis(e), a.nome, ::tocarMicrofone, ::abrirApp,
+                        visiveis(e), a.nome, opcoes.tamanho.orbeDp, ::tocarMicrofone, ::abrirApp,
                         aoFechar = {
                             app.assistente.parar()
                             esconder()
@@ -148,7 +155,13 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
     private fun arrastar(dy: Float) {
         val j = janela ?: return
         val livre = j.vista.resources.displayMetrics.heightPixels - j.vista.height
-        j.p.y = (j.p.y - dy.roundToInt()).coerceIn(0, livre.coerceAtLeast(0))
+        val sobra = livre.coerceAtLeast(0)
+        // y conta a partir da borda em que a janela está presa; no meio, a partir do centro.
+        j.p.y = when (j.p.gravity and Gravity.VERTICAL_GRAVITY_MASK) {
+            Gravity.TOP -> (j.p.y + dy.roundToInt()).coerceIn(0, sobra)
+            Gravity.CENTER_VERTICAL -> (j.p.y + dy.roundToInt()).coerceIn(-sobra / 2, sobra / 2)
+            else -> (j.p.y - dy.roundToInt()).coerceIn(0, sobra)
+        }
         runCatching { j.gerente.updateViewLayout(j.vista, j.p) }
     }
 

@@ -1,5 +1,7 @@
 package ai.bruninha.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ai.bruninha.app.dados.GuardaTela
 import ai.bruninha.app.nucleo.Fase
 import android.app.ActivityManager
 import android.content.Context
@@ -51,6 +53,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
     val ciclo = LocalLifecycleOwner.current
     val orbe = remember { MotorOrbe() }
     val poucaMemoria = remember { contexto.getSystemService(ActivityManager::class.java).isLowRamDevice }
+    val leve by remember { GuardaTela.de(contexto) }.ajustes.collectAsStateWithLifecycle()
     val quadro = remember { mutableIntStateOf(0) }
     var visivel by remember { mutableStateOf(true) }
     var parado by remember { mutableStateOf(semAnimacao(contexto)) }
@@ -80,7 +83,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
                             quadro.intValue++
                         }
                     }
-                    if (faseAgora == Fase.ESPERA) delay(34)
+                    if (faseAgora == Fase.ESPERA) delay(if (leve.leve) 80 else 34)
                 }
             }
         }
@@ -91,7 +94,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
             .onGloballyPositioned { visivel = !it.boundsInWindow().isEmpty }
             .drawWithCache {
                 val pinceis = Pinceis(size, cor)
-                orbe.escolher(poucaMemoria || size.minDimension < 140.dp.toPx())
+                orbe.escolher(leve.leve || poucaMemoria || size.minDimension < 140.dp.toPx())
                 onDrawBehind {
                     quadro.intValue // ler aqui redesenha sem recompor
                     desenhar(orbe, pinceis)
@@ -104,7 +107,7 @@ private fun semAnimacao(c: Context) =
     Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** Esfera, giro dos anéis e as passagens suaves entre os estados. */
-private class MotorOrbe {
+internal class MotorOrbe {
     lateinit var esfera: Esfera
         private set
     val giros = FloatArray(6)
@@ -139,7 +142,7 @@ private class MotorOrbe {
 private const val LADO = 100f
 
 /** O que depende só do tamanho e da cor. */
-private class Pinceis(tamanho: Size, escolhida: Color) {
+internal class Pinceis(tamanho: Size, escolhida: Color) {
     val cx = tamanho.width / 2
     val cy = tamanho.height / 2
     val lado = tamanho.minDimension
@@ -202,7 +205,7 @@ private fun DrawScope.desenhar(o: MotorOrbe, p: Pinceis) {
     }
 }
 
-private fun aneis(c: Canvas, o: MotorOrbe, p: Pinceis) {
+internal fun aneis(c: Canvas, o: MotorOrbe, p: Pinceis) {
     fun girado(i: Int, desenho: () -> Unit) {
         c.save()
         c.translate(p.cx, p.cy)
@@ -239,7 +242,7 @@ private fun aneis(c: Canvas, o: MotorOrbe, p: Pinceis) {
     if (o.varre > 0.02f) arcos(5, 132f, 4f, 39f, 360f, o.varre * 0.9f)
 }
 
-private fun esfera(c: Canvas, e: Esfera, p: Pinceis) {
+internal fun esfera(c: Canvas, e: Esfera, p: Pinceis) {
     e.projetar(p.cx, p.cy, p.lado * 0.26f)
     val t = e.tempo
     val r = e.raio

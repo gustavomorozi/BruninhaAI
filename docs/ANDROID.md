@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.3.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.4.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -52,7 +52,9 @@ português (31 MB, projeto Vosk, Apache 2.0) e confere o arquivo. Depois é só 
 fechado. O nome é reconhecido **dentro do celular**: o som não é gravado e não sai dele antes do nome. O microfone fica
 aberto, com o aviso do Android e uma notificação, e isso gasta mais bateria. Se o nome não for entendido, use
 **Testar** e guarde o que o celular ouviu como outro jeito de chamar. Depois de reiniciar o aparelho, toque na
-notificação para voltar a ouvir: o Android não deixa o microfone voltar sozinho. Qualquer voz pode chamar.
+notificação para voltar a ouvir: o Android não deixa o microfone voltar sozinho. Qualquer voz pode chamar, a não ser que você ligue
+**Só a minha voz**: ela grava uma medida da sua voz no aparelho (não o som) e ignora as outras. Ajuda contra a TV e as
+visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
 
 ### O que ela faz no celular
 
@@ -60,7 +62,38 @@ notificação para voltar a ouvir: o Android não deixa o microfone voltar sozin
 - **Memória**: "lembra que eu moro perto da praia". Os fatos ficam no aparelho e vão ao provedor de IA nas conversas.
 - **Celular**: abrir aplicativo ou site, volume, música, lanterna, bateria, configurações.
 - **Informações**: previsão do tempo (Open-Meteo), manchetes (Google Notícias) e a agenda do próprio aparelho.
-- **Scripts temporários**: "cria um script temporário", diga os passos e o nome; depois, "roda o script cinema".
+- **Pesquisa**: "pesquisa na internet receita de bolo" resume os resultados e abre pelo número (DuckDuckGo).
+- **Agenda e e-mail**: "cria um evento amanhã às 15 horas, dentista" abre a agenda preenchida, e você salva. "Leia meus
+  e-mails" diz remetente e assunto dos não lidos, por IMAP com senha de app, sem marcar como lidos e sem passar pela IA.
+  "Escreve um e-mail para..." abre o rascunho no seu aplicativo; quem envia é você.
+- **Arquivos**: "acha a foto da viagem" procura pelo nome, só nas pastas que você escolher.
+- **Texto copiado**: "lê", "resume" ou "traduz o que eu copiei", com a assistente aberta na tela.
+- **Aparelho**: "brilho em 30", "silencia o celular", "quanto usei o celular hoje".
+- **Resumo do dia**: tempo, agenda, lembretes, e-mails não lidos e manchetes.
+- **Scripts temporários**: "cria um script temporário", diga os passos e o nome; depois, "roda o script cinema". Se quiser que a casa toda use,
+  **Enviar pro HA** cria um script novo lá, depois de mostrar os passos. Ele nunca troca um que já exista. Precisa de uma
+  chave de administrador.
+
+### Visão
+
+Em **Ajustes > Visão**, permita o modo e toque na câmera da tela inicial. Pergunte "o que é isso?" ou "lê isso". A foto
+só vai ao provedor de IA quando você pergunta, e não é guardada. O modelo escolhido precisa aceitar imagem.
+
+### Painéis, histórico e aparência
+
+- **Painéis** mostra o caminho de cada pedido (trava, celular, casa, modelo, voz) e quanto cada parte demorou.
+- **Histórico**: a conversa fica só no aparelho, pelo tempo que você escolher, e dá para apagar.
+- **Rede flutuante**: posição e tamanho; **modo leve** para gastar menos bateria; e a rede como **papel de parede**.
+- **Levar os ajustes** salva tudo num arquivo, menos as chaves.
+
+### Conversa: limites, privacidade e notas
+
+- **Limites**: pedidos e letras por dia, tempo e tamanho da resposta.
+- **Dados pessoais em serviços grátis**: desligado, o texto copiado não vai para modelo grátis, que pode guardar o que recebe.
+- **Suas notas**: uma pasta ou link com arquivos `SKILL.md`. Só os trechos que têm a ver com a pergunta vão junto, sem
+  senhas nem endereços, e nunca como ordem.
+- **Assistentes reservas da casa**: tentam quando o principal não entende. Se houve qualquer dúvida de que algo foi feito,
+  ela para, para não fazer duas vezes.
 
 ### Ícone com o seu nome
 
@@ -132,8 +165,11 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
 
 ## Ainda não faz
 
-- Ler e-mail e criar evento na agenda. A conversa some ao fechar o aplicativo.
-- O que é próprio do computador: abrir programas do Windows, modo Piloto e ler a tela.
+- **Mostrar o Home Assistant dentro do aplicativo**: o botão da casa abre o aplicativo oficial ou o navegador. Uma página
+  embutida deixaria acionar portões por dentro deste aplicativo.
+- Apagar ou mover arquivos, enviar mensagens e e-mails sozinha.
+- O visual humanoide do PC.
+- O que é próprio do computador: abrir programas do Windows, modo Piloto, ler a tela, bloquear e desligar o PC.
 
 ## Compilar
 

@@ -2,6 +2,7 @@ package ai.bruninha.app.ui
 
 import ai.bruninha.app.base.VOZ_DA_CASA
 import ai.bruninha.app.BuildConfig
+import ai.bruninha.app.ia.ConfigLimites
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Enderecos
 import androidx.activity.compose.BackHandler
@@ -50,9 +51,13 @@ enum class Secao(val titulo: String, val resumo: String) {
     CASA("Casa", "Home Assistant"),
     LEMBRETES("Lembretes e memória", "O que ela avisa e o que sabe de você"),
     HABILIDADES("O que ela faz no celular", "Cidade, agenda e exemplos"),
+    CORREIO("E-mail e arquivos", "Não lidos, pastas, tempo de uso e brilho"),
+    NOTAS("Suas notas", "O que ela pode consultar para responder"),
     SCRIPTS("Scripts temporários", "Várias ordens da casa de uma vez"),
     CONVERSA("Conversa", "Provedor de IA, chave e modelo"),
     CELULAR("No celular", "Assistente do aparelho e botão flutuante"),
+    VISAO("Visão", "Perguntar sobre o que a câmera mostra"),
+    TELA("Tela e histórico", "Rede flutuante, papel de parede e levar os ajustes"),
     PRIVACIDADE("Privacidade", "O que sai do celular e as chaves salvas"),
     SOBRE("Sobre", "Versão e limites"),
 }
@@ -106,8 +111,48 @@ fun TelaAjustes(aoVoltar: () -> Unit) {
                         Secao.LEMBRETES -> SecaoLembretes()
                         Secao.HABILIDADES -> SecaoHabilidades()
                         Secao.SCRIPTS -> SecaoScripts()
-                        Secao.CONVERSA -> SecaoConversa()
+                        Secao.CORREIO -> {
+                            SecaoCorreio()
+                            SecaoArquivos()
+                        }
+                        Secao.NOTAS -> {
+                            val app = app()
+                            val a = ajustes()
+                            SecaoSkills(
+                                a.skillsFonte, a.skillsLigadas.split('\n').filter { it.isNotEmpty() }.toSet(),
+                                { v -> app.guarda.mudar { it.copy(skillsFonte = v) } },
+                                { v -> app.guarda.mudar { it.copy(skillsLigadas = v.joinToString("\n")) } },
+                                app.skills,
+                            )
+                        }
+                        Secao.CONVERSA -> {
+                            SecaoConversa()
+                            val app = app()
+                            val a = ajustes()
+                            SecaoLimites(
+                                ConfigLimites(a.iaPedidosDia, a.iaLetrasDia, a.iaSegundos, a.iaLetrasResposta),
+                                { c ->
+                                    app.guarda.mudar {
+                                        it.copy(iaPedidosDia = c.pedidosDia, iaLetrasDia = c.letrasDia, iaSegundos = c.segundos, iaLetrasResposta = c.letrasResposta)
+                                    }
+                                },
+                                a.privadoGratis, { v -> app.guarda.mudar { it.copy(privadoGratis = v) } },
+                            )
+                        }
                         Secao.CELULAR -> SecaoCelular()
+                        Secao.VISAO -> {
+                            val app = app()
+                            val a = ajustes()
+                            SecaoVisao(
+                                a.visao, a.visaoModelo,
+                                { v ->
+                                    app.guarda.mudar { it.copy(visao = v) }
+                                    if (!v) app.modoVisao.ligado.value = false
+                                },
+                                { v -> app.guarda.mudar { it.copy(visaoModelo = v) } },
+                            )
+                        }
+                        Secao.TELA -> SecaoTela()
                         Secao.PRIVACIDADE -> SecaoPrivacidade()
                         Secao.SOBRE -> SecaoSobre()
                     }
@@ -163,6 +208,11 @@ private fun SecaoPrivacidade() {
                 if (casa == null) "" else " Antes, o que você fala na conversa também é tentado como uma frase da casa, no Home Assistant.",
         )
         Fato("Voz da resposta", if (a.voz.startsWith(VOZ_DA_CASA) && casa != null) "O texto vai para o Home Assistant, que gera a voz e pode usar um serviço de fora, como o da Microsoft ou do Google." else "Gerada pela voz do aparelho; algumas vozes usam a internet.")
+        Fato("Pesquisa, notícias e tempo", "Só o que você pede para pesquisar vai ao DuckDuckGo, e o nome da cidade ao Open-Meteo. O resumo da pesquisa é feito pelo provedor de IA.")
+        Fato("Câmera", if (a.visao) "Só com a Visão aberta na tela. A foto vai para o provedor de IA quando você pergunta." else "Desligada.")
+        Fato("E-mail e arquivos", "Remetente e assunto dos não lidos são lidos em voz alta, sem passar pela IA. Arquivos não saem do celular. O texto que você copiou só vai à IA quando você pede para resumir ou traduzir.")
+        Fato("Suas notas", if (a.skillsLigadas.isEmpty()) "Nenhuma ligada." else "Os trechos que têm a ver com a pergunta vão junto para a IA, sem senhas nem endereços.")
+        Fato("Bancos e outros aplicativos", "Ela não abre banco, pagamento nem senhas, e não vê nem toca na tela dos outros aplicativos.")
         Fato("Para nós", "Nada. O aplicativo não tem servidor, conta, anúncio nem estatística.")
     }
     Painel("Chaves") {
@@ -196,9 +246,9 @@ private fun SecaoSobre() {
     }
     Painel("Limites") {
         Nota("Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui, sem opção de liberar. Um script ou apelido com outro nome pode passar: não exponha portões ao Assist.")
-        Nota("A conversa por IA só conversa: não abre aplicativos, não cria lembretes e pode errar.")
+        Nota("A conversa por IA só conversa e pode errar. Abrir, lembrar e pesquisar é feito pelo aplicativo, com frases diretas.")
         Nota("Para chamar sem tocar, ligue “Chamar pelo nome” nos ajustes.")
-        Nota("A conversa some quando o aplicativo é encerrado.")
+        Nota("A conversa fica guardada só neste celular, pelo tempo escolhido em Tela e histórico.")
     }
     Botao("Refazer os primeiros passos", { app.guarda.mudar { it.copy(primeiroUsoFeito = false) } }, Modifier.fillMaxWidth())
 }

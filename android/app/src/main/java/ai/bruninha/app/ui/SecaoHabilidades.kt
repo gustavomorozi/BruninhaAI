@@ -39,7 +39,7 @@ fun SecaoHabilidades() {
     }
     Painel("Agenda") {
         if (agenda) {
-            Nota("Posso ler seus compromissos. Não crio, mudo nem apago nada.")
+            Nota("Posso ler seus compromissos. Para criar um, abro a agenda preenchida e você salva.")
         } else {
             Botao("Permitir ver a agenda", { pedido.launch(Manifest.permission.READ_CALENDAR) }, tipo = Tipo.PRINCIPAL)
             if (negado) {
@@ -58,7 +58,14 @@ fun SecaoHabilidades() {
             "Vai chover amanhã?",
             "Notícias de hoje",
             "O que tenho hoje?",
-            "Bom dia, meu resumo",
+            "Resumo do dia",
+            "Pesquisa na internet receita de bolo",
+            "Cria um evento amanhã às 15 horas, dentista",
+            "Leia meus e-mails",
+            "Acha a foto da viagem",
+            "Resume o que eu copiei",
+            "Quanto usei o celular hoje?",
+            "Brilho em 30",
         ).forEach { Nota("\"$it\"") }
         Nota("Portões, portas, garagens e fechaduras continuam bloqueados.")
     }

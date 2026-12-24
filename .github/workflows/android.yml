@@ -65,7 +65,7 @@ jobs:
           curl -fsSL --retry 3 https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip -o /tmp/falante.zip
           soma=$(sha256sum /tmp/falante.zip | cut -d' ' -f1); echo "SHA-256 do modelo de falante: $soma"
           fixa=$(sed -n 's/.*const val SHA256 = "\(.*\)".*/\1/p' app/src/main/java/ai/bruninha/app/escuta/ModeloVozDono.kt)
-          if [ -z "$fixa" ]; then echo "::warning::preencher SHA256 em ModeloVozDono.kt"; else [ "$soma" = "$fixa" ]; fi
+          [ "$soma" = "$fixa" ]
       - name: Travas de banco e de acesso à tela
         run: bash ci/travas.sh app/build/outputs/apk/release/app-release.apk
       - name: Conferir assinatura e nomear

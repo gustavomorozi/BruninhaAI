@@ -18,6 +18,8 @@ import ai.bruninha.app.base.RespostaLocal
 import ai.bruninha.app.base.Segredos
 import ai.bruninha.app.base.Voz
 import ai.bruninha.app.casa.Falas
+import ai.bruninha.app.dados.GuardaConversa
+import ai.bruninha.app.ia.Privacidade
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Enderecos
 import ai.bruninha.app.seguranca.FiltroTrancas
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class Fase { ESPERA, OUVINDO, PENSANDO, FALANDO }
 
@@ -71,12 +74,18 @@ class Assistente(
     private val podeSeguir: () -> Boolean = { true },
     private val fundo: CoroutineDispatcher = Dispatchers.IO,
     private val agora: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val caminho: Caminho = Caminho(),
+    /** null = a conversa some ao fechar. */
+    private val historico: GuardaConversa? = null,
+    /** Trechos das notas da pessoa que têm a ver com o pedido, já marcados como não confiáveis. */
+    private val notas: suspend (String) -> String = { "" },
 ) {
-    private val _estado = MutableStateFlow(EstadoTela())
+    private val antigas = historico?.carregar().orEmpty()
+    private val _estado = MutableStateFlow(EstadoTela(mensagens = antigas))
     val estado: StateFlow<EstadoTela> = _estado
     private var tarefa: Job? = null
     private var ultimoAviso: Job? = null
-    private var proximo = 0L
+    private var proximo = antigas.size.toLong()
     private var casaFora: Pair<Acesso, Long>? = null
     private val conversa = ArrayDeque<Fala>()
     private var numeroDaConversa = 0
@@ -163,11 +172,13 @@ class Assistente(
         parar()
         if (!porVoz) voltas = 0
         val travada = bloqueado()
-        val ultima = _estado.value.mensagens.lastOrNull()?.takeIf { it.origem != Origem.PESSOA }
+        // Uma pergunta de antes de o app fechar não captura este pedido.
+        val ultima = _estado.value.mensagens.lastOrNull()?.takeIf { it.origem != Origem.PESSOA && it.id >= antigas.size }
         // "Qual luz?" ... "a da sala": a resposta volta para quem perguntou.
         val respondeACasa = ultima?.origem == Origem.CASA && ultima.texto.trimEnd().endsWith("?")
         mostrar(Origem.PESSOA, pedido, travada)
         _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
+        val turno = caminho.comecar(porVoz, if (guarda.ajustes.value.ouvirPelaCasa) "Casa" else "Android")
         tarefa = escopo.launch {
             val (origem, resposta) = try {
                 responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz, travada)
@@ -182,9 +193,12 @@ class Assistente(
             // Bloqueou enquanto eu pensava: da resposta só sai em voz alta o que a casa fez.
             if (a.falarRespostas && (travada || origem == Origem.CASA || !bloqueado())) {
                 _estado.update { it.copy(fase = Fase.FALANDO) }
-                falou = voz.falar(resposta, a.idioma, a.voz, a.velocidade)
+                falou = caminho.etapa(TipoEtapa.FALA, "Voz", { ok: Boolean -> if (ok) Resultado.OK else Resultado.ERRO }) {
+                    voz.falar(resposta, if (origem == Origem.IA) a.idiomaResposta.ifEmpty { a.idioma } else a.idioma, a.voz, a.velocidade)
+                }
                 if (!falou) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
+            caminho.fim(turno)
             descansar()
             val basta = voltas >= if (esperando != null) VOLTAS_MONTANDO else VOLTAS
             val liberada = a.casaBloqueada || !bloqueado()
@@ -205,6 +219,7 @@ class Assistente(
         limite?.cancel()
         ouvido.cancelar()
         voz.calar()
+        caminho.parar()
         desistirDoDesbloqueio()
         descansar()
         // No histórico, e não como aviso: o próximo pedido apagaria o aviso.
@@ -214,6 +229,7 @@ class Assistente(
     fun limpar() {
         parar()
         esquecer()
+        historico?.apagar()
         _estado.update { EstadoTela() }
     }
 
@@ -252,7 +268,9 @@ class Assistente(
         ditoACasa = ""
         // A ordem partida ("abre o..." "Qual?" "o da esquerda") vale pela frase inteira.
         val partida = antes.isNotEmpty() && withContext(fundo) { filtro.recusa("$antes $pedido", a.nome, "") }
-        if (partida || withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) return Origem.APP to FiltroTrancas.RECUSA
+        if (partida || withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) {
+            return caminho.etapa(TipoEtapa.TRAVA, "Trava de portões") { Origem.APP to FiltroTrancas.RECUSA }
+        }
         if (travada && !a.casaBloqueada) return Origem.APP to desbloqueie(pedido, porVoz)
         Personalidade.direta(pedido)?.let {
             esperando = null
@@ -268,7 +286,7 @@ class Assistente(
         if (acesso != null && acessoIa == null) return pedirACasa(acesso, pedido, antes, a)
         if (acesso != null && casaFora?.let { (qual, ate) -> qual == acesso && agora() < ate } != true) {
             // Pode ser uma frase que a pessoa criou na casa ("hora do filme").
-            when (val r = casa.fraseFixa(acesso, pedido, a.idioma)) {
+            when (val r = caminho.etapa(TipoEtapa.CASA, "Frases da casa", ::daCasa) { casa.fraseFixa(acesso, pedido, a.idioma) }) {
                 // Fora de casa, a conversa não espera a casa a cada fala.
                 RespostaCasa.NaoConectou -> casaFora = acesso to agora() + DESCANSO
                 RespostaCasa.NaoEntendeu, RespostaCasa.ChaveRecusada -> Unit
@@ -279,14 +297,14 @@ class Assistente(
         return try {
             val recente = (conversa.toList() + Fala(true, pedido))
             val instrucoes = Instrucoes.montar(
-                a.nome, a.idioma, estilo = a.personalidade, tom = Personalidade.tom(pedido),
+                a.nome, a.idiomaResposta.ifEmpty { a.idioma }, estilo = a.personalidade, tom = Personalidade.tom(pedido),
                 fatos = if (travada) emptyList() else habilidades.flatMap { it.fatos() },
-            )
+            ) + if (travada) "" else notas(pedido)
             val resposta = try {
-                ia.conversar(acessoIa, instrucoes, recente)
+                caminho.etapa(TipoEtapa.MODELO, acessoIa.modelo) { ia.conversar(acessoIa, instrucoes, recente) }
             } catch (e: FalhaIa) {
                 val outro = withContext(fundo) { lerAcessoIa(a, a.reserva, a.reservaModelo) }?.takeIf { it != acessoIa } ?: throw e
-                ia.conversar(outro, instrucoes, recente)
+                caminho.etapa(TipoEtapa.MODELO, outro.modelo) { ia.conversar(outro, instrucoes, recente) }
             }
             conversa += Fala(true, pedido)
             conversa += Fala(false, resposta)
@@ -303,6 +321,12 @@ class Assistente(
         esperando = null
         if (quem == null && respondeACasa) return null
         val ordem = listOfNotNull(quem?.let { it to true }) + habilidades.map { it to false }
+        return caminho.etapa(TipoEtapa.CELULAR, "Funções do celular", { r: String? -> if (r == null) Resultado.PASSOU else Resultado.OK }) {
+            tentarCada(ordem, pedido)
+        }
+    }
+
+    private suspend fun tentarCada(ordem: List<Pair<Habilidade, Boolean>>, pedido: PedidoLocal): String? {
         for ((h, continua) in ordem) {
             val r = withContext(fundo) { h.tentar(pedido, continua) } ?: continue
             if (r.precisaDesbloquear) return desbloqueie(pedido.texto, pedido.porVoz)
@@ -313,7 +337,9 @@ class Assistente(
     }
 
     private suspend fun pedirACasa(acesso: Acesso, pedido: String, antes: String, a: Ajustes): Pair<Origem, String> {
-        val r = casa.pedir(acesso, pedido, a.idioma, a.haAgente)
+        val r = caminho.etapa(TipoEtapa.CASA, a.haAgente.ifEmpty { "Assistente da casa" }, ::daCasa) {
+            casa.pedir(acesso, pedido, a.idioma, a.haAgente)
+        }
         ditoACasa = "$antes $pedido".trim().takeLast(MAXIMO)
         return Origem.CASA to dizer(r)
     }
@@ -333,6 +359,20 @@ class Assistente(
         }
     }
 
+    /**
+     * Um trabalho avulso para a IA, fora da conversa. [pessoal]: dado da pessoa, que só vai a serviço grátis se ela
+     * deixar. @throws FalhaIa
+     */
+    suspend fun pensar(instrucoes: String, texto: String, pessoal: Boolean = false): String {
+        val a = guarda.ajustes.value
+        val acesso = withContext(fundo) { lerAcessoIa(a, a.provedor, a.modelo) } ?: throw FalhaIa(SEM_IA)
+        val local = acesso.endereco.toHttpUrlOrNull()?.host?.let(Enderecos::hostLocal) == true
+        if (pessoal && !Privacidade.podeEnviarPrivado(Privacidade.destino(acesso.provedor, acesso.modelo, local), a.privadoGratis)) {
+            throw FalhaIa("Não mandei: é um dado seu, e o modelo de IA é grátis. Para permitir, abra os ajustes, em Conversa.")
+        }
+        return caminho.etapa(TipoEtapa.MODELO, acesso.modelo) { ia.conversar(acesso, instrucoes, listOf(Fala(true, texto))) }
+    }
+
     /** Lê o cofre: fora da thread principal. */
     fun acessoCasa(): Acesso? {
         val a = guarda.ajustes.value
@@ -349,8 +389,16 @@ class Assistente(
         return AcessoIa(p.id, endereco, modelo, chave.orEmpty())
     }
 
-    private fun mostrar(origem: Origem, texto: String, travada: Boolean = bloqueado()) = _estado.update {
-        it.copy(mensagens = (it.mensagens + Mensagem(proximo++, origem, texto, travada)).takeLast(100))
+    private fun mostrar(origem: Origem, texto: String, travada: Boolean = bloqueado()) {
+        val m = Mensagem(proximo++, origem, texto, travada)
+        _estado.update { it.copy(mensagens = (it.mensagens + m).takeLast(500)) }
+        historico?.registrar(m)
+    }
+
+    private fun daCasa(r: RespostaCasa) = when (r) {
+        is RespostaCasa.Respondeu -> Resultado.OK
+        RespostaCasa.NaoEntendeu -> Resultado.PASSOU
+        else -> Resultado.ERRO
     }
 
     private fun avisar(texto: String) = _estado.update { it.copy(aviso = texto) }

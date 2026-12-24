@@ -19,11 +19,8 @@ import java.util.zip.ZipInputStream
 object ModeloVozDono {
     const val TAMANHO_MB = 13
     private const val ENDERECO = "https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip"
-    /**
-     * PREENCHER ANTES DE PUBLICAR: a soma do arquivo oficial, que o CI mostra. Vazia, nada é baixado e a
-     * função fica indisponível.
-     */
-    private const val SHA256 = ""
+    /** Conferida em 24/12/2026 no arquivo oficial; o CI confere de novo a cada compilação. */
+    private const val SHA256 = "a74d8f51144484813e16af689bb0f916b7a111e2347f467c4933c1166097b5a7"
     private const val MAXIMO_ZIP = 20_000_000L
     private const val MAXIMO_ABERTO = 60_000_000L
 

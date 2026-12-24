@@ -59,6 +59,30 @@ data class Ajustes(
     val redeFlutuante: Boolean = true,
     /** Do cartão por cima de outros aplicativos: 0 (sólido) a 60%. */
     val transparencia: Int = 10,
+    /** Permite o Modo Visão: uma foto da câmera vai ao provedor de IA a cada pergunta. */
+    val visao: Boolean = false,
+    /** Vazio = automático. */
+    val visaoModelo: String = "",
+    /** entity_id dos agentes que tentam quando o principal não entende, separados por vírgula. */
+    val haReservas: String = "",
+    /** Deixa ir para serviços grátis de IA o que é pessoal (o texto copiado, por exemplo). */
+    val privadoGratis: Boolean = false,
+    /** Limites da IA por dia: -1 = o padrão, 0 = sem limite. */
+    val iaPedidosDia: Int = -1,
+    val iaLetrasDia: Int = -1,
+    val iaSegundos: Int = 90,
+    val iaLetrasResposta: Int = 2000,
+    /** Pasta (content://) ou link das notas que ela consulta. */
+    val skillsFonte: String = "",
+    /** Um nome por linha. */
+    val skillsLigadas: String = "",
+    /** Idioma em que ela responde na conversa; vazio = o mesmo da escuta. */
+    val idiomaResposta: String = "",
+    /** Eventos disparados na casa quando [avisarCasa]. */
+    val eventoOuvindo: String = "assistant_listening",
+    val eventoFim: String = "assistant_done",
+    /** Acende a tela quando chamada pelo nome. */
+    val acenderTela: Boolean = false,
 )
 
 private val PRONUNCIAS_DE_FABRICA = listOf(

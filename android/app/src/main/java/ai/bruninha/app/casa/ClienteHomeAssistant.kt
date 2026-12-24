@@ -54,6 +54,10 @@ class ClienteHomeAssistant(
     private val filtro: FiltroTrancas,
     private val prazos: Prazos = Prazos(),
     private val agora: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Agentes que tentam quando o principal não entende; ver [Reservas]. */
+    private val reservas: () -> String = { "" },
+    /** Nomes dos eventos de começar e de terminar de ouvir. */
+    private val eventos: () -> Pair<String, String> = { "assistant_listening" to "assistant_done" },
 ) : Casa {
     private class Conversa(val id: String, val hora: Long, val agente: String, val endereco: String)
     private class Preferido(val agente: String, val motorVoz: String, val linguaVoz: String, val voz: String)
@@ -116,7 +120,8 @@ class ClienteHomeAssistant(
                     null
                 } ?: LOCAL
             }
-            if (quem == LOCAL) r else porAgente(acesso, texto, idioma, quem, relogio)
+            val fila = Reservas.fila(quem, reservas())
+            if (fila.isEmpty()) r else Reservas.tentar(fila) { porAgente(acesso, texto, idioma, it, relogio) }
         }
 
     override fun esquecerConversa() = synchronized(trinco) {
@@ -146,7 +151,8 @@ class ClienteHomeAssistant(
             is Troca.Acabou -> return r.resposta
             is Troca.Falou -> r
         }
-        if (Falas.recusou(t.fala)) return RespostaCasa.NaoEntendeu
+        // Recusou em palavras, mas mexeu em algo: outro agente repetiria a ação.
+        if (Falas.recusou(t.fala) && !t.algoFeito) return RespostaCasa.NaoEntendeu
         synchronized(trinco) {
             if (vez == esquecidas) conversa = t.conversa.ifEmpty { null }?.let { Conversa(it, agora(), agente, acesso.endereco) }
         }
@@ -366,7 +372,7 @@ class ClienteHomeAssistant(
     override suspend fun avisarEscuta(acesso: Acesso, ouvindo: Boolean, letras: Int) = withContext(Dispatchers.IO) {
         try {
             val dados = if (ouvindo) JSONObject() else JSONObject().put("letras", maxOf(0, letras))
-            val evento = if (ouvindo) "assistant_listening" else "assistant_done"
+            val evento = eventos().let { if (ouvindo) it.first else it.second }
             withTimeoutOrNull(prazos.aviso) {
                 acesso.pedido("api/events/$evento").post(CorpoUnico(dados)).build().executar { }
             }

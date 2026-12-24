@@ -1,7 +1,13 @@
 package ai.bruninha.app.ui
 
+import ai.bruninha.app.base.Acesso
+import ai.bruninha.app.casa.Envio
+import ai.bruninha.app.casa.Planejado
+import ai.bruninha.app.casa.Plano
+import ai.bruninha.app.casa.ScriptNaCasa
 import ai.bruninha.app.habilidades.RegrasScripts
 import ai.bruninha.app.habilidades.Script
+import ai.bruninha.app.seguranca.FiltroTrancas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,18 +22,38 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SecaoScripts() {
-    val scripts = app().scripts
-    val assistente = ajustes().nome
+    val app = app()
+    val scripts = app.scripts
+    val a = ajustes()
+    val assistente = a.nome
     val escopo = rememberCoroutineScope()
     var lista by remember { mutableStateOf(scripts.lista()) }
     var recado by remember { mutableStateOf("") }
     var rodando by remember { mutableStateOf<Job?>(null) }
     var apagando by remember { mutableStateOf<String?>(null) }
+    var enviando by remember { mutableStateOf<Plano?>(null) }
+    var retirando by remember { mutableStateOf<String?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+
+    fun naCasa(fazer: suspend (Acesso) -> Envio) {
+        ocupado = true
+        recado = "Falando com o Home Assistant…"
+        escopo.launch {
+            try {
+                val acesso = withContext(Dispatchers.IO) { app.assistente.acessoCasa() }
+                recado = if (acesso == null) "O Home Assistant não está configurado." else fazer(acesso).fala
+            } finally {
+                ocupado = false
+            }
+        }
+    }
     // Editor: passos != null é editor aberto; antigo vazio é script novo.
     var passos by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var nome by rememberSaveable { mutableStateOf("") }
@@ -60,6 +86,15 @@ fun SecaoScripts() {
                         }, Modifier.weight(1f), Tipo.PRINCIPAL, rodando == null)
                         Botao("Editar", { editar(s) }, Modifier.weight(1f), habilitado = rodando == null)
                         Botao("Apagar", { apagando = s.nome }, Modifier.weight(1f), habilitado = rodando == null)
+                    }
+                    if (a.haEndereco.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Botao("Enviar pro HA", {
+                            when (val p = ScriptNaCasa.planejar(s, assistente, a.idioma, a.haAgente, FiltroTrancas())) {
+                                is Planejado.Recusado -> recado = p.motivo
+                                is Planejado.Pronto -> enviando = p.plano
+                            }
+                        }, Modifier.weight(1f), habilitado = !ocupado)
+                        Botao("Tirar do HA", { retirando = s.nome }, Modifier.weight(1f), habilitado = !ocupado)
                     }
                 }
             }
@@ -105,6 +140,19 @@ fun SecaoScripts() {
         Recado(recado)
     }
 
+    enviando?.let { plano ->
+        Confirmar(
+            "Criar no Home Assistant?",
+            "Será criado o script “${plano.nome}”, com estes passos:\n" + plano.passos.mapIndexed { i, x -> "${i + 1}. $x" }.joinToString("\n"),
+            "Criar", { enviando = null }, { naCasa { app.envio.enviar(it, plano) } },
+        )
+    }
+    retirando?.let { alvo ->
+        Confirmar(
+            "Tirar do Home Assistant?", "“$alvo” sai da casa e continua neste celular. Só tiro o que foi enviado daqui.",
+            "Tirar", { retirando = null }, { naCasa { app.envio.retirar(it, alvo) } },
+        )
+    }
     apagando?.let { alvo ->
         Confirmar("Apagar o script?", "“$alvo” será apagado deste celular.", "Apagar", { apagando = null }, {
             recado = if (scripts.apagar(alvo)) "Apaguei $alvo." else "Não consegui apagar."
