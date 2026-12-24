@@ -335,11 +335,13 @@ class ClienteHomeAssistantTest {
     }
 
     @Test fun cancelarFechaOCanal() = runBlocking {
+        var abriu = false
         var parou = false
         val t = launch {
-            cliente.transcrever(casa.acesso, "pt-BR", flow { try { awaitCancellation() } finally { parou = true } })
+            cliente.transcrever(casa.acesso, "pt-BR", flow { try { abriu = true; awaitCancellation() } finally { parou = true } })
         }
-        while (casa.comandos.isEmpty()) delay(5)
+        // Cancelar antes de o microfone abrir não teria o que fechar.
+        while (casa.comandos.isEmpty() || !abriu) delay(5)
         t.cancel()
         t.join()
         assertTrue(parou)
