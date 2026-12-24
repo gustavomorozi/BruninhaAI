@@ -738,6 +738,7 @@ export function UltronPage() {
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
   const recuoRef = useRef(new Recuo());
+  const freioChanceRef = useRef(new Freio()); // o da segunda chance: barulho na sala não pode gastar a vez dela
   const freioRef = useRef(new Freio()); // o modelo local, usado fora da espera: uma fala por vez
   const fronteiraRef = useRef(0); // onde, no som guardado, acabou a última fala já decidida (ou a voz dela)
   const vezRef = useRef(0); // conta tudo o que o navegador ouviu, em qualquer sessão
@@ -793,14 +794,18 @@ export function UltronPage() {
     // "Bruninha, desliga a TV" e o navegador só entrega "desliga a TV": antes de descartar uma ordem,
     // o modelo local confere no som se o nome foi dito. Portão não tem segunda chance.
     const segundaChance = async (said: string, ring: typeof pcmRef.current, inicio: number, fronteira: number): Promise<boolean> => {
-      const freio = freioRef.current;
-      if (!ring || !inicio || !(pareceOrdem(said) || jaPedidasRef.current.tem(said)) || PORTAO.test(said) || !freio.livre(Date.now())) return false;
+      const freio = freioChanceRef.current;
+      const conhecida = jaPedidasRef.current.tem(said);
+      if (!ring || !inicio || !(pareceOrdem(said) || conhecida) || PORTAO.test(said) || freio.ocupado || !(conhecida || freio.livre(Date.now()))) return false;
       const vez = vezRef.current;
       // o texto do navegador pode chegar uns 4 s depois da fala
       const { pcm, rate } = recorta(ring, Math.max(fronteira, ring.pos - (ring.rate * (Date.now() - inicio + 5000)) / 1000), ring.pos);
       let comEla = false;
       freio.ocupado = true;
+      const modelo = freioRef.current; // o mesmo modelo, usado para barulho: espera ele terminar
       try {
+        for (let i = 0; modelo.ocupado && i < 25; i++) await new Promise((ok) => window.setTimeout(ok, 200));
+        modelo.ocupado = true;
         const prazo = new Promise<never>((_, falha) => window.setTimeout(() => falha(new Error('demorou')), 8000));
         const { text } = await Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav', settingsRef.current.lang.slice(0, 2), true), prazo]);
         if (nomeSolto(pedido(text || '')) || PORTAO.test(text || '')) return false;
@@ -815,6 +820,7 @@ export function UltronPage() {
       } catch {
         return false; // sem prova de que era com ela, fica calada
       } finally {
+        modelo.ocupado = false;
         freio.acabou(Date.now(), comEla);
       }
     };
