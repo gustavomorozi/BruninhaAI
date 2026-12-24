@@ -118,7 +118,11 @@ fun SecaoNome() {
                         recado = "Não achei essa tela neste aparelho."
                     }
                 },
-                "Verde: esperando o nome. Vermelho: parada ou em pausa. Fica por cima dos outros aplicativos, sem receber toque.",
+                if (Build.VERSION.SDK_INT >= 31) {
+                    "O verde é do próprio Android, enquanto o microfone está aberto. Este mostra o vermelho quando a escuta para ou faz uma pausa."
+                } else {
+                    "Verde: esperando o nome. Vermelho: parada ou em pausa. Fica por cima dos outros aplicativos, sem receber toque."
+                },
             )
             EsconderAviso()
             Nota(

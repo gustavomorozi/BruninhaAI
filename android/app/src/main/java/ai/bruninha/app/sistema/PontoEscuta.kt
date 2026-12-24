@@ -15,7 +15,9 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -23,6 +25,8 @@ import kotlin.math.roundToInt
 /**
  * Um pontinho na barra de cima, na borda ao lado da bateria: verde = esperando o nome, vermelho = parada ou em pausa.
  * O ícone que o Android põe ali não aceita cor; por isso é uma janelinha, que não recebe toque nenhum.
+ * Do Android 12 em diante o verde é o do próprio sistema, que marca ali o microfone aberto: o daqui aparece só no vermelho,
+ * porque com ele na tela o Android mantém uma notificação ("exibido sobre outros apps") que ninguém consegue desligar.
  * Se o Android encerrar o app, o ponto some junto: sem ponto também é "não está ouvindo".
  */
 class PontoEscuta(private val app: AppBruninha, private val telas: StateFlow<Int>) {
@@ -33,7 +37,11 @@ class PontoEscuta(private val app: AppBruninha, private val telas: StateFlow<Int
         app.escopo.launch {
             // As telas entram na conta porque a permissão de sobrepor é dada fora do app: na volta, tenta de novo.
             combine(app.guarda.ajustes, EscutaService.estado, telas) { a, e, _ -> if (a.pontoEscuta) e.escutando else null }
-                .collect { if (it == null) tirar() else mostrar(it) }
+                .collectLatest {
+                    if (it == null || it && Build.VERSION.SDK_INT >= 31) return@collectLatest tirar()
+                    if (!it) delay(FIRME_MS) // trocar de estado passa por paradas de um instante
+                    mostrar(it)
+                }
         }
     }
 
@@ -120,6 +128,7 @@ class PontoEscuta(private val app: AppBruninha, private val telas: StateFlow<Int
     }
 
     private companion object {
+        const val FIRME_MS = 3_000L
         const val LADO = 6
         const val BORDA = 2
         const val VERDE = 0xFF2FD574.toInt()

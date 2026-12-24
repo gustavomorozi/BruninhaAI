@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.8.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.8.1).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -61,7 +61,8 @@ visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
 - **O botão da casa** abre o seu Home Assistant dentro do aplicativo, já conectado. Portões, portas e trancas continuam barrados ali,
   pelo tipo e pelo nome do aparelho ([casa.js](../android/app/src/main/assets/casa.js)); para eles, toque em **Abrir a casa fora do
   aplicativo**, no alto. Um aparelho sem nada disso no nome não é reconhecido.
-- **Ponto ao lado da bateria** (em Chamar pelo nome): verde quando ela espera o nome, vermelho quando parou ou está em pausa. No mesmo
+- **Ponto ao lado da bateria** (em Chamar pelo nome): verde quando ela espera o nome (do Android 12 em diante, o do próprio
+  sistema), vermelho quando parou ou está em pausa. No mesmo
   lugar, um botão abre a tela do Android para esconder o aviso fixo do microfone.
 - **Comando cumprido**: “liga a luz” deu certo, ela confirma, para de ouvir e a tela da chamada se fecha. Pergunta, aviso ou erro
   fica na tela. Dá para desligar em Voz, **Fechar depois do comando**.
