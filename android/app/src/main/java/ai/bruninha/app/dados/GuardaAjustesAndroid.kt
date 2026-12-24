@@ -71,6 +71,7 @@ fun ajustesDeJson(texto: String?): Ajustes {
     val o = texto?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return padrao
     fun sim(campo: String, senao: Boolean) = o.opt(campo) as? Boolean ?: senao
     fun frase(campo: String, senao: String) = o.opt(campo) as? String ?: senao
+    fun numero(campo: String, faixa: IntRange, senao: Int) = (o.opt(campo) as? Number)?.toInt()?.takeIf { it in faixa } ?: senao
     val nome = Normalizer.normalize(frase("nome", padrao.nome), Normalizer.Form.NFC).trim()
     return Ajustes(
         primeiroUsoFeito = sim("primeiroUsoFeito", padrao.primeiroUsoFeito),
