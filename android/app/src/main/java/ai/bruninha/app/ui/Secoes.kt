@@ -1009,6 +1009,11 @@ fun SecaoCelular() {
         Escolha("Transparência do cartão", TRANSPARENCIAS, a.transparencia.toString(), { v ->
             app.guarda.mudar { it.copy(transparencia = v.toInt()) }
         })
+        Escolha(
+            "Transparência do fundo", listOf(0, 15, 25, 40, 60).map { Opcao("$it", if (it == 0) "Preto cheio" else "$it%") },
+            "${a.fundoChamada}", { v -> app.guarda.mudar { it.copy(fundoChamada = v.toInt()) } }, vazio = "${a.fundoChamada}%",
+        )
+        Nota("Quando ela aparece, a tela inteira escurece. Vale também para o botão lateral e a tela bloqueada.")
         if (!sobrepoe) {
             Nota(
                 "O Android vai pedir para permitir a sobreposição. Se a opção estiver apagada, abra Informações do " +

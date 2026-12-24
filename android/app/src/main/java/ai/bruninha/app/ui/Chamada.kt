@@ -42,10 +42,10 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Quanto a tela inteira escurece enquanto ela é chamada e responde. O ajuste de transparência vale até o ponto em que
- * o texto ainda se lê sobre um papel de parede claro.
+ * Quanto a tela inteira escurece enquanto ela é chamada e responde. [transparencia] é o ajuste
+ * "Transparência do fundo", em %.
  */
-internal fun pretoDaChamada(transparencia: Int) = (0.8f * (1 - transparencia / 100f)).coerceAtLeast(0.6f)
+internal fun pretoDaChamada(transparencia: Int) = 1 - transparencia / 100f
 
 /** O anel que esvazia em volta da rede: quanto falta para falar sem dizer o nome. */
 @Composable

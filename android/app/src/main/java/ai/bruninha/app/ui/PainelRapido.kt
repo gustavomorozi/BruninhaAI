@@ -62,7 +62,7 @@ fun PainelRapido(
     var teclado by rememberSaveable { mutableStateOf(false) }
     // Só para o dedo: o TalkBack usa o botão Fechar.
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = pretoDaChamada(ajustes().transparencia))).clearAndSetSemantics { }
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = pretoDaChamada(ajustes().fundoChamada))).clearAndSetSemantics { }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = aoFechar),
     )
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), contentAlignment = Alignment.BottomCenter) {

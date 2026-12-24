@@ -54,6 +54,8 @@ data class Ajustes(
     val portaoComSenha: Boolean = false,
     /** Depois de um comando cumprido ela não fica ouvindo, e a tela da chamada se fecha. */
     val fecharRapido: Boolean = true,
+    /** Quanto do que está atrás ainda se vê, em %, quando a tela escurece para ela aparecer. */
+    val fundoChamada: Int = 25,
     /** Id em ia.Provedores usado se o principal falhar; vazio = nenhum. */
     val reserva: String = "",
     val reservaModelo: String = "",

@@ -155,7 +155,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
                 LugarRede.EMBAIXO -> Gravity.BOTTOM
             }
             // Escurece a tela inteira, e o aplicativo de baixo continua aceitando o toque.
-            dimAmount = pretoDaChamada(app.guarda.ajustes.value.transparencia)
+            dimAmount = pretoDaChamada(app.guarda.ajustes.value.fundoChamada)
             windowAnimations = android.R.style.Animation_Toast
         }
         // Com o pedido dito junto com o nome, a pergunta já entrou na conversa.

@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.6.3).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.6.4).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -134,7 +134,7 @@ nos três pontos e em **Permitir configurações restritas**. Para desligar, arr
 
 Ao chamar pelo nome com outro aplicativo aberto, **a rede aparece se mexendo** por cima dele enquanto ela ouve, pensa e
 fala. Arraste para mudar a altura; o resto da tela continua funcionando. Usa a mesma permissão e não aparece com a tela
-bloqueada. Em Ajustes, no mesmo lugar, dá para desligar e escolher a transparência do cartão.
+bloqueada. Em Ajustes, no mesmo lugar, dá para desligar e escolher a transparência do cartão e a do fundo preto.
 
 ## Como um pedido anda
 
