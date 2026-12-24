@@ -73,6 +73,11 @@ import androidx.compose.ui.window.Dialog
 val Canto = RoundedCornerShape(12.dp)
 val Capsula = RoundedCornerShape(24.dp)
 
+/** Atrás da [moldura], que é vidro: segura o que está no aplicativo de baixo, como a pessoa escolheu. */
+@Composable
+fun Modifier.fundoDoPainel(p: Paleta, raio: Dp = 22.dp): Modifier =
+    clip(RoundedCornerShape(raio)).background(p.painel.copy(alpha = 1 - ajustes().transparencia / 100f))
+
 /** Painel do HUD: linha fina em volta e dois cantos acesos. */
 fun Modifier.moldura(p: Paleta, raio: Dp = 14.dp): Modifier {
     val forma = RoundedCornerShape(raio)

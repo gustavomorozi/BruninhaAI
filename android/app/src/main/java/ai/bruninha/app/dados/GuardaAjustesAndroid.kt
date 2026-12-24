@@ -47,6 +47,8 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("sensibilidade", sensibilidade)
     .put("casaBloqueada", casaBloqueada)
     .put("soDono", soDono)
+    .put("redeFlutuante", redeFlutuante)
+    .put("transparencia", transparencia)
     .toString()
 
 /** Nunca falha: o que faltar ou não valer fica no padrão. */
@@ -84,6 +86,8 @@ fun ajustesDeJson(texto: String?): Ajustes {
         sensibilidade = (o.opt("sensibilidade") as? Number)?.toInt()?.takeIf { it in 1..5 } ?: padrao.sensibilidade,
         casaBloqueada = sim("casaBloqueada", padrao.casaBloqueada),
         soDono = sim("soDono", padrao.soDono),
+        redeFlutuante = sim("redeFlutuante", padrao.redeFlutuante),
+        transparencia = (o.opt("transparencia") as? Number)?.toInt()?.takeIf { it in 0..60 } ?: padrao.transparencia,
     )
 }
 

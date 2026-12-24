@@ -24,6 +24,7 @@ import ai.bruninha.app.sistema.AgendaAndroid
 import ai.bruninha.app.sistema.CalendarioAndroid
 import ai.bruninha.app.sistema.CelularAndroid
 import ai.bruninha.app.sistema.MemoriaAndroid
+import ai.bruninha.app.sistema.RedeFlutuante
 import ai.bruninha.app.voz.OuvidoAndroid
 import ai.bruninha.app.voz.OuvidoCasa
 import ai.bruninha.app.voz.OuvidoEscolhido
@@ -45,6 +46,7 @@ import android.os.Bundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -53,7 +55,10 @@ class AppBruninha : Application() {
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(contaTelas)
-        EscutaService.aoChamar = { assistente.chamar(it) }
+        EscutaService.aoChamar = {
+            rede
+            assistente.chamar(it)
+        }
         Rede.naRedeLocal = {
             val redes = getSystemService(ConnectivityManager::class.java)
             val r = redes.getNetworkCapabilities(redes.activeNetwork)
@@ -62,11 +67,17 @@ class AppBruninha : Application() {
     }
 
     /** Quantas telas do app estão visíveis. */
-    private var telas = 0
+    private val telas = MutableStateFlow(0)
+
+    /** Começa a observar no primeiro uso: um alarme ou o reinício do celular não precisa montar a assistente. */
+    private val rede by lazy { RedeFlutuante(this, telas).also { it.observar() } }
 
     private val contaTelas = object : ActivityLifecycleCallbacks {
-        override fun onActivityStarted(activity: Activity) { telas++ }
-        override fun onActivityStopped(activity: Activity) { telas-- }
+        override fun onActivityStarted(activity: Activity) {
+            telas.value++
+            rede
+        }
+        override fun onActivityStopped(activity: Activity) { telas.value-- }
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
         override fun onActivityResumed(activity: Activity) = Unit
         override fun onActivityPaused(activity: Activity) = Unit
@@ -116,5 +127,5 @@ class AppBruninha : Application() {
 
     fun telaBloqueada() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    val assistente: Assistente by lazy { Assistente(escopo, guarda, cofre, filtro, casa, ia, ouvido, voz, habilidades, ::telaBloqueada, { telas > 0 || EscutaService.ouvindo }) }
+    val assistente: Assistente by lazy { Assistente(escopo, guarda, cofre, filtro, casa, ia, ouvido, voz, habilidades, ::telaBloqueada, { telas.value > 0 || EscutaService.ouvindo }) }
 }

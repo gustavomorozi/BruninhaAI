@@ -45,4 +45,12 @@ class TextoFalaTest {
         assertEquals(listOf("abcde", "fgh"), dividir("abcdefgh", 5))
         assertTrue(dividir("palavra ".repeat(100), 30).all { it.length <= 30 })
     }
+
+    @Test
+    fun comecaAFalarPelaPrimeiraFrase() {
+        assertEquals(listOf("Oi! Tudo ótimo, graças.", "E com você, como está?"), emDuasPartes("Oi! Tudo ótimo, graças. E com você, como está?"))
+        for (inteira in listOf("Banana.", "Oi! Tudo bem?", "São 9 e 5.", "")) assertEquals(listOf(inteira), emDuasPartes(inteira))
+        val longa = "A primeira frase termina aqui. Depois vem outra. E mais uma, bem no fim."
+        assertEquals(longa, emDuasPartes(longa).joinToString(" "))
+    }
 }

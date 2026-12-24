@@ -856,6 +856,10 @@ fun SecaoPersonalidade() {
 
 // -- no celular ---------------------------------------------------------------------
 
+private val TRANSPARENCIAS = listOf(
+    Opcao("0", "Nenhuma"), Opcao("10", "Pouca"), Opcao("35", "Média"), Opcao("60", "Muita", "O aplicativo de baixo atrapalha a leitura."),
+)
+
 @Composable
 fun SecaoCelular() {
     val app = app()
@@ -932,6 +936,19 @@ fun SecaoCelular() {
             },
             "Um botão pequeno por cima dos outros aplicativos. Tocar nele abre a conversa.",
         )
+        Interruptor(
+            "Mostrar a rede em outras telas", a.redeFlutuante && sobrepoe,
+            { v ->
+                app.guarda.mudar { it.copy(redeFlutuante = v) }
+                if (v && !Sistema.podeSobrepor(contexto) && !contexto.abrir(Sistema.intentSobrepor(contexto))) {
+                    erro = "Não achei essa tela neste aparelho."
+                }
+            },
+            "Ao chamar ${a.nome} pelo nome, a rede aparece por cima do aplicativo aberto enquanto ela ouve e responde.",
+        )
+        Escolha("Transparência do cartão", TRANSPARENCIAS, a.transparencia.toString(), { v ->
+            app.guarda.mudar { it.copy(transparencia = v.toInt()) }
+        })
         if (!sobrepoe) {
             Nota(
                 "O Android vai pedir para permitir a sobreposição. Se a opção estiver apagada, abra Informações do " +

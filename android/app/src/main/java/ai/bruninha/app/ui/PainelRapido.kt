@@ -70,7 +70,7 @@ fun PainelRapido(
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight)
                 .pointerInput(Unit) { detectTapGestures { } } // toque no cartão não fecha
-                .moldura(p, 22.dp).padding(14.dp),
+                .fundoDoPainel(p).moldura(p, 22.dp).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -103,7 +103,7 @@ fun PainelRapido(
 
 /** Só a última pergunta e o que veio depois dela. */
 @Composable
-private fun Ultimas(estado: EstadoTela, nome: String, modifier: Modifier) {
+internal fun Ultimas(estado: EstadoTela, nome: String, modifier: Modifier) {
     val anunciar = !ajustes().falarRespostas
     val ultimas = estado.mensagens.drop(estado.mensagens.indexOfLast { it.origem == Origem.PESSOA }.coerceAtLeast(0))
     if (ultimas.isEmpty() && estado.parcial.isEmpty() && estado.aviso == null) return

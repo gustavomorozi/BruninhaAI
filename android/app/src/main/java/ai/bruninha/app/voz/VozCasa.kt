@@ -12,6 +12,8 @@ import android.media.PlaybackParams
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -41,20 +43,29 @@ class VozCasa(
         usouReserva = false
         val limpo = limparParaFala(texto)
         if (limpo.isEmpty()) return true
-        val audio = withContext(Dispatchers.IO) { acesso() }?.let { a ->
-            try {
-                withTimeoutOrNull(PRAZO_GERAR) { casa.sintetizar(a, limpo, idioma, voz) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+        val a = withContext(Dispatchers.IO) { acesso() }
+        val partes = emDuasPartes(limpo)
+        val faltou = coroutineScope {
+            val audios = partes.map { async { if (a == null) null else gerar(a, it, idioma, voz) } }
+            val falhou = partes.indices.firstOrNull { i ->
+                val audio = audios[i].await()
+                minha == geracao && !(audio != null && audio.isNotEmpty() && tocar(audio, velocidade)) && minha == geracao
             }
+            audios.forEach { it.cancel() }
+            falhou
         }
-        if (minha != geracao) return true
-        val tocou = audio != null && audio.isNotEmpty() && tocar(audio, velocidade)
-        if (tocou || minha != geracao) return true
+        if (faltou == null || minha != geracao) return true
         usouReserva = true
-        return reserva.falar(texto, idioma, "", velocidade)
+        // Só o que ainda não foi dito.
+        return reserva.falar(partes.drop(faltou).joinToString(" "), idioma, "", velocidade)
+    }
+
+    private suspend fun gerar(a: Acesso, texto: String, idioma: String, voz: String): ByteArray? = try {
+        withTimeoutOrNull(PRAZO_GERAR) { casa.sintetizar(a, texto, idioma, voz) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** O áudio fica só na memória: nada é gravado no aparelho. */

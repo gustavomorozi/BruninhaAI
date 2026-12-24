@@ -55,6 +55,10 @@ data class Ajustes(
     val casaBloqueada: Boolean = true,
     /** Só atende a voz cadastrada, quando chamada pelo nome. */
     val soDono: Boolean = false,
+    /** A rede aparece por cima de outros aplicativos enquanto a assistente trabalha. */
+    val redeFlutuante: Boolean = true,
+    /** Do cartão por cima de outros aplicativos: 0 (sólido) a 60%. */
+    val transparencia: Int = 10,
 )
 
 private val PRONUNCIAS_DE_FABRICA = listOf(

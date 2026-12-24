@@ -13,7 +13,7 @@ class AjustesJsonTest {
             modelo = "modelo-1", enderecoIa = "http://10.0.0.5:11434/v1", haEndereco = "http://homeassistant.local:8123",
             haAgente = "conversation.teste", ouvirPelaCasa = true, avisarCasa = true, bolha = true,
             personalidade = "direta", cidade = "Recife", seguirS = 0, reserva = "openai", reservaModelo = "m2",
-            porNome = true, apelidos = "ana, aninha", sensibilidade = 5, casaBloqueada = false, soDono = true,
+            porNome = true, apelidos = "ana, aninha", sensibilidade = 5, casaBloqueada = false, soDono = true, redeFlutuante = false, transparencia = 35,
             pronuncias = listOf(Pronuncia("Edith", "Edíti"), Pronuncia("kWh", "quilowatt-hora", false)),
         )
         assertEquals(a, ajustesDeJson(a.paraJson()))

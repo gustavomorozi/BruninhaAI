@@ -4,6 +4,7 @@ private val LINK = Regex("!?\\[([^\\]]{0,300})\\]\\([^)]{0,2000}\\)")
 private val URL = Regex("<?(https?://|www\\.)[^\\s)>\\]]*[^\\s)>\\].,;:!?]>?")
 private val INICIO = Regex("^(#{1,6}\\s+|>\\s*|[-*+•]\\s+)")
 private const val MAXIMO = 8000
+private const val PARTE_MINIMA = 12
 private val SUBLINHA = Regex("(?<![\\p{L}\\p{N}])_+|_+(?![\\p{L}\\p{N}])")
 private val MARCAS = Regex("\\*+|`+|~~")
 private val ESPACOS = Regex("\\s+")
@@ -48,6 +49,16 @@ private fun semEmojis(texto: String): String {
         i += Character.charCount(c)
     }
     return saida.toString()
+}
+
+/**
+ * A primeira frase e o resto: a casa gera os dois ao mesmo tempo, e a fala começa quando a primeira fica pronta.
+ * Pedaço curto demais não vale a emenda.
+ */
+fun emDuasPartes(texto: String): List<String> {
+    val corte = FIM_DE_FRASE.findAll(texto).firstOrNull { it.range.first >= PARTE_MINIMA && texto.length - it.range.last > PARTE_MINIMA }
+        ?: return listOf(texto)
+    return listOf(texto.substring(0, corte.range.first), texto.substring(corte.range.last + 1))
 }
 
 /** Pedaços de até [maximo] letras, cortando entre frases; só em último caso no meio delas. */
