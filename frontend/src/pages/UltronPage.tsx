@@ -27,7 +27,7 @@ import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, 
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { depoisDaPergunta, isBargeIn, isPastEcho, plain, WORD } from '../lib/echo';
 import { comoEco, falada, lerPronuncias } from '../lib/pronuncia';
-import { Pronuncia } from '../components/Pronuncia';
+import { FalaDoNome, Pronuncia } from '../components/Pronuncia';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
 import {
   AVISO_MICROFONE,
@@ -2634,6 +2634,7 @@ export function UltronPage() {
             <fieldset>
               <legend>Nome da assistente</legend>
               <CampoNome />
+              <FalaDoNome buscar={buscarNoPc} ouvir={ouvirFala} />
             </fieldset>
 
             <fieldset>

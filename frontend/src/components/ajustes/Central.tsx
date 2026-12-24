@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppWindow, Brain, Home, Mic, Monitor, Palette, ShieldCheck, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { CampoNome } from '../CampoNome';
-import { Pronuncia } from '../Pronuncia';
+import { FalaDoNome, Pronuncia } from '../Pronuncia';
 import { SeletorCor } from '../SeletorCor';
 import { type SpeechHealth, apiFetch, fetchSpeechHealth } from '../../lib/api';
 import {
@@ -85,7 +85,10 @@ export function Central({ extras = {} }: { extras?: Record<string, ReactNode> })
   const antes: Record<string, ReactNode> = {
     assistente: (
       <>
-        <Linha rotulo="Nome" ajuda="Como ela se apresenta e a palavra que a chama." larga><CampoNome key={marca.name} /></Linha>
+        <Linha rotulo="Nome" ajuda="Como ela se apresenta e a palavra que a chama." larga>
+          <CampoNome key={marca.name} />
+          <FalaDoNome buscar={apiFetch} ouvir={(t) => ouvirAqui(t, prefs)} />
+        </Linha>
         <Linha rotulo="Cor" ajuda="Muda o orbe, o ícone e os destaques na hora." larga><SeletorCor /></Linha>
       </>
     ),

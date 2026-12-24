@@ -7,6 +7,7 @@
     {"escrita": "São Tomé", "fala": "santo mé", "ativa": true},
     {"escrita": "°C", "fala": "graus", "ativa": true},
     {"escrita": "C++", "fala": "cê mais mais", "ativa": true},
+    {"escrita": "Edith", "fala": "Editi", "ativa": true},
     {"escrita": "led", "fala": "lédi", "ativa": false}
   ],
   "casos": [
@@ -19,6 +20,9 @@
     ["Fui a São Tomé!", "Fui a santo mé!"],
     ["Faz 25°C lá.", "Faz 25graus lá."],
     ["Sei C++ e c.", "Sei cê mais mais e c."],
+    ["Eu sou a Edith.", "Eu sou a Editi."],
+    ["EDITH? Oi, edith!", "Editi? Oi, Editi!"],
+    ["A Edithe não é ela.", "A Edithe não é ela."],
     ["A fita de LED.", "A fita de LED."],
     ["😀 Wi-Fi 😀", "😀 uai fai 😀"],
     ["Wi-Fis e x_Wi-Fi", "Wi-Fis e x_Wi-Fi"],

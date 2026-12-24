@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, Plus, Trash2 } from 'lucide-react';
-import { completa, lerPronuncias, MAX_ESCRITA, MAX_FALA, MAX_ITENS, type Pronuncia as Linha, salvarPronuncias } from '../lib/pronuncia';
+import { useMarca } from '../lib/marca';
+import { aoMudarPronuncias, completa, lerPronuncias, MAX_ESCRITA, MAX_FALA, MAX_ITENS, type Pronuncia as Linha, pronunciaDe, salvarFalaDe, salvarPronuncias, todasAsPronuncias } from '../lib/pronuncia';
 
 /** Como se escreve x como se fala. Salva sozinha ao sair do campo; "Ouvir" fala o que está escrito agora. */
 export function Pronuncia({ buscar, ouvir }: {
@@ -14,6 +15,7 @@ export function Pronuncia({ buscar, ouvir }: {
   const proximo = useRef(1);
   const fila = useRef<Promise<unknown>>(Promise.resolve()); // uma gravação por vez, na ordem
   const gravado = useRef('');
+  const gravando = useRef(0);
   const buscarRef = useRef(buscar);
   buscarRef.current = buscar;
 
@@ -27,8 +29,17 @@ export function Pronuncia({ buscar, ouvir }: {
         setLinhas(l.map((x) => ({ ...x, id: proximo.current++ })));
       })
       .catch((e) => vivo && setErro((e as Error).message));
+    // O campo do nome mexe na mesma lista: mostra a nova, sem perder a linha ainda incompleta.
+    const parar = aoMudarPronuncias(() => {
+      const nova = todasAsPronuncias();
+      const texto = JSON.stringify(limpas(nova));
+      if (gravando.current || !gravado.current || texto === gravado.current) return;
+      gravado.current = texto;
+      setLinhas((l) => l && [...nova.map((x) => ({ ...x, id: proximo.current++ })), ...l.filter((x) => !completa(x))]);
+    });
     return () => {
       vivo = false;
+      parar();
     };
   }, []);
 
@@ -38,13 +49,15 @@ export function Pronuncia({ buscar, ouvir }: {
     if (texto === gravado.current) return;
     setErro('');
     setNota('');
+    gravando.current++;
     fila.current = fila.current
       .then(() => salvarPronuncias((c, o) => buscarRef.current(c, o), pronto))
       .then(() => {
         gravado.current = texto;
         setNota('Salvo.');
       })
-      .catch((e) => setErro((e as Error).message));
+      .catch((e) => setErro((e as Error).message))
+      .finally(() => gravando.current--);
   };
   const muda = (id: number, m: Partial<Linha>) => setLinhas((l) => l && l.map((x) => (x.id === id ? { ...x, ...m } : x)));
 
@@ -109,6 +122,54 @@ export function Pronuncia({ buscar, ouvir }: {
       )}
       {!linhas && !erro && <p>Carregando…</p>}
       {erro ? <p className="pron-erro" role="alert">{erro}</p> : nota && <p role="status">{nota}</p>}
+    </div>
+  );
+}
+
+/** Ao lado do nome: como a voz diz o nome dela. É uma linha da mesma lista. */
+export function FalaDoNome({ buscar, ouvir }: {
+  buscar: (caminho: string, opcoes?: RequestInit) => Promise<Response>;
+  ouvir: (fala: string) => Promise<void> | void;
+}) {
+  const { name } = useMarca();
+  const [fala, setFala] = useState('');
+  const [aviso, setAviso] = useState('');
+  const buscarRef = useRef(buscar);
+  buscarRef.current = buscar;
+
+  useEffect(() => {
+    const mostrar = () => setFala(pronunciaDe(name)?.fala ?? '');
+    setAviso('');
+    mostrar();
+    lerPronuncias((c, o) => buscarRef.current(c, o)).catch((e) => setAviso((e as Error).message));
+    return aoMudarPronuncias(mostrar);
+  }, [name]);
+
+  const salvar = () => {
+    if (fala.trim() === (pronunciaDe(name)?.fala ?? '')) return;
+    setAviso('');
+    salvarFalaDe((c, o) => buscarRef.current(c, o), name, fala)
+      .then(() => setAviso(fala.trim() ? 'Salvo.' : `Salvo. A voz lê “${name}” como está escrito.`))
+      .catch((e) => setAviso((e as Error).message));
+  };
+
+  return (
+    <div className="pron">
+      <style>{CSS}</style>
+      <div className="pron-linha">
+        <label>
+          Como se fala “{name}”
+          <input type="text" value={fala} maxLength={MAX_FALA} placeholder={name} spellCheck={false}
+            onChange={(e) => setFala(e.target.value)} onBlur={salvar} />
+        </label>
+        <div className="pron-botoes">
+          <button type="button" aria-label={`Ouvir o nome ${name}`}
+            onClick={() => void Promise.resolve(ouvir(fala.trim() || name)).catch(() => setAviso('Não consegui falar agora.'))}>
+            <Play size={14} aria-hidden /> Ouvir
+          </button>
+        </div>
+      </div>
+      <p role="status">{aviso || 'Só se a voz disser o nome errado. Vazio, ela lê como está escrito.'}</p>
     </div>
   );
 }

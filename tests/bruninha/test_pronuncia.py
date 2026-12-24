@@ -57,6 +57,14 @@ def test_a_voz_recebe_a_pronuncia_e_o_ouvir_fala_exato(cliente, edge):
     assert edge == ["O uai fai caiu.", "Wi-Fi"]
 
 
+def test_o_nome_dela_tambem_sai_como_se_fala(monkeypatch, edge):
+    monkeypatch.setenv("ASSISTANT_NAME", "Edith")
+    pronuncia.salvar([{"escrita": "Edith", "fala": "Editi"}])
+    voz.synth("Oi, eu sou a Edith.")
+    voz.synth("Oi, eu sou o Ultron.")  # nome embutido vira o escolhido, e o escolhido é falado certo
+    assert edge == ["Oi, eu sou a Editi.", "Oi, eu sou o Editi."]
+
+
 def test_mudar_a_lista_vale_na_hora_mesmo_com_a_frase_guardada(edge):
     for fala in ("uai fai", "uifi"):
         pronuncia.salvar([{"escrita": "Wi-Fi", "fala": fala}])

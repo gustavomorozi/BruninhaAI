@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import tabela from '../../../tests/bruninha/pronuncia_casos.json?raw';
 import tela from '../pages/UltronPage.tsx?raw';
 import { isPastEcho } from './echo';
-import { comoEco, completa, falada, lerPronuncias, type Pronuncia, salvarPronuncias, usarPronuncias } from './pronuncia';
+import { comoEco, completa, falada, lerPronuncias, type Pronuncia, pronunciaDe, salvarFalaDe, salvarPronuncias, usarPronuncias } from './pronuncia';
 
 const { lista, casos } = JSON.parse(tabela) as { lista: Pronuncia[]; casos: [string, string][] };
 afterEach(() => usarPronuncias([]));
@@ -39,6 +39,22 @@ describe('pronúncia', () => {
     expect(falada('Wi-Fi')).toBe('uai fai');
     await expect(salvarPronuncias(responde(400, { detail: 'Linha 1: falta como se fala.' }), [])).rejects.toThrow('Linha 1');
     expect(falada('Wi-Fi')).toBe('uai fai');
+  });
+
+  it('o campo do nome muda só a linha do nome, na mesma lista', async () => {
+    let noServidor: Pronuncia[] = [{ escrita: 'Wi-Fi', fala: 'uai fai', ativa: true }];
+    const buscar = async (_: string, o?: RequestInit) => {
+      if (o?.body) noServidor = JSON.parse(String(o.body)).lista;
+      return new Response(JSON.stringify({ lista: noServidor }));
+    };
+    await salvarFalaDe(buscar, 'Edith', ' Editi ');
+    expect(noServidor.map((x) => x.fala)).toEqual(['Editi', 'uai fai']);
+    expect(falada('Oi, eu sou a Edith.')).toBe('Oi, eu sou a Editi.');
+    await salvarFalaDe(buscar, 'edith', 'Édite');
+    expect(noServidor).toHaveLength(2);
+    expect(pronunciaDe('EDITH')?.fala).toBe('Édite');
+    await salvarFalaDe(buscar, 'Edith', '');
+    expect(noServidor.map((x) => x.escrita)).toEqual(['Wi-Fi']);
   });
 
   it('a tela, o histórico e os pedidos ficam com a escrita certa', () => {

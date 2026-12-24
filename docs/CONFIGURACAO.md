@@ -56,6 +56,8 @@ lê o endereço ao abrir.
 Quando a voz lê uma palavra errado, escreva como ela deve soar em **Voz e ouvido > Pronúncia**. Cada linha tem
 **Como se escreve**, **Como se fala**, uma chave para ligar ou desligar e o botão **Ouvir**, que fala na hora o que está escrito.
 
+- O nome dela também: se a voz lê “Edith” errado, preencha **Como se fala**, ao lado do nome, com “Editi”. É a mesma lista.
+  Se ao chamar ela não entender o nome, use **Outros jeitos de chamar**.
 - Só a voz muda, em qualquer motor. A tela, o histórico, o que você falou e os comandos da casa ficam com a escrita certa.
 - Troca a palavra ou expressão inteira, sem diferenciar maiúscula nem acento. Por isso “IA” trocaria também o “ia” de “eu ia sair”.
 - A expressão mais longa vale primeiro, e o resultado não é trocado de novo.

@@ -9,6 +9,7 @@ export const MAX_FALA = 120;
 export const MAX_ITENS = 200;
 
 let lista: Pronuncia[] = [];
+const ouvintes = new Set<() => void>();
 let regra: { re: RegExp; falas: Map<string, string> } | null = null;
 
 function dobra(texto: string): { letras: string; onde: number[] } {
@@ -37,7 +38,21 @@ export function usarPronuncias(nova: Pronuncia[]) {
   const falas = new Map(nova.filter((x) => x.ativa && x.escrita.trim() && x.fala.trim()).map((x) => [dobra(x.escrita).letras, x.fala]));
   const ordem = [...falas.keys()].sort((a, b) => b.length - a.length);
   regra = ordem.length ? { re: new RegExp(ordem.map(padrao).join('|'), 'gu'), falas } : null;
+  ouvintes.forEach((avisar) => avisar());
 }
+
+/** Avisa quem mostra a lista; devolve como parar de avisar. */
+export function aoMudarPronuncias(avisar: () => void) {
+  ouvintes.add(avisar);
+  return () => void ouvintes.delete(avisar);
+}
+
+export const chaveDaPronuncia = (escrita: string) => dobra(escrita.trim().replace(/\s+/g, ' ')).letras;
+
+export const todasAsPronuncias = () => lista;
+
+/** Como uma palavra está na lista, ou nada. */
+export const pronunciaDe = (escrita: string) => lista.find((x) => chaveDaPronuncia(x.escrita) === chaveDaPronuncia(escrita));
 
 /** O texto como a voz deve ler. */
 export function falada(texto: string): string {
@@ -75,5 +90,16 @@ async function pedir(buscar: Buscar, opcoes?: RequestInit): Promise<Pronuncia[]>
 }
 
 export const lerPronuncias = (buscar: Buscar) => pedir(buscar);
+/** Muda uma palavra só, sobre a lista que está no servidor. Fala vazia tira a palavra da lista. */
+export async function salvarFalaDe(buscar: Buscar, escrita: string, fala: string): Promise<void> {
+  const atual = await lerPronuncias(buscar);
+  const chave = chaveDaPronuncia(escrita);
+  const i = atual.findIndex((x) => chaveDaPronuncia(x.escrita) === chave);
+  const nova = atual.filter((_, n) => n !== i);
+  if (fala.trim()) nova.splice(i < 0 ? 0 : i, 0, { escrita, fala: fala.trim(), ativa: true });
+  else if (i < 0) return;
+  await salvarPronuncias(buscar, nova);
+}
+
 export const salvarPronuncias = (buscar: Buscar, nova: Pronuncia[]) =>
   pedir(buscar, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lista: nova }) });
