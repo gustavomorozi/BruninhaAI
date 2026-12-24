@@ -74,13 +74,14 @@ class TelasTest {
         }
     }
 
-    /** Nada que se possa tocar cita portão, porta, garagem ou fechadura. */
+    /** Nada que se possa tocar cita portão, porta, garagem ou fechadura, a não ser a chave que liga a palavra-chave, em Casa. */
     private fun nadaTocavelDePortao(onde: String) {
         tela.waitForIdle()
         listOf(hasClickAction(), isToggleable()).forEach { tipo ->
             tela.onAllNodes(tipo).fetchSemanticsNodes().forEach { no ->
                 val texto = no.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } + " " +
                     no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+                if (onde == Secao.CASA.titulo && texto.startsWith("Portão com palavra-chave")) return@forEach
                 assertFalse("$onde: $texto", PROIBIDO.containsMatchIn(texto))
             }
         }
@@ -96,7 +97,7 @@ class TelasTest {
             tela.onNodeWithTag("secao-${s.name}").performScrollTo().performClick()
             capturar("ajustes-${s.name.lowercase()}$sufixo")
             nadaTocavelDePortao(s.titulo)
-            if (s == Secao.CASA) tela.onNodeWithText("Bloqueados, sem opção de liberar").assertExists()
+            if (s == Secao.CASA) tela.onNodeWithText("Portão com palavra-chave").assertExists()
             tela.onNodeWithContentDescription("Voltar").performClick()
         }
     }

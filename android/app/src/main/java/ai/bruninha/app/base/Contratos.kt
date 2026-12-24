@@ -50,6 +50,8 @@ data class Ajustes(
     val somNome: Boolean = true,
     /** Como no PC: quem conversa é o assistente da casa, com os modelos dele; o provedor de IA fica de reserva. */
     val conversaPelaCasa: Boolean = false,
+    /** A frase completa do portão, com a palavra-chave, vai à casa; ver PassePortao. Todo o resto continua barrado. */
+    val portaoComSenha: Boolean = false,
     /** Id em ia.Provedores usado se o principal falhar; vazio = nenhum. */
     val reserva: String = "",
     val reservaModelo: String = "",
@@ -162,6 +164,12 @@ interface Casa {
 
     /** Frases prontas primeiro; se não reconhecer, [agente] ("" = o preferido da casa). */
     suspend fun pedir(acesso: Acesso, texto: String, idioma: String, agente: String): RespostaCasa
+
+    /**
+     * O pedido do portão com a palavra-chave: vai uma vez, só às frases prontas da casa. Nunca a um agente de IA nem a
+     * um reserva. O que não é a frase completa é [RespostaCasa.Bloqueado].
+     */
+    suspend fun portao(acesso: Acesso, frase: String, idioma: String): RespostaCasa
 
     fun esquecerConversa()
 

@@ -98,6 +98,20 @@ class ClienteHomeAssistantTest {
         assertEquals(RespostaCasa.NaoEntendeu, pedir("faz algo", "conversation.ia"))
     }
 
+    @Test fun portaoVaiUmaVezESoAoLocal() {
+        casa.conversa(local = { naoEntendi() }) { fala("Abri o portão.") }
+        val com = comReserva()
+        assertEquals(RespostaCasa.NaoEntendeu, runBlocking { com.portao(casa.acesso, "abrir o portão esquerdo abacaxi", "pt-BR") })
+        val c = casa.conversas().single()
+        assertEquals("conversation.home_assistant", c.getString("agent_id"))
+        assertFalse(c.has("conversation_id"))
+        for (f in listOf("abre o portão esquerdo", "abre o cadeado esquerdo abacaxi")) {
+            assertEquals(RespostaCasa.Bloqueado, runBlocking { com.portao(casa.acesso, f, "pt-BR") })
+        }
+        assertEquals(RespostaCasa.Bloqueado, pedir("abrir o portão esquerdo abacaxi", com = com))
+        assertEquals(1, casa.conversas().size)
+    }
+
     private fun comReserva() = ClienteHomeAssistant(filtro, curtos, reservas = { "conversation.b" })
 
     @Test fun reservaTentaQuandoOPrincipalNaoEntende() {

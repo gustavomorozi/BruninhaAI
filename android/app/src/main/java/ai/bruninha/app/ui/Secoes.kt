@@ -675,9 +675,13 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
     }
     if (completo) {
         Painel("Portões e fechaduras") {
-            Text("Bloqueados, sem opção de liberar")
+            Interruptor(
+                "Portão com palavra-chave", a.portaoComSenha, { v -> app.guarda.mudar { it.copy(portaoComSenha = v) } },
+                "Só a frase inteira passa: abrir ou fechar o portão, o lado e a palavra-chave. Quem confere a palavra é uma automação " +
+                    "sua no Home Assistant; sem ela, nada acontece. Precisa do celular desbloqueado, e a palavra não aparece na conversa.",
+            )
             Nota(
-                "Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui. Um script ou apelido com " +
+                "Todos os outros pedidos que citam portões, portas, garagens e fechaduras são barrados aqui, e a IA nunca mexe neles. Um script ou apelido com " +
                     "outro nome pode passar: não exponha portões ao Assist.",
             )
         }

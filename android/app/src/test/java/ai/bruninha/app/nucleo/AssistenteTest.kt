@@ -2,6 +2,7 @@ package ai.bruninha.app.nucleo
 
 import ai.bruninha.app.base.*
 import ai.bruninha.app.seguranca.FiltroTrancas
+import ai.bruninha.app.seguranca.PassePortao
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,8 @@ class AssistenteTest {
     private val modelosUsados = mutableListOf<String>()
     private val ditas = mutableListOf<String>()
     private var daCasa: RespostaCasa = RespostaCasa.Respondeu("Luz ligada.", true)
+    private var daPortao: RespostaCasa = RespostaCasa.Respondeu("Abrindo o portão esquerdo.", true)
+    private val pedidosPortao = mutableListOf<String>()
     private var daFixa: RespostaCasa = RespostaCasa.NaoEntendeu
     private var esperaIa: CompletableDeferred<String>? = null
     private lateinit var escuta: (Escuta) -> Unit
@@ -47,6 +50,7 @@ class AssistenteTest {
         override suspend fun testar(acesso: Acesso) = TesteCasa.Falhou("")
         override suspend fun fraseFixa(acesso: Acesso, texto: String, idioma: String) = daFixa.also { pedidosCasa += "fixa:$texto" }
         override suspend fun pedir(acesso: Acesso, texto: String, idioma: String, agente: String) = daCasa.also { pedidosCasa += texto }
+        override suspend fun portao(acesso: Acesso, frase: String, idioma: String) = daPortao.also { pedidosPortao += frase }
         override fun esquecerConversa() = Unit
         override suspend fun transcrever(acesso: Acesso, idioma: String, audio: Flow<ByteArray>) = ""
         override suspend fun vozes(acesso: Acesso, idioma: String) = emptyList<VozDisponivel>()
@@ -297,6 +301,52 @@ class AssistenteTest {
         testScheduler.advanceTimeBy(6_000)
         assertEquals(Fase.ESPERA, a.estado.value.fase)
         assertEquals(0, a.estado.value.resta)
+    }
+
+    @Test fun portaoSoComAOpcaoEAFraseInteira() = comHabilidade { a ->
+        val frase = "abrir o portão esquerdo abacaxi"
+        a.enviar(frase)
+        assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        guarda.mudar { it.copy(portaoComSenha = true, conversaPelaCasa = true) }
+        a.enviar("abre o portão")
+        assertEquals(PassePortao.COMO, a.ultima.texto)
+        a.enviar("esquerdo abacaxi") // a frase partida não se completa, e a palavra não vai a ninguém
+        assertEquals(PassePortao.INTEIRA, a.ultima.texto)
+        assertTrue(a.estado.value.mensagens.none { it.texto == "esquerdo abacaxi" })
+        assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
+        a.enviar("destranca o cadeado")
+        assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        travado = true
+        a.enviar(frase)
+        assertEquals(PassePortao.DESBLOQUEIE, a.ultima.texto)
+        assertTrue(pedidosPortao.isEmpty())
+        travado = false
+        a.enviar("Bruninha, $frase")
+        assertEquals("Abrindo o portão esquerdo.", a.ultima.texto)
+        assertEquals(1, pedidosPortao.size)
+        assertTrue(pedidosIa.isEmpty() && pedidosCasa.none { "portão" in it })
+    }
+
+    @Test fun palavraChaveNaoApareceNemSeRepete() = caso { a ->
+        guarda.mudar { it.copy(portaoComSenha = true) }
+        val frase = "abrir o portão esquerdo abacaxi"
+        a.tocarMicrofone()
+        escuta(Escuta.Parcial(frase))
+        assertEquals(PassePortao.RESUMO, a.estado.value.parcial)
+        daPortao = RespostaCasa.Respondeu("Abacaxi confere.", true)
+        escuta(Escuta.Final(frase))
+        a.parar()
+        assertTrue(a.estado.value.mensagens.none { "abacaxi" in it.texto.lowercase() })
+        daPortao = RespostaCasa.SemConfirmacao
+        a.enviar(frase)
+        assertEquals(PassePortao.SEM_CERTEZA, a.ultima.texto)
+        assertEquals(2, pedidosPortao.size) // na dúvida, não manda de novo
+        daPortao = RespostaCasa.NaoEntendeu
+        repeat(5) { a.enviar(frase) }
+        a.enviar(frase)
+        assertEquals(PassePortao.PRESO, a.ultima.texto)
+        assertEquals(7, pedidosPortao.size)
+        assertTrue(pedidosIa.isEmpty())
     }
 
     @Test fun meEscutaEConversaNova() = caso { a ->

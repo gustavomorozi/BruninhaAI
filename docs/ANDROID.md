@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.5.2).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.6.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -136,7 +136,9 @@ bloqueada. Em Ajustes, no mesmo lugar, dá para desligar e escolher a transparê
 
 ## Como um pedido anda
 
-1. **Bloqueio de portões**: portão, porta, garagem, tranca e fechadura param aqui. O pedido não vai à casa nem à IA.
+1. **Bloqueio de portões**: portão, porta, garagem, tranca e fechadura param aqui. O pedido não vai à casa nem à IA. A única exceção,
+   desligada de fábrica, é **Portão com palavra-chave** (em Casa): a frase inteira, com o lado e a palavra, vai uma vez às frases prontas
+   da casa, onde uma automação sua confere a palavra. Exige o celular desbloqueado; cinco erros param tudo por dez minutos.
    Se você falou, o áudio já passou pelo serviço de voz escolhido, que é quem escreve o texto.
 2. **Pedido da casa** ("liga a luz") vai só ao Home Assistant: primeiro as frases prontas, depois o agente escolhido.
    Se falhar, ela diz que falhou. O pedido não passa para a IA de conversa.
@@ -156,7 +158,7 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
   móveis ele nem tenta. Mas o aplicativo não sabe em qual Wi-Fi você está: em outro, um aparelho com o mesmo endereço
   receberia o pedido e a chave da casa. Saindo muito com o celular, prefira `https`. Para usar fora de casa, use um endereço `https`.
 - **Certificado próprio** (autoassinado) não é aceito.
-- **Portões e fechaduras**: não há opção de liberar no celular.
+- **Portões e fechaduras**: só o portão, e só pela frase com a palavra-chave que a sua casa confere. A IA nunca participa.
 
 ### O que o bloqueio não garante
 
@@ -177,7 +179,7 @@ aparelho citado mudando. Pode ter feito mesmo assim, por exemplo quando o nome d
   se surgir um serviço de acessibilidade, de captura de tela, de leitura de notificações, ou uma permissão fora da lista
   ([travas.sh](../android/ci/travas.sh)).
 - **Não abre aplicativo nem site de banco, pagamento ou senhas** que reconheça pelo nome ou pelo pacote.
-- **Não aciona portões, portas e trancas.**
+- **Não aciona portas e trancas**, nem portões sem a palavra-chave.
 
 ## Ainda não faz
 

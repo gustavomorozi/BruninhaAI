@@ -15,6 +15,7 @@ import ai.bruninha.app.base.TesteCasa
 import ai.bruninha.app.ia.limparResposta
 import ai.bruninha.app.rede.textoLimitado
 import ai.bruninha.app.seguranca.FiltroTrancas
+import ai.bruninha.app.seguranca.PassePortao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ data class Prazos(
 
 /**
  * Fala com o Home Assistant pelas APIs oficiais dele. Um pedido nunca é repetido, nada sobre
- * portões e fechaduras sai daqui, e o "pronto" de um agente de IA só vale com prova.
+ * portões e fechaduras sai daqui (a não ser a frase com a palavra-chave, por [portao]), e o "pronto" de um agente de IA só vale com prova.
  */
 class ClienteHomeAssistant(
     private val filtro: FiltroTrancas,
@@ -123,6 +124,14 @@ class ClienteHomeAssistant(
             val fila = Reservas.fila(quem, reservas())
             if (fila.isEmpty()) r else Reservas.tentar(fila) { porAgente(acesso, texto, idioma, it, relogio) }
         }
+
+    override suspend fun portao(acesso: Acesso, frase: String, idioma: String): RespostaCasa = withContext(Dispatchers.IO) {
+        if (PassePortao.completa(frase, "") == null) return@withContext RespostaCasa.Bloqueado
+        when (val t = conversar(acesso, frase, idioma, LOCAL, "", prazos.demorado, Relogio(agora))) {
+            is Troca.Acabou -> t.resposta
+            is Troca.Falou -> RespostaCasa.Respondeu(t.fala, t.tipo == "action_done" && !t.algoFalhou)
+        }
+    }
 
     override fun esquecerConversa() = synchronized(trinco) {
         conversa = null

@@ -23,6 +23,7 @@ import ai.bruninha.app.ia.Privacidade
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Enderecos
 import ai.bruninha.app.seguranca.FiltroTrancas
+import ai.bruninha.app.seguranca.PassePortao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +111,7 @@ class Assistente(
     private var metade = ""
     private var jaRepetiu = false
     private var falha = false
+    private val passe = PassePortao(agora)
     /** O pedido que espera o desbloqueio e até quando ele vale. */
     private var preso: Pedido? = null
 
@@ -134,6 +136,11 @@ class Assistente(
         if (!pedido.isNullOrBlank()) {
             when {
                 Conversa.mandaCalar(pedido, nome) -> parar()
+                // O reconhecedor do nome é pequeno: palavra-chave errada contaria como tentativa.
+                guarda.ajustes.value.portaoComSenha && PassePortao.cita(pedido) && PassePortao.completa(pedido, nome) == null -> {
+                    parar()
+                    ouvir(segundos = Conversa.CHAMADA_S)
+                }
                 Conversa.pelaMetade(pedido, nome) -> {
                     parar()
                     esperarResto(pedido)
@@ -149,7 +156,7 @@ class Assistente(
     private fun esperarResto(comeco: String) {
         metade = comeco
         ouvir(seguindo = true, segundos = Conversa.RESTO_S)
-        _estado.update { it.copy(parcial = comeco) }
+        _estado.update { it.copy(parcial = semSegredo(comeco)) }
     }
 
     /**
@@ -196,7 +203,7 @@ class Assistente(
                 Escuta.Comecou -> comecouAFalar()
                 is Escuta.Parcial -> {
                     comecouAFalar()
-                    _estado.update { it.copy(parcial = "$metade ${e.texto}".trim()) }
+                    _estado.update { it.copy(parcial = semSegredo("$metade ${e.texto}".trim())) }
                 }
                 is Escuta.Erro -> {
                     avisarEscuta(false)
@@ -238,7 +245,7 @@ class Assistente(
         val ultima = _estado.value.mensagens.lastOrNull()?.takeIf { it.origem != Origem.PESSOA && it.id >= antigas.size }
         // "Qual luz?" ... "a da sala": a resposta volta para quem perguntou.
         val respondeACasa = ultima?.origem == Origem.CASA && ultima.texto.trimEnd().endsWith("?")
-        mostrar(Origem.PESSOA, pedido, travada)
+        mostrar(Origem.PESSOA, semSegredo(pedido), travada)
         _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
         val turno = caminho.comecar(porVoz, if (guarda.ajustes.value.ouvirPelaCasa) "Casa" else "Android")
         falha = false
@@ -355,6 +362,10 @@ class Assistente(
         val respondeACasa = perguntaDaCasa && !soConversaNaCasa
         ditoACasa = ""
         soConversaNaCasa = false
+        if (a.portaoComSenha) {
+            if (PassePortao.pede(pedido)) return Origem.APP to abrirPortao(pedido, a, travada)
+            if (soAPalavra(pedido, anterior)) return Origem.APP to PassePortao.INTEIRA
+        }
         // A ordem partida ("abre o..." "Qual?" "o da esquerda") vale pela frase inteira.
         val partida = antes.isNotEmpty() && withContext(fundo) { filtro.recusa("$antes $pedido", a.nome, "") }
         if (partida || withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) {
@@ -417,6 +428,38 @@ class Assistente(
         } catch (e: FalhaIa) {
             falha = true
             Origem.APP to e.message.orEmpty()
+        }
+    }
+
+    /** Com a opção ligada, a palavra-chave pode estar em qualquer frase do portão: nenhuma vai para a tela nem para o histórico. */
+    private fun semSegredo(texto: String) = when {
+        !guarda.ajustes.value.portaoComSenha -> texto
+        PassePortao.cita(texto) || soAPalavra(texto, _estado.value.mensagens.lastOrNull()?.texto.orEmpty()) -> PassePortao.RESUMO
+        else -> texto
+    }
+
+    /** Logo depois de "diga tudo de uma vez", uma fala curta pode ser só a palavra-chave: não vai a ninguém. */
+    private fun soAPalavra(texto: String, anterior: String) = anterior == PassePortao.COMO && texto.trim().split(' ').size <= 6
+
+    /** Nada daqui vira conversa: um "sim" ou um número dito depois não continua o pedido. */
+    private suspend fun abrirPortao(pedido: String, a: Ajustes, travada: Boolean): String {
+        esquecer()
+        filtro.casaFalouDeTranca()
+        val frase = PassePortao.completa(pedido, a.nome) ?: return PassePortao.COMO
+        if (travada) return PassePortao.DESBLOQUEIE
+        if (passe.preso()) return PassePortao.PRESO
+        val acesso = withContext(fundo) { acessoCasa() } ?: return SEM_CASA
+        return when (val r = caminho.etapa(TipoEtapa.CASA, "Frases da casa", ::daCasa) { casa.portao(acesso, frase, a.idioma) }) {
+            is RespostaCasa.Respondeu -> {
+                passe.acertou()
+                if (r.fala.isEmpty() || PassePortao.revela(r.fala, frase)) PassePortao.MANDEI else dizer(r)
+            }
+            RespostaCasa.NaoEntendeu -> {
+                passe.errou()
+                PassePortao.ERRADA
+            }
+            RespostaCasa.SemConfirmacao -> PassePortao.SEM_CERTEZA
+            else -> dizer(r)
         }
     }
 

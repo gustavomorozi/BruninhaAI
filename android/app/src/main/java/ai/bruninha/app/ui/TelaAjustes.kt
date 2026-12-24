@@ -245,7 +245,7 @@ private fun SecaoSobre() {
         Nota("Código aberto. Funciona sozinho no celular, sem computador nem servidor nosso.")
     }
     Painel("Limites") {
-        Nota("Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui, sem opção de liberar. Um script ou apelido com outro nome pode passar: não exponha portões ao Assist.")
+        Nota("Pedidos que citam portões, portas, garagens e fechaduras são barrados aqui. A única exceção é o portão com a palavra-chave que a sua casa confere, e ela vem desligada. Um script ou apelido com outro nome pode passar: não exponha portões ao Assist.")
         Nota("A conversa por IA só conversa e pode errar. Abrir, lembrar e pesquisar é feito pelo aplicativo, com frases diretas.")
         Nota("Para chamar sem tocar, ligue “Chamar pelo nome” nos ajustes.")
         Nota("A conversa fica guardada só neste celular, pelo tempo escolhido em Tela e histórico.")
