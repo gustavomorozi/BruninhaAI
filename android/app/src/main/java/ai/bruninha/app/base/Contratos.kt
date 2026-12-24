@@ -36,6 +36,23 @@ data class Ajustes(
     val avisarCasa: Boolean = false,
     /** Botão flutuante sobre os outros aplicativos. */
     val bolha: Boolean = false,
+    /** "calorosa", "direta" ou "divertida". */
+    val personalidade: String = "calorosa",
+    /** Para a previsão do tempo; vazio = ela pergunta. */
+    val cidade: String = "",
+    /** Depois de responder a um pedido falado, por quantos segundos ouve de novo sem toque; 0 = não ouve. */
+    val seguirS: Int = 8,
+    /** Id em ia.Provedores usado se o principal falhar; vazio = nenhum. */
+    val reserva: String = "",
+    val reservaModelo: String = "",
+    /** Fica ouvindo à espera do nome. */
+    val porNome: Boolean = false,
+    /** Outros jeitos de chamar, separados por vírgula. */
+    val apelidos: String = "",
+    /** 1 (só com certeza) a 5 (atende fácil). */
+    val sensibilidade: Int = 3,
+    /** Só atende a voz cadastrada, quando chamada pelo nome. */
+    val soDono: Boolean = false,
 )
 
 private val PRONUNCIAS_DE_FABRICA = listOf(
@@ -130,6 +147,25 @@ interface Casa {
 
 /** [mensagem] é em português e pode ser mostrada; sem chave nem endereço. */
 class FalhaCasa(mensagem: String) : Exception(mensagem)
+
+// -- habilidades do próprio celular --------------------------------------------
+
+/** [texto] já passou pela trava de portões. [conversa] muda quando a pessoa limpa a tela. */
+data class PedidoLocal(val texto: String, val nome: String, val idioma: String, val porVoz: Boolean, val conversa: Int)
+
+/** [espera]: a próxima fala vai primeiro para a mesma habilidade ("Para quando?"). */
+data class RespostaLocal(val fala: String, val espera: Boolean = false)
+
+/**
+ * Algo que o celular resolve sozinho, sem IA nem casa (lembrete, previsão do tempo, abrir um app).
+ * Só diz que fez depois que o Android confirmou. Nunca aciona portão, porta nem fechadura.
+ */
+interface Habilidade {
+    /** null = não é comigo. Rápido e sem rede quando não for. [continua]: a resposta anterior pediu [RespostaLocal.espera]. */
+    suspend fun tentar(pedido: PedidoLocal, continua: Boolean): RespostaLocal?
+    /** Fatos que a conversa por IA pode usar ("mora em Recife"). */
+    fun fatos(): List<String> = emptyList()
+}
 
 // -- IA -----------------------------------------------------------------------
 

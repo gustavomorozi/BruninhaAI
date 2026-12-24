@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.text.Normalizer
 
 private val COR = Regex("#[0-9a-fA-F]{6}")
+private val PERSONALIDADES = setOf("calorosa", "direta", "divertida")
 private val IDIOMAS = setOf("pt-BR", "en-US")
 
 fun Ajustes.paraJson(): String = JSONObject()
@@ -36,6 +37,15 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("ouvirPelaCasa", ouvirPelaCasa)
     .put("avisarCasa", avisarCasa)
     .put("bolha", bolha)
+    .put("personalidade", personalidade)
+    .put("cidade", cidade)
+    .put("seguirS", seguirS)
+    .put("reserva", reserva)
+    .put("reservaModelo", reservaModelo)
+    .put("porNome", porNome)
+    .put("apelidos", apelidos)
+    .put("sensibilidade", sensibilidade)
+    .put("soDono", soDono)
     .toString()
 
 /** Nunca falha: o que faltar ou não valer fica no padrão. */
@@ -63,6 +73,15 @@ fun ajustesDeJson(texto: String?): Ajustes {
         ouvirPelaCasa = sim("ouvirPelaCasa", padrao.ouvirPelaCasa),
         avisarCasa = sim("avisarCasa", padrao.avisarCasa),
         bolha = sim("bolha", padrao.bolha),
+        personalidade = frase("personalidade", padrao.personalidade).takeIf { it in PERSONALIDADES } ?: padrao.personalidade,
+        cidade = frase("cidade", padrao.cidade).trim().take(100),
+        seguirS = (o.opt("seguirS") as? Number)?.toInt()?.takeIf { it in 0..60 } ?: padrao.seguirS,
+        reserva = frase("reserva", padrao.reserva),
+        reservaModelo = frase("reservaModelo", padrao.reservaModelo),
+        porNome = sim("porNome", padrao.porNome),
+        apelidos = frase("apelidos", padrao.apelidos).take(200),
+        sensibilidade = (o.opt("sensibilidade") as? Number)?.toInt()?.takeIf { it in 1..5 } ?: padrao.sensibilidade,
+        soDono = sim("soDono", padrao.soDono),
     )
 }
 
