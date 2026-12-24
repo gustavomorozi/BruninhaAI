@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.1.2).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.1.3).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar

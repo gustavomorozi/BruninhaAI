@@ -4,6 +4,8 @@ import ai.bruninha.app.base.Ajustes
 import ai.bruninha.app.base.Pronuncia
 import ai.bruninha.app.seguranca.FiltroTrancas
 import ai.bruninha.app.ui.Secao
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -146,6 +148,23 @@ class TelasTest {
         capturar("ajustes-pronuncia")
         tela.onNodeWithText("Apagar").performClick()
         tela.waitUntil(5_000) { app.guarda.ajustes.value.pronuncias.isEmpty() }
+    }
+
+    /** A chave colada e ainda não salva não pode sumir quando o celular gira. */
+    @Test
+    fun girarNaoApagaAChaveColada() {
+        trocar(Ajustes(primeiroUsoFeito = true, falarRespostas = false, provedor = "openrouter"))
+        esperar("texto")
+        tela.onNodeWithContentDescription("Ajustes").performClick()
+        esperar("secao-CONVERSA")
+        tela.onNodeWithTag("secao-CONVERSA").performScrollTo().performClick()
+        esperar("chave")
+        tela.onNodeWithTag("chave").performScrollTo().performTextInput("chave-falsa")
+        tela.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        tela.waitUntil(10_000) { tela.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+        val digitado = tela.onNodeWithTag("chave").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        tela.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        assertEquals("chave-falsa".length, digitado.length)
     }
 
     @Test
