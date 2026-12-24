@@ -1,5 +1,11 @@
 package ai.bruninha.app.casa
 
+import ai.bruninha.app.base.Genero
+import ai.bruninha.app.base.VOZ_DA_CASA
+import ai.bruninha.app.base.VozDisponivel
+import ai.bruninha.app.voz.generoDaCasa
+import ai.bruninha.app.voz.nomeDaCasa
+import ai.bruninha.app.voz.origemDaCasa
 import ai.bruninha.app.base.Acesso
 import ai.bruninha.app.base.Agente
 import ai.bruninha.app.base.Casa
@@ -302,9 +308,42 @@ class ClienteHomeAssistant(
         }
     }
 
-    override suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String): ByteArray = ouFalha {
+    override suspend fun vozes(acesso: Acesso, idioma: String): List<VozDisponivel> = ouFalha {
+        noCanal(acesso, prazos.leitura) {
+            val lista = mutableListOf<VozDisponivel>()
+            lerPreferido(this)?.motorVoz?.takeIf { it.isNotEmpty() }?.let {
+                lista += VozDisponivel(VOZ_DA_CASA, "A do assistente da casa", Genero.DESCONHECIDO, origemDaCasa(it))
+            }
+            val pergunta = JSONObject().put("language", idioma)
+            val motores = perguntar("tts/engine/list", pergunta)?.optJSONArray("providers")?.objetos().orEmpty()
+            for (m in motores) {
+                val motor = m.texto("engine_id")
+                if (motor.isEmpty() || '|' in motor || m.optBoolean("deprecated")) continue
+                val linguas = m.optJSONArray("supported_languages")?.let { l -> (0 until l.length()).map(l::optString) }.orEmpty()
+                val lingua = linguas.firstOrNull { it.replace('_', '-').equals(idioma, ignoreCase = true) }
+                fun incluir(comLingua: String, voz: String, nome: String) {
+                    if (lista.size >= MAXIMO_VOZES || '|' in comLingua) return
+                    lista += VozDisponivel("$VOZ_DA_CASA$motor|$comLingua|$voz", nome.take(60), generoDaCasa(nome), origemDaCasa(motor))
+                }
+                val pedido = JSONObject().put("engine_id", motor).put("language", lingua ?: idioma)
+                val vozes = perguntar("tts/engine/voices", pedido)?.optJSONArray("voices")?.objetos().orEmpty()
+                // Há motor (Edge TTS) que oferece cada voz como se fosse uma língua: "pt-BR-FranciscaNeural".
+                val comoLingua = linguas.filter { it.startsWith("$idioma-") }
+                when {
+                    lingua != null && vozes.isNotEmpty() ->
+                        vozes.forEach { v -> v.texto("voice_id").let { if (it.isNotEmpty()) incluir(lingua, it, v.texto("name").ifEmpty { it }) } }
+                    comoLingua.isNotEmpty() -> comoLingua.forEach { incluir(it, "", nomeDaCasa(it, idioma)) }
+                    lingua != null -> incluir(lingua, "", "Voz padrão")
+                }
+            }
+            lista
+        }
+    }
+
+    override suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String, voz: String): ByteArray = ouFalha {
         withTimeoutOrNull(prazos.voz) {
-            val p = preferido(acesso)
+            val partes = voz.removePrefix(VOZ_DA_CASA).split('|', limit = 3)
+            val p = if (partes.size == 3) Preferido("", partes[0], partes[1], partes[2]) else preferido(acesso)
             if (p == null || p.motorVoz.isEmpty()) {
                 throw FalhaCasa("O assistente preferido da casa não tem voz. Escolha uma no Home Assistant ou use a voz do celular.")
             }
@@ -407,6 +446,7 @@ class ClienteHomeAssistant(
         const val CONVERSA = 300_000L
         const val CACHE = 60_000L
         const val PEDACO = 3_200 // 100 ms de áudio
+        const val MAXIMO_VOZES = 200
         const val MAXIMO_FALA = 4_000
         const val MAXIMO_AUDIO = 5_000_000L
         const val MAXIMO_ESTADOS = 16_000_000L // uma casa grande passa de 2 MB

@@ -1,5 +1,6 @@
 package ai.bruninha.app.voz
 
+import ai.bruninha.app.base.Genero
 import ai.bruninha.app.base.Voz
 import ai.bruninha.app.base.VozDisponivel
 import android.content.Context
@@ -55,7 +56,7 @@ class VozAndroid(contexto: Context) : Voz {
         var escolhida = tts?.let { t -> vozesDe(t).firstOrNull { it.name == pedida } }
         if (escolhida == null) {
             // Sem escolha (ou a voz sumiu): a melhor feminina conhecida que funcione sem internet.
-            val melhor = achar(idioma).firstOrNull { it.info.feminina && !it.info.precisaInternet }
+            val melhor = achar(idioma).firstOrNull { it.info.genero == Genero.FEMININA && !it.info.precisaInternet }
             motor = melhor?.motor.orEmpty()
             tts = abrir(motor) ?: return false
             escolhida = melhor?.voz
@@ -154,23 +155,27 @@ class VozAndroid(contexto: Context) : Voz {
             dele.forEach { cruas += info.name to it }
         }
         val ordenadas = cruas.sortedWith(
-            compareBy<Pair<String, Voice>> { !vozFeminina(it.second.name, it.second.features.orEmpty()) }
+            compareBy<Pair<String, Voice>> { generoAndroid(it.second.name, it.second.features.orEmpty()) }
                 .thenBy { it.second.isNetworkConnectionRequired }
                 .thenBy { it.first != principal }
                 .thenByDescending { it.second.quality }
                 .thenBy { it.second.name },
         )
-        var femininas = 0
-        var outras = 0
+        val contagem = mutableMapOf<Genero, Int>()
         val lista = ordenadas.map { (motor, v) ->
-            val feminina = vozFeminina(v.name, v.features.orEmpty())
-            val n = if (feminina) ++femininas else ++outras
-            val rotulo = rotulos[motor].takeIf { rotulos.size > 1 }
-            val nome = nomeDeVoz(feminina, n, v.isNetworkConnectionRequired, rotulo)
-            Achada(motor, v, VozDisponivel("$motor|${v.name}", nome, feminina, v.isNetworkConnectionRequired))
+            val genero = generoAndroid(v.name, v.features.orEmpty())
+            val n = contagem.merge(genero, 1, Int::plus)!!
+            val origem = "${origemDoMotor(motor, rotulos[motor])}, neste celular"
+            Achada(motor, v, VozDisponivel("$motor|${v.name}", nomeDeVoz(genero, n), genero, origem, v.isNetworkConnectionRequired))
         }
         if (lista.isNotEmpty()) listas[idioma] = lista
         return lista
+    }
+
+    private fun origemDoMotor(pacote: String, rotulo: String?) = when {
+        pacote == "com.google.android.tts" -> "Google"
+        pacote.startsWith("com.samsung.") -> "Samsung"
+        else -> rotulo ?: pacote
     }
 
     // Há motor que informa "por/BRA" no lugar de "pt/BR".

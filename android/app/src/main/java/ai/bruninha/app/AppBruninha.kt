@@ -44,7 +44,7 @@ class AppBruninha : Application() {
     }
     val voz by lazy {
         val android = VozAndroid(this)
-        VozEscolhida(guarda, android, VozCasa(casa, { assistente.acessoCasa() }, this, android))
+        VozEscolhida(android, VozCasa(casa, { assistente.acessoCasa() }, this, android))
     }
     val assistente: Assistente by lazy { Assistente(escopo, guarda, cofre, filtro, casa, ia, ouvido, voz) }
 }

@@ -82,14 +82,12 @@ class EscolhidosTest {
     }
 
     @Test
-    fun falaComQuemOsAjustesMandam() = runBlocking {
+    fun falaComQuemAVozEscolhidaManda() = runBlocking {
         val android = VozFalsa()
         val casa = VozFalsa()
-        val guarda = Guarda(Ajustes())
-        val v = VozEscolhida(guarda, android, casa)
-        v.falar("oi", "pt-BR", "", 1f)
-        guarda.mudar { it.copy(falarPelaCasa = true) }
-        v.falar("oi", "pt-BR", "", 1f)
+        val v = VozEscolhida(android, casa)
+        v.falar("oi", "pt-BR", "motor|voz", 1f)
+        v.falar("oi", "pt-BR", "casa|tts.x|pt-BR|", 1f)
         assertEquals(1 to 1, android.falou to casa.falou)
         v.calar()
         assertEquals(1 to 1, android.calou to casa.calou)

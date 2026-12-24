@@ -10,7 +10,7 @@ class AjustesJsonTest {
             primeiroUsoFeito = true, nome = "Ana 2", cor = "#A0b1C2", idioma = "en-US", voz = "voz-1",
             velocidade = 1.3f, falarRespostas = false, ouvirSemInternet = true, provedor = "personalizado",
             modelo = "modelo-1", enderecoIa = "http://10.0.0.5:11434/v1", haEndereco = "http://homeassistant.local:8123",
-            haAgente = "conversation.teste", ouvirPelaCasa = true, falarPelaCasa = true, avisarCasa = true, bolha = true,
+            haAgente = "conversation.teste", ouvirPelaCasa = true, avisarCasa = true, bolha = true,
         )
         assertEquals(a, ajustesDeJson(a.paraJson()))
     }

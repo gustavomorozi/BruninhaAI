@@ -29,6 +29,8 @@ class CasaFalsa(prefixo: String = "") : AutoCloseable {
     var estados: () -> JSONArray = { JSONArray() }
     var pipeline: JSONObject = JSONObject().put("id", "p1").put("conversation_engine", "conversation.ia")
     var agentes: JSONArray = JSONArray().put(JSONObject().put("id", "conversation.ia").put("name", "IA"))
+    var motoresDeVoz: JSONArray = JSONArray()
+    var vozes: Map<String, JSONArray> = emptyMap()
     var aceitaChave = true
 
     /** Eventos do assist_pipeline/run, dados o canal e o número do comando. */
@@ -85,6 +87,8 @@ class CasaFalsa(prefixo: String = "") : AutoCloseable {
                 "conversation/agent/list" -> resultado(JSONObject().put("agents", agentes))
                 "assist_pipeline/pipeline/list" ->
                     resultado(JSONObject().put("pipelines", JSONArray().put(pipeline)).put("preferred_pipeline", "p1"))
+                "tts/engine/list" -> resultado(JSONObject().put("providers", motoresDeVoz))
+                "tts/engine/voices" -> resultado(JSONObject().put("voices", vozes[m.getString("engine_id")] ?: JSONObject.NULL))
                 "assist_pipeline/run" -> {
                     resultado(JSONObject())
                     aoOuvir(webSocket, id)

@@ -47,7 +47,8 @@ class AssistenteTest {
         override suspend fun pedir(acesso: Acesso, texto: String, idioma: String, agente: String) = daCasa.also { pedidosCasa += texto }
         override fun esquecerConversa() = Unit
         override suspend fun transcrever(acesso: Acesso, idioma: String, audio: Flow<ByteArray>) = ""
-        override suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String) = ByteArray(0)
+        override suspend fun vozes(acesso: Acesso, idioma: String) = emptyList<VozDisponivel>()
+        override suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String, voz: String) = ByteArray(0)
         override suspend fun avisarEscuta(acesso: Acesso, ouvindo: Boolean, letras: Int) = Unit
     }
     private val ia = object : Inteligencia {

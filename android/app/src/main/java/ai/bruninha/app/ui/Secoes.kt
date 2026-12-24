@@ -6,6 +6,8 @@ import ai.bruninha.app.base.FalhaCasa
 import ai.bruninha.app.base.FalhaIa
 import ai.bruninha.app.base.Segredos
 import ai.bruninha.app.base.TesteCasa
+import ai.bruninha.app.base.Genero
+import ai.bruninha.app.base.VOZ_DA_CASA
 import ai.bruninha.app.base.VozDisponivel
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Endereco
@@ -207,6 +209,7 @@ fun SecaoVoz(completo: Boolean) {
     var vozes by remember(a.idioma) { mutableStateOf<List<VozDisponivel>?>(null) }
     var fala by remember { mutableStateOf<Job?>(null) }
     var erro by remember { mutableStateOf("") }
+    var genero by remember { mutableStateOf<Genero?>(null) }
     var velocidade by remember(a.velocidade) { mutableFloatStateOf(a.velocidade) }
 
     // Ao voltar das configurações do sistema pode haver voz nova.
@@ -215,7 +218,7 @@ fun SecaoVoz(completo: Boolean) {
         volta++
         onPauseOrDispose { }
     }
-    LaunchedEffect(a.idioma, volta) {
+    LaunchedEffect(a.idioma, a.haEndereco, volta) {
         if (volta == 0) return@LaunchedEffect
         vozes = try {
             app.voz.vozes(a.idioma)
@@ -243,15 +246,24 @@ fun SecaoVoz(completo: Boolean) {
         when {
             lista == null -> Nota("Procurando as vozes do aparelho…")
             lista.isEmpty() -> Recado("Não achei vozes neste idioma. Instale uma em Configurações > Conversão de texto em voz.")
-            else -> Escolha(
-                "Voz",
-                listOf(Opcao("", "Automática", "A melhor voz feminina do aparelho")) +
-                    lista.map { Opcao(it.id, it.nome, if (it.precisaInternet) "Precisa de internet" else "") },
-                a.voz,
-                { id -> app.guarda.mudar { it.copy(voz = id) } },
-            )
+            else -> {
+                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Ficha("Todas", genero == null, Modifier.weight(1f)) { genero = null }
+                    Ficha("Feminina", genero == Genero.FEMININA, Modifier.weight(1f)) { genero = Genero.FEMININA }
+                    Ficha("Masculina", genero == Genero.MASCULINA, Modifier.weight(1f)) { genero = Genero.MASCULINA }
+                }
+                // A escolhida fica na lista mesmo fora do filtro, para o nome dela aparecer.
+                val opcoes = listOf(Opcao("", "Automática", "A melhor voz feminina deste celular")) +
+                    lista.filter { genero == null || it.genero == genero || it.id == a.voz }.map { Opcao(it.id, it.nome, detalhe(it)) } +
+                    (if (a.voz.isEmpty() || lista.any { it.id == a.voz }) emptyList<Opcao>() else listOf(Opcao(a.voz, "Voz indisponível agora", "Sem ela, falo com a voz do celular")))
+                Escolha("Voz", opcoes, a.voz, { id -> app.guarda.mudar { it.copy(voz = id) } })
+                Nota(opcoes.first { it.id == a.voz }.detalhe)
+                if (a.voz.startsWith(VOZ_DA_CASA)) Nota("O texto da resposta vai para a sua casa virar voz. Se ela não responder, falo com a voz do celular.")
+                if (a.haEndereco.isEmpty()) Nota("Conecte a sua casa para ver também as vozes dela.")
+                else if (lista.none { it.id.startsWith(VOZ_DA_CASA) }) Nota("A casa não mostrou vozes. Confira a conexão em Casa.")
+            }
         }
-        if (lista != null && lista.none { it.feminina }) {
+        if (lista != null && lista.none { it.genero == Genero.FEMININA }) {
             if (lista.isNotEmpty()) {
                 Recado(
                     "Não reconheci uma voz feminina neste aparelho. Ouça e escolha uma, ou instale outra em " +
@@ -281,6 +293,7 @@ fun SecaoVoz(completo: Boolean) {
                     try {
                         val texto = if (a.idioma == "en-US") "Hi! I am ${a.nome}. This is how I sound." else "Oi! Eu sou ${a.nome}. É assim que eu falo."
                         if (!app.voz.falar(texto, a.idioma, a.voz, velocidade)) erro = "Não consegui falar com esta voz. Escolha outra."
+                        else if (app.voz.usouReserva) erro = "A casa não gerou essa voz agora. Você ouviu a do celular."
                     } finally {
                         fala = null
                     }
@@ -310,14 +323,17 @@ fun SecaoVoz(completo: Boolean) {
 
     if (completo) {
         val temCasa = a.haEndereco.isNotEmpty()
-        Painel("Usar a voz da casa") {
-            Nota("O celular vira um satélite do Home Assistant: a casa entende o que você fala e gera a voz, com o assistente preferido dela.")
+        Painel("Ouvir pela casa") {
+            Nota("O celular vira um satélite do Home Assistant: a casa escreve o que você fala, com o assistente preferido dela. A voz da resposta você escolhe na lista acima.")
             Interruptor("Ouvir pela casa", a.ouvirPelaCasa, { v -> app.guarda.mudar { it.copy(ouvirPelaCasa = v) } }, "O áudio vai para a casa, e não para o serviço de voz do Android.", temCasa)
-            Interruptor("Falar com a voz da casa", a.falarPelaCasa, { v -> app.guarda.mudar { it.copy(falarPelaCasa = v) } }, "Se a casa não responder, a voz do aparelho assume.", temCasa)
             if (!temCasa) Nota("Conecte o Home Assistant primeiro, em Casa.")
         }
     }
 }
+
+/** "Feminina · Microsoft, pela sua casa": o que é a voz e de onde ela vem. */
+private fun detalhe(v: VozDisponivel) =
+    listOf(v.genero.nome, v.origem, if (v.precisaInternet) "precisa de internet" else "").filter { it.isNotEmpty() }.joinToString(" · ")
 
 @Composable
 private fun Ficha(texto: String, escolhida: Boolean, modifier: Modifier, aoTocar: () -> Unit) {
@@ -475,7 +491,7 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
             escopo.launch {
                 noCofre { app.cofre.apagar(Segredos.CASA) }
                 app.guarda.mudar {
-                    it.copy(haEndereco = "", haAgente = "", ouvirPelaCasa = false, falarPelaCasa = false, avisarCasa = false)
+                    it.copy(haEndereco = "", haAgente = "", ouvirPelaCasa = false, avisarCasa = false, voz = it.voz.takeUnless { v -> v.startsWith(VOZ_DA_CASA) }.orEmpty())
                 }
                 app.casa.esquecerConversa()
                 endereco = ""

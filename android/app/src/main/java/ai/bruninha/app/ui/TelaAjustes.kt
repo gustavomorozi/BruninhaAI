@@ -1,5 +1,6 @@
 package ai.bruninha.app.ui
 
+import ai.bruninha.app.base.VOZ_DA_CASA
 import ai.bruninha.app.BuildConfig
 import ai.bruninha.app.ia.Provedores
 import ai.bruninha.app.rede.Enderecos
@@ -146,7 +147,7 @@ private fun SecaoPrivacidade() {
             (if (ia == null) "Nenhum provedor escolhido." else "O texto e as últimas falas da conversa vão para ${ia.nome}. Evite dizer senhas e números de cartão.") +
                 if (casa == null) "" else " Antes, o que você fala na conversa também é tentado como uma frase da casa, no Home Assistant.",
         )
-        Fato("Voz da resposta", if (a.falarPelaCasa && casa != null) "O texto vai para o Home Assistant, que gera a voz." else "Gerada pela voz do aparelho; algumas vozes usam a internet.")
+        Fato("Voz da resposta", if (a.voz.startsWith(VOZ_DA_CASA) && casa != null) "O texto vai para o Home Assistant, que gera a voz e pode usar um serviço de fora, como o da Microsoft ou do Google." else "Gerada pela voz do aparelho; algumas vozes usam a internet.")
         Fato("Para nós", "Nada. O aplicativo não tem servidor, conta, anúncio nem estatística.")
     }
     Painel("Chaves") {

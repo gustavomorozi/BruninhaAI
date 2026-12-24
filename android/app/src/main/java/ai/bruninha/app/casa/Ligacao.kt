@@ -144,8 +144,8 @@ internal class Canal private constructor(private val chegada: Channel<String>) :
     }
 
     /** O "result" do comando, ou null se a casa não aceitou. */
-    suspend fun perguntar(tipo: String): JSONObject? {
-        val id = comando(tipo)
+    suspend fun perguntar(tipo: String, dados: JSONObject = JSONObject()): JSONObject? {
+        val id = comando(tipo, dados)
         while (true) {
             val m = receber()
             if (m.optInt("id") == id && m.texto("type") == "result") {

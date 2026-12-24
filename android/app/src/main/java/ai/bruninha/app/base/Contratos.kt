@@ -10,7 +10,7 @@ data class Ajustes(
     val cor: String = "#2f9bff",
     /** "pt-BR" ou "en-US" */
     val idioma: String = "pt-BR",
-    /** Identificador da voz do Android; vazio = a melhor voz feminina encontrada. */
+    /** [VozDisponivel.id]; vazio = a melhor voz feminina do celular. */
     val voz: String = "",
     val velocidade: Float = 1f,
     val falarRespostas: Boolean = true,
@@ -27,8 +27,6 @@ data class Ajustes(
     val haAgente: String = "",
     /** Satélite: a casa transcreve o que você fala (Assist), em vez do Android. */
     val ouvirPelaCasa: Boolean = false,
-    /** Satélite: a casa gera a voz da resposta, em vez do Android. */
-    val falarPelaCasa: Boolean = false,
     /** Avisa a casa ao começar e ao terminar de ouvir (luzes ao conversar); exige chave de administrador. */
     val avisarCasa: Boolean = false,
     /** Botão flutuante sobre os outros aplicativos. */
@@ -109,8 +107,11 @@ interface Casa {
      */
     suspend fun transcrever(acesso: Acesso, idioma: String, audio: kotlinx.coroutines.flow.Flow<ByteArray>): String
 
-    /** Modo satélite, falar: o áudio (mp3/wav) da voz do assistente preferido. @throws FalhaCasa */
-    suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String): ByteArray
+    /** As vozes que a casa oferece no idioma; os ids começam com [VOZ_DA_CASA]. @throws FalhaCasa */
+    suspend fun vozes(acesso: Acesso, idioma: String): List<VozDisponivel>
+
+    /** Modo satélite, falar: o áudio (mp3/wav). [voz]: um id de [vozes] ou "" = a do assistente preferido. @throws FalhaCasa */
+    suspend fun sintetizar(acesso: Acesso, texto: String, idioma: String, voz: String = ""): ByteArray
 
     /** Eventos assistant_listening / assistant_done. Nunca levanta erro. */
     suspend fun avisarEscuta(acesso: Acesso, ouvindo: Boolean, letras: Int)
@@ -158,13 +159,27 @@ interface Ouvido {
     fun cancelar()
 }
 
-data class VozDisponivel(val id: String, val nome: String, val feminina: Boolean, val precisaInternet: Boolean)
+/** Começo do id das vozes que o Home Assistant gera: "casa|motor|língua|voz". Sozinho = a do assistente preferido. */
+const val VOZ_DA_CASA = "casa|"
+
+enum class Genero(val nome: String) { FEMININA("Feminina"), MASCULINA("Masculina"), DESCONHECIDO("") }
+
+/** [origem]: quem gera a voz, em palavras para a tela. */
+data class VozDisponivel(
+    val id: String,
+    val nome: String,
+    val genero: Genero,
+    val origem: String,
+    val precisaInternet: Boolean = false,
+)
 
 interface Voz {
     /** Vozes do idioma, femininas conhecidas primeiro. */
     suspend fun vozes(idioma: String): List<VozDisponivel>
     /** Suspende até terminar de falar. false = não conseguiu. Cancelar a coroutine cala na hora. */
     suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean
+    /** A última fala saiu por outra voz, porque a casa não respondeu. */
+    val usouReserva: Boolean get() = false
     fun calar()
     fun fechar()
 }

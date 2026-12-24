@@ -27,7 +27,6 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("haEndereco", haEndereco)
     .put("haAgente", haAgente)
     .put("ouvirPelaCasa", ouvirPelaCasa)
-    .put("falarPelaCasa", falarPelaCasa)
     .put("avisarCasa", avisarCasa)
     .put("bolha", bolha)
     .toString()
@@ -54,7 +53,6 @@ fun ajustesDeJson(texto: String?): Ajustes {
         haEndereco = frase("haEndereco", padrao.haEndereco),
         haAgente = frase("haAgente", padrao.haAgente),
         ouvirPelaCasa = sim("ouvirPelaCasa", padrao.ouvirPelaCasa),
-        falarPelaCasa = sim("falarPelaCasa", padrao.falarPelaCasa),
         avisarCasa = sim("avisarCasa", padrao.avisarCasa),
         bolha = sim("bolha", padrao.bolha),
     )

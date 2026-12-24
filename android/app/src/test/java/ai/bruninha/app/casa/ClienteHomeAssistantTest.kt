@@ -3,8 +3,10 @@ package ai.bruninha.app.casa
 import ai.bruninha.app.base.Acesso
 import ai.bruninha.app.base.Agente
 import ai.bruninha.app.base.FalhaCasa
+import ai.bruninha.app.base.Genero
 import ai.bruninha.app.base.RespostaCasa
 import ai.bruninha.app.base.TesteCasa
+import ai.bruninha.app.base.VozDisponivel
 import ai.bruninha.app.casa.CasaFalsa.Companion.CHAVE
 import ai.bruninha.app.casa.CasaFalsa.Companion.aparelho
 import ai.bruninha.app.casa.CasaFalsa.Companion.codigo
@@ -323,6 +325,33 @@ class ClienteHomeAssistantTest {
         val c = JSONObject(casa.pedidos.first { it.method == "POST" }.body!!.utf8())
         assertEquals("tts.voz", c.getString("engine_id"))
         assertEquals("ana", c.getJSONObject("options").getString("voice"))
+    }
+
+    @Test fun vozesDaCasaComGeneroEOrigem() = runBlocking {
+        casa.pipeline.put("tts_engine", "tts.minha_voz")
+        casa.motoresDeVoz = JSONArray(
+            """[{"engine_id":"tts.edge_tts","supported_languages":["pt-BR","pt-PT","pt-BR-FranciscaNeural","pt-PT-DuarteNeural"]},
+                {"engine_id":"tts.google_ai_tts","supported_languages":["pt-BR"]},
+                {"engine_id":"tts.piper","supported_languages":["pt_BR"]},
+                {"engine_id":"tts.outra","supported_languages":["en-US"]}]""",
+        )
+        casa.vozes = mapOf("tts.google_ai_tts" to JSONArray("""[{"voice_id":"puck||a","name":"Puck (Upbeat)"}]"""))
+        val v = cliente.vozes(casa.acesso, "pt-BR")
+        assertEquals(
+            listOf(
+                VozDisponivel("casa|", "A do assistente da casa", Genero.DESCONHECIDO, "Minha voz, pela sua casa"),
+                VozDisponivel("casa|tts.edge_tts|pt-BR-FranciscaNeural|", "Francisca", Genero.FEMININA, "Microsoft, pela sua casa"),
+                VozDisponivel("casa|tts.google_ai_tts|pt-BR|puck||a", "Puck (Upbeat)", Genero.MASCULINA, "Google, pela sua casa"),
+                VozDisponivel("casa|tts.piper|pt_BR|", "Voz padrão", Genero.DESCONHECIDO, "Piper, pela sua casa"),
+            ),
+            v,
+        )
+        casa.rotas["/api/tts_get_url"] = { responde("""{"path":"/api/tts_proxy/x.mp3"}""") }
+        casa.rotas["/api/tts_proxy/x.mp3"] = { MockResponse.Builder().body(Buffer().write(byteArrayOf(1))).build() }
+        for (i in 1..2) cliente.sintetizar(casa.acesso, "Oi", "pt-BR", v[i].id)
+        val (um, dois) = casa.pedidos.filter { it.method == "POST" }.map { JSONObject(it.body!!.utf8()) }
+        assertEquals("tts.edge_tts pt-BR-FranciscaNeural false", "${um["engine_id"]} ${um["language"]} ${um.has("options")}")
+        assertEquals("tts.google_ai_tts pt-BR puck||a", "${dois["engine_id"]} ${dois["language"]} ${dois.getJSONObject("options")["voice"]}")
     }
 
     @Test fun vozComCaminhoEstranhoNaoEBaixada() {

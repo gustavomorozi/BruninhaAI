@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.1.0).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.1.1).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -24,7 +24,7 @@ O primeiro uso pergunta tudo, e só o nome é obrigatório. Depois, tudo muda em
 | Parte | O que pôr |
 | --- | --- |
 | **Aparência** | Nome da assistente e cor |
-| **Voz** | Idioma, voz (toque para ouvir) e velocidade |
+| **Voz** | Idioma, velocidade e voz: cada uma mostra se é feminina ou masculina e de onde vem (celular ou casa) |
 | **Casa** | Endereço do Home Assistant e uma chave de acesso de longa duração. **Testar conexão** só lê: não aciona nada. Depois escolha o agente de conversa ou deixe no automático |
 | **Conversa** | Provedor de IA, chave e modelo. A lista de modelos vem do próprio provedor |
 | **No celular** | Ser o assistente do aparelho e aparecer sobre outros aplicativos |
@@ -33,8 +33,9 @@ A chave da casa é criada no seu perfil do Home Assistant, aba **Segurança**. P
 
 ### Satélite da sua casa
 
-Em **Voz**, ligue **Ouvir pela casa** e **Falar com a voz da casa**. O áudio vai para o assistente preferido (Assist),
-que devolve o texto, e a voz da resposta também vem de lá. É o caminho que o aplicativo Companion usa, com uma
+Em **Voz**, ligue **Ouvir pela casa**: o áudio vai para o assistente preferido (Assist), que devolve o texto. Para a
+resposta sair com uma voz da casa, escolha uma marcada com **pela sua casa** na lista; se a casa não responder, fala a
+voz do celular. É o caminho que o aplicativo Companion usa, com uma
 diferença: aqui a casa só transcreve, e o texto passa pelo bloqueio de portões antes de virar pedido.
 O Home Assistant não lista o celular como um aparelho satélite, então ele não recebe avisos nem temporizadores.
 

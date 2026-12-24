@@ -4,7 +4,10 @@ import ai.bruninha.app.base.Escuta
 import ai.bruninha.app.base.GuardaAjustes
 import ai.bruninha.app.base.Ouvido
 import ai.bruninha.app.base.Voz
+import ai.bruninha.app.base.VOZ_DA_CASA
 import ai.bruninha.app.base.VozDisponivel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /** Ouve pela casa ou pelo Android, conforme os ajustes. */
 class OuvidoEscolhido(
@@ -39,16 +42,24 @@ class OuvidoEscolhido(
     }
 }
 
-/** Fala pela casa ou pelo Android, conforme os ajustes. A lista de vozes é sempre a do Android. */
+/** Fala pela casa ou pelo Android, conforme a voz escolhida. */
 class VozEscolhida(
-    private val guarda: GuardaAjustes,
     private val android: Voz,
     private val casa: Voz,
 ) : Voz {
-    override suspend fun vozes(idioma: String): List<VozDisponivel> = android.vozes(idioma)
+    private var ultima = android
+    override val usouReserva get() = ultima.usouReserva
 
-    override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean =
-        (if (guarda.ajustes.value.falarPelaCasa) casa else android).falar(texto, idioma, voz, velocidade)
+    override suspend fun vozes(idioma: String): List<VozDisponivel> = coroutineScope {
+        val daCasa = async { casa.vozes(idioma) }
+        val daqui = android.vozes(idioma)
+        daCasa.await() + daqui
+    }
+
+    override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean {
+        ultima = if (voz.startsWith(VOZ_DA_CASA)) casa else android
+        return ultima.falar(texto, idioma, voz, velocidade)
+    }
 
     override fun calar() {
         android.calar()

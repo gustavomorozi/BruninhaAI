@@ -2,6 +2,7 @@ package ai.bruninha.app.voz
 
 import ai.bruninha.app.base.Acesso
 import ai.bruninha.app.base.Casa
+import ai.bruninha.app.base.FalhaCasa
 import ai.bruninha.app.base.Voz
 import ai.bruninha.app.base.VozDisponivel
 import android.content.Context
@@ -25,15 +26,24 @@ class VozCasa(
     private var geracao = 0
     private var tocando: CompletableDeferred<Boolean>? = null
 
-    override suspend fun vozes(idioma: String): List<VozDisponivel> = reserva.vozes(idioma)
+    @Volatile override var usouReserva = false
+        private set
+
+    /** Vazia se não há casa ou se ela não respondeu. */
+    override suspend fun vozes(idioma: String): List<VozDisponivel> = try {
+        withContext(Dispatchers.IO) { acesso() }?.let { casa.vozes(it, idioma) }.orEmpty()
+    } catch (_: FalhaCasa) {
+        emptyList()
+    }
 
     override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean {
         val minha = geracao
+        usouReserva = false
         val limpo = limparParaFala(texto)
         if (limpo.isEmpty()) return true
         val audio = withContext(Dispatchers.IO) { acesso() }?.let { a ->
             try {
-                withTimeoutOrNull(PRAZO_GERAR) { casa.sintetizar(a, limpo, idioma) }
+                withTimeoutOrNull(PRAZO_GERAR) { casa.sintetizar(a, limpo, idioma, voz) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -43,7 +53,8 @@ class VozCasa(
         if (minha != geracao) return true
         val tocou = audio != null && audio.isNotEmpty() && tocar(audio, velocidade)
         if (tocou || minha != geracao) return true
-        return reserva.falar(texto, idioma, voz, velocidade)
+        usouReserva = true
+        return reserva.falar(texto, idioma, "", velocidade)
     }
 
     /** O áudio fica só na memória: nada é gravado no aparelho. */
