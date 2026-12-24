@@ -26,6 +26,8 @@ import { authHeaders, fetchSpeechHealth, synthesizeSpeech, transcribeAudio } fro
 import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, stopNative, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { depoisDaPergunta, isBargeIn, isPastEcho, plain, WORD } from '../lib/echo';
+import { comoEco, falada, lerPronuncias } from '../lib/pronuncia';
+import { Pronuncia } from '../components/Pronuncia';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
 import {
   AVISO_MICROFONE,
@@ -279,12 +281,12 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
 }
 
 /** Ultron's voice from the local server (deep neural voice + metallic effect). */
-async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
+async function ultronSpeech(text: string, signal?: AbortSignal, cru = false): Promise<Blob> {
   text = falarNome(text);
   const r = await fetch(hub() + '/v1/ultron/speak', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ text: text.slice(0, 1500) }),
+    body: JSON.stringify({ text: text.slice(0, 1500), cru }),
     signal,
   });
   if (!r.ok) throw new Error(`voice ${r.status}`);
@@ -294,6 +296,14 @@ async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
 function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
   return vozReserva(speechSynthesis.getVoices(), name, loadSettings().lang || 'pt-BR');
 }
+
+/** A pergunta dela pode voltar pelo microfone na escrita certa ou do jeito falado. */
+function semAPergunta(ouvido: string, fala: string): string {
+  const r = depoisDaPergunta(ouvido, fala);
+  return r !== ouvido ? r : depoisDaPergunta(ouvido, falada(fala));
+}
+
+const buscarNoPc = (caminho: string, o: RequestInit = {}) => fetch(hub() + caminho, { ...o, headers: authHeaders(o.headers as Record<string, string>) });
 
 export function UltronPage() {
   const { name: NOME, product_name: PRODUTO } = useMarca();
@@ -379,6 +389,7 @@ export function UltronPage() {
     const ok = await checkLink();
     if (onPhone()) setLinkState(ok ? 'synced' : 'standalone');
     // Shared chat: show where you left off (on the PC or the phone), and remember it.
+    void lerPronuncias(buscarNoPc).catch(() => undefined); // sem a lista, a voz lê como está escrito
     const past = await fetchHistory();
     for (const e of past) if (e.role === 'user' && !PORTAO.test(e.text)) jaPedidasRef.current.lembra(e.text);
     const limpo = Number(localStorage.getItem(LIMPO_KEY) || 0); // botão de limpar a transcrição
@@ -508,7 +519,7 @@ export function UltronPage() {
   /** Ultron just finished (or was cut off): remember the words, like the desktop app does. */
   const markSpoke = () => {
     spokeAtRef.current = Date.now();
-    saidRef.current = [...saidRef.current.filter((x) => Date.now() - x.at < 20000), { at: Date.now(), text: spokenRef.current }];
+    saidRef.current = [...saidRef.current.filter((x) => Date.now() - x.at < 20000), { at: Date.now(), text: comoEco(spokenRef.current) }];
   };
   const netErrRef = useRef(0); // consecutive "network" errors from the recognizer
   const micErrRef = useRef(0); // consecutive "audio-capture" errors: wait longer each time
@@ -687,7 +698,7 @@ export function UltronPage() {
     // "portão esquerdo" responde a "dois portões?", não é ela repetindo
     if (phaseRef.current === 'listening' && Date.now() < portaoRef.current && /\d|esquerd|direit/i.test(heard)) return false;
     if (phaseRef.current === 'listening' && /^\s*(send|yes|yeah|ok|cancel|no|nope|haan|nahi|stop|envia|enviar|sim|pode|cancela|cancelar|não|nao|pare|chega)(?![\p{L}\p{N}])/iu.test(heard)) return false;
-    const reply: string[] = plain(spokenRef.current).match(WORD) ?? [];
+    const reply: string[] = plain(comoEco(spokenRef.current)).match(WORD) ?? [];
     const all: string[] = plain(heard).match(WORD) ?? [];
     // Ignore little words ("the", "to", "it") that match any reply.
     const words = all.filter((w) => w.length > 3);
@@ -701,7 +712,7 @@ export function UltronPage() {
 
   /** Sem a pergunta dela na frente: a resposta dada logo em seguida vem colada. */
   const semPergunta = useCallback(
-    (s: string) => (Date.now() - spokeAtRef.current < 15000 || phaseRef.current === 'speaking' ? depoisDaPergunta(s, spokenRef.current) : s),
+    (s: string) => (Date.now() - spokeAtRef.current < 15000 || phaseRef.current === 'speaking' ? semAPergunta(s, spokenRef.current) : s),
     [],
   );
 
@@ -716,7 +727,7 @@ export function UltronPage() {
     const recent = phaseRef.current === 'speaking' || phaseRef.current === 'thinking' || Date.now() - spokeAtRef.current < 4000;
     if (!recent) return heard;
     const norm = (w: string) => plain(w).replace(/[^\p{L}\p{M}\p{N}']/gu, '');
-    const reply = (spokenRef.current.match(/\S+/g) ?? []).map(norm).filter(Boolean);
+    const reply = (comoEco(spokenRef.current).match(/\S+/g) ?? []).map(norm).filter(Boolean);
     const toks = heard.match(/\S+/g) ?? [];
     const words = toks.map(norm);
     const same = (a: string, b: string) => a === b || (a.length >= 4 && b.startsWith(a.slice(0, 4)));
@@ -947,7 +958,7 @@ export function UltronPage() {
       // or the desktop app talking, used to cut it off mid-sentence).
       const p = phaseRef.current;
       if ((p === 'speaking' || p === 'thinking') && !(!chamou(live) && ehEmenda(live, comecou, aceitaRef.current))) {
-        if (deveInterromper(live, spokenRef.current, settingsRef.current.bargeIn, STOP_WORDS.test(live) || isBargeIn(live, spokenRef.current)))
+        if (deveInterromper(live, comoEco(spokenRef.current), settingsRef.current.bargeIn, STOP_WORDS.test(live) || isBargeIn(live, comoEco(spokenRef.current))))
           bargeRef.current();
       }
       window.clearTimeout(timer);
@@ -1141,11 +1152,12 @@ export function UltronPage() {
   }, []);
 
   const playBrowser = useCallback(
-    (text: string, runId: number) =>
+    (text: string, runId: number, cru = false) =>
       new Promise<void>((resolve) => {
         if (runId !== runIdRef.current) return resolve();
         const s = settingsRef.current;
         text = falarNome(text);
+        if (!cru) text = falada(text);
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = /[\u0900-\u097f]/.test(text);
         // Android's WebView has no speechSynthesis: the phone's own voice instead.
@@ -1431,6 +1443,27 @@ export function UltronPage() {
     [go, orbBeat, playBrowser, playKokoro, resume, say],
   );
 
+  /** "Ouvir", na lista de pronúncia: fala exatamente o que está escrito, sem entrar na conversa. */
+  const ouvirFala = useCallback(
+    async (fala: string) => {
+      const runId = ++runIdRef.current;
+      const s = settingsRef.current;
+      spokenRef.current = fala;
+      go('speaking');
+      const blob =
+        s.engine === 'ultron'
+          ? await ultronSpeech(fala, undefined, true).catch(() => null)
+          : s.engine === 'kokoro'
+            ? await synthesizeSpeech(fala, { voiceId: s.kokoroVoice, speed: s.rate, cru: true }).catch(() => null)
+            : null;
+      if (blob) await playKokoro(blob, runId);
+      else await playBrowser(fala, runId, true);
+      markSpoke();
+      if (runId === runIdRef.current) resume();
+    },
+    [go, playBrowser, playKokoro, resume],
+  );
+
   /** Speak a server event (fired reminder, morning brief) without asking the model. */
   const announce = useCallback(
     async (text: string) => {
@@ -1500,7 +1533,7 @@ export function UltronPage() {
       const busy = phaseRef.current === 'thinking' || phaseRef.current === 'speaking';
       if (busy) {
         // Only you stop it: a stop word, or words that are mostly not its own.
-        if (!deveInterromper(said, spokenRef.current, settingsRef.current.bargeIn, STOP_WORDS.test(said) || isBargeIn(said, spokenRef.current))) return;
+        if (!deveInterromper(said, comoEco(spokenRef.current), settingsRef.current.bargeIn, STOP_WORDS.test(said) || isBargeIn(said, comoEco(spokenRef.current)))) return;
         interrupt();
       }
       // "stop" / "wait" just silences Ultron (already done above); no reply.
@@ -2702,6 +2735,11 @@ export function UltronPage() {
             <label>Velocidade da fala<output>{settings.rate.toFixed(2)}×</output>
               <input type="range" min="0.7" max="1.5" step="0.05" value={settings.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
+
+            <fieldset>
+              <legend>Pronúncia</legend>
+              <Pronuncia buscar={buscarNoPc} ouvir={ouvirFala} />
+            </fieldset>
 
             <label>
               Respostas

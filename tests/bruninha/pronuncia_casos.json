@@ -1,0 +1,27 @@
+{
+  "lista": [
+    {"escrita": "Wi-Fi", "fala": "uai fai", "ativa": true},
+    {"escrita": "Home Assistant", "fala": "rôum assístent", "ativa": true},
+    {"escrita": "Home", "fala": "rôum", "ativa": true},
+    {"escrita": "fai", "fala": "ERRADO", "ativa": true},
+    {"escrita": "São Tomé", "fala": "santo mé", "ativa": true},
+    {"escrita": "°C", "fala": "graus", "ativa": true},
+    {"escrita": "C++", "fala": "cê mais mais", "ativa": true},
+    {"escrita": "led", "fala": "lédi", "ativa": false}
+  ],
+  "casos": [
+    ["O Wi-Fi caiu.", "O uai fai caiu."],
+    ["WI-FI, wi-fi e Wi-Fi!", "uai fai, uai fai e uai fai!"],
+    ["O Home Assistant e o Home.", "O rôum assístent e o rôum."],
+    ["home   assistant", "rôum assístent"],
+    ["Homem não é home.", "Homem não é rôum."],
+    ["Fui a sao tome e a SÃO TOMÉ.", "Fui a santo mé e a santo mé."],
+    ["Fui a São Tomé!", "Fui a santo mé!"],
+    ["Faz 25°C lá.", "Faz 25graus lá."],
+    ["Sei C++ e c.", "Sei cê mais mais e c."],
+    ["A fita de LED.", "A fita de LED."],
+    ["😀 Wi-Fi 😀", "😀 uai fai 😀"],
+    ["Wi-Fis e x_Wi-Fi", "Wi-Fis e x_Wi-Fi"],
+    ["", ""]
+  ]
+}

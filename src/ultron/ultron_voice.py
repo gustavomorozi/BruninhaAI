@@ -168,14 +168,18 @@ def em_uso() -> str:
     return f"{RESERVA} (reserva)" if _ESTADO["reserva"] else f"{_modelo()} \u00b7 {voz[len(GEMINI):]}"
 
 
-def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
-    """Text -> (mono float32 audio with the Ultron effect, sample rate). Needs internet."""
+def synth(text: str, voice: str | None = None, cru: bool = False) -> tuple[np.ndarray, int]:
+    """Text -> (mono float32 audio with the Ultron effect, sample rate). Needs internet.
+
+    *cru*: o texto ja e o jeito de falar, sem passar pela lista de pronuncia."""
     import edge_tts
     import soundfile as sf
 
-    from ultron.server import brand
+    from ultron.server import brand, pronuncia
 
     text = brand.say(text)  # last step before the voice
+    if not cru:
+        text = pronuncia.falada(text)
 
     escolhida = voice or _ajuste("ULTRON_VOICE") or VOICE
     if escolhida.startswith(GEMINI):

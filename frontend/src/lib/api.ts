@@ -423,12 +423,12 @@ export interface TtsHealth {
 
 export async function synthesizeSpeech(
   text: string,
-  opts: { voiceId?: string; speed?: number; signal?: AbortSignal } = {},
+  opts: { voiceId?: string; speed?: number; signal?: AbortSignal; cru?: boolean } = {},
 ): Promise<Blob> {
   const res = await apiFetch(`/v1/speech/synthesize`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: falarNome(text), voice_id: opts.voiceId, speed: opts.speed }),
+    body: JSON.stringify({ text: falarNome(text), voice_id: opts.voiceId, speed: opts.speed, cru: opts.cru }),
     signal: opts.signal,
   });
   if (!res.ok) {

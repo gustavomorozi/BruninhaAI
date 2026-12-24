@@ -40,6 +40,7 @@ class SpeechSynthesizeRequest(BaseModel):
     text: str
     voice_id: Optional[str] = None
     speed: Optional[float] = None
+    cru: bool = False  # o texto já é o jeito de falar
 
 
 class MemoryStoreRequest(BaseModel):
@@ -1246,6 +1247,10 @@ async def synthesize_speech(request: Request, body: SpeechSynthesizeRequest):
             status_code=501, detail="No text-to-speech backend available"
         )
 
+    if not body.cru:
+        from ultron.server import pronuncia
+
+        text = pronuncia.falada(text)
     voice_id, speed = _tts_voice_and_speed(request, backend)
     if body.voice_id:
         voice_id = body.voice_id

@@ -22,6 +22,7 @@ Você escolhe como ela se chama. Diga o nome, fale como falaria com uma pessoa e
   [Painéis da tela](#painéis-da-tela).
 - 🔇 **Botão "Parar de ouvir" de verdade.** Fecha o microfone, em vez de só fingir que não escuta.
 - 🎨 **Do seu jeito.** Nome, cor, personalidade, voz, orbe e papel de parede mudam na tela de configurações.
+- 🗣️ **Fala do jeito certo.** Uma lista de [pronúncia](docs/CONFIGURACAO.md#pronúncia) diz como cada palavra deve soar, sem mudar a escrita.
 - 🔒 **Aberta e honesta.** Código livre, sem conta própria, e [o que sai do seu PC](#privacidade) está escrito aqui.
 
 > ⚠️ **Versão beta, para Windows.** Funciona no computador de quem criou; ainda falta testar em muitos

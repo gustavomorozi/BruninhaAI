@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppWindow, Brain, Home, Mic, Monitor, Palette, ShieldCheck, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { CampoNome } from '../CampoNome';
+import { Pronuncia } from '../Pronuncia';
 import { SeletorCor } from '../SeletorCor';
 import { type SpeechHealth, apiFetch, fetchSpeechHealth } from '../../lib/api';
 import {
@@ -218,6 +219,29 @@ const PELA_CASA: Record<string, string> = {
 const pelaCasa = (f: Fala) =>
   `O áudio vai ao seu Home Assistant. ${(f?.backend === 'home_assistant' && PELA_CASA[f.location ?? '']) || 'Se o reconhecimento escolhido nele for de nuvem, o áudio sai da sua casa.'}`;
 
+/** "Ouvir" nesta tela, com a voz escolhida; sem o servidor, a do navegador. */
+async function ouvirAqui(texto: string, prefs: Prefs) {
+  const pedido = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: texto, cru: true, speed: prefs.rate }) };
+  const r = prefs.engine === 'browser' ? null : await apiFetch(prefs.engine === 'kokoro' ? '/v1/speech/synthesize' : '/v1/ultron/speak', pedido).catch(() => null);
+  if (r?.ok) {
+    const url = URL.createObjectURL(await r.blob());
+    const som = new Audio(url);
+    await new Promise<void>((fim, falha) => {
+      som.onended = () => fim();
+      som.onerror = () => falha(new Error('som'));
+      som.play().catch(falha);
+    }).finally(() => URL.revokeObjectURL(url));
+    return;
+  }
+  await new Promise<void>((fim) => {
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = 'pt-BR';
+    u.rate = prefs.rate;
+    u.onend = u.onerror = () => fim();
+    speechSynthesis.speak(u);
+  });
+}
+
 function Voz({ prefs, mudar, fala, opcoes, salvar }: {
   prefs: Prefs; mudar: (p: Partial<Prefs>) => void; fala: Fala; opcoes: Opcao[]; salvar: Salvar;
 }) {
@@ -271,6 +295,9 @@ function Voz({ prefs, mudar, fala, opcoes, salvar }: {
       </Linha>
       <Linha rotulo="Velocidade da fala" ajuda={`${prefs.rate.toFixed(2).replace('.', ',')}×`}>
         <input type="range" aria-label="Velocidade da fala" min="0.7" max="1.5" step="0.05" value={prefs.rate} onChange={(e) => mudar({ rate: Number(e.target.value) })} />
+      </Linha>
+      <Linha rotulo="Pronúncia" larga>
+        <Pronuncia buscar={apiFetch} ouvir={(t) => ouvirAqui(t, prefs)} />
       </Linha>
       <Linha rotulo="Mãos livres" ajuda="O microfone liga sozinho quando a tela da assistente abre, e fica ouvindo.">
         <Chave rotulo="Mãos livres" ligada={prefs.autoListen} mudar={(v) => mudar({ autoListen: v })} />

@@ -308,12 +308,14 @@ class TelegramChannel(BaseChannel):
             try:  # Ultron's voice (online Edge voice + metallic effect)
                 samples, rate = ultron_voice.synth(spoken)
             except Exception:  # offline: local Kokoro with the same effect
+                from ultron.server import pronuncia
+
                 speech = load_config().speech
                 self._tts = self._tts or get_tts_backend(speech.tts_backend)
                 if self._tts is None:
                     return False
                 wav = self._tts.synthesize(
-                    spoken, voice_id=speech.voice_id, speed=speech.voice_speed
+                    pronuncia.falada(spoken), voice_id=speech.voice_id, speed=speech.voice_speed
                 )
                 samples, rate = sf.read(io.BytesIO(wav.audio), dtype="float32")
                 samples = ultron_voice.fx(samples, rate)

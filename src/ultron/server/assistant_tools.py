@@ -240,7 +240,11 @@ _SAID: deque[tuple[float, str]] = deque(maxlen=40)
 
 def remember_said(text: str) -> None:
     if text.strip():
+        from ultron.server import pronuncia
+
         _SAID.append((time.time(), text))
+        if (falada := pronuncia.falada(text)) != text:  # o microfone pode ouvir do jeito falado
+            _SAID.append((time.time(), falada))
 
 
 def is_own_echo(heard: str) -> bool:

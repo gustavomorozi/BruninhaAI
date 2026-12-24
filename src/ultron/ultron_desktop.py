@@ -456,7 +456,7 @@ class Mouth:
         self.busy = False
         self.making = False  # a sentence is being synthesized
         self.last_spoke = 0.0
-        self.said: collections.deque = collections.deque(maxlen=8)  # (time, sentence)
+        self.said: collections.deque = collections.deque(maxlen=16)  # (time, sentence)
         self._sapi = None
         from ultron import ultron_voice
 
@@ -524,13 +524,18 @@ class Mouth:
         import comtypes
         import sounddevice as sd
 
+        from ultron.server import pronuncia
+
         comtypes.CoInitialize()
         while True:
             gen, text, audio = self.ready.get()
             if gen != self.gen:
                 continue
             self.busy = True
+            falada = pronuncia.falada(text)
             self.said.append((time.time(), text))
+            if falada != text:  # o microfone pode ouvir do jeito falado
+                self.said.append((time.time(), falada))
             try:
                 if gen == self.gen:
                     if audio is not None:
@@ -538,7 +543,7 @@ class Mouth:
                             sd.play(*audio)
                             sd.wait()
                     else:
-                        self._local(text, gen)
+                        self._local(falada, gen)
             except Exception:
                 log.warning("Speaking failed", exc_info=True)
             finally:

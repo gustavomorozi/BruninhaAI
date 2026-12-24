@@ -614,7 +614,9 @@ def exportar() -> dict[str, Any]:
         for o in DA_TELA.values()
         if o.exporta and o.tipo != "segredo" and _guardado(o.chave)
     }
-    return {"tipo": "configuracoes-assistente", "versao": 1, "valores": valores}
+    from ultron.server import pronuncia
+
+    return {"tipo": "configuracoes-assistente", "versao": 1, "valores": valores, "pronuncia": pronuncia.ler()}
 
 
 def _afrouxa(opcao: Opcao, novo: str) -> bool:
@@ -664,6 +666,17 @@ def importar(dados: Any, confirmar: bool = False) -> dict[str, Any]:
                 mudar.append({"rotulo": nome, "de": _para_ler(opcao, atual), "para": _para_ler(opcao, pronto)})
         except ValueError as exc:
             fora.append({"rotulo": nome, "motivo": str(exc)})
+    if dados.get("pronuncia") is not None:
+        from ultron.server import pronuncia
+
+        try:
+            lista, atual = pronuncia.conferir(dados["pronuncia"]), pronuncia.ler()
+            if lista != atual:
+                mudar.append({"rotulo": "Pronúncia", "de": f"{len(atual)} palavras", "para": f"{len(lista)} palavras"})
+                if confirmar:
+                    pronuncia.salvar(lista)
+        except ValueError as exc:
+            fora.append({"rotulo": "Pronúncia", "motivo": str(exc)})
     feito = salvar(bons) if confirmar and bons else {"salvas": [], "reiniciar": False}
     return {**feito, "mudar": mudar, "fora": fora}
 

@@ -33,6 +33,7 @@ Nada é fixo de uma casa ou de um PC. "Sem casa" é o que acontece sem Home Assi
 | Ela pequena por cima do Home Assistant, canto e tamanho; tocar nela volta para a conversa | Casa, ou os botões ao lado dela | ligada, à direita, média | Não aparece |
 | Escutar (interruptor dos dois microfones) | Voz e ouvido > Escutar, botão da tela ou ícone perto do relógio | ligado; a escolha sobrevive ao reinício | Igual |
 | Toque curto quando ela entende que é com ela | Voz e ouvido > Som ao ouvir o nome | ligado | Igual |
+| Pronúncia: como se escreve e como se fala | Voz e ouvido > Pronúncia, ou a engrenagem da tela de voz | dois exemplos; veja [Pronúncia](#pronúncia) | Igual |
 | Interromper falando ou pelo nome | Voz e ouvido > Interromper falando | ligado | Igual |
 | Responder a uma pergunta dela sem dizer o nome | Voz e ouvido > Responder às perguntas dela | 12 segundos | Igual |
 | Continuar a conversa fora da tela | Voz e ouvido > Continuar a conversa | 8 segundos | Igual |
@@ -49,6 +50,18 @@ Nada é fixo de uma casa ou de um PC. "Sem casa" é o que acontece sem Home Assi
 Trocar de casa: o endereço novo pede uma chave nova, porque a antiga nunca é mandada para outra máquina.
 A tela, a voz e os comandos passam a usar o endereço novo na hora. O satélite, que é um programa à parte,
 lê o endereço ao abrir.
+
+## Pronúncia
+
+Quando a voz lê uma palavra errado, escreva como ela deve soar em **Voz e ouvido > Pronúncia**. Cada linha tem
+**Como se escreve**, **Como se fala**, uma chave para ligar ou desligar e o botão **Ouvir**, que fala na hora o que está escrito.
+
+- Só a voz muda, em qualquer motor. A tela, o histórico, o que você falou e os comandos da casa ficam com a escrita certa.
+- Troca a palavra ou expressão inteira, sem diferenciar maiúscula nem acento. Por isso “IA” trocaria também o “ia” de “eu ia sair”.
+- A expressão mais longa vale primeiro, e o resultado não é trocado de novo.
+- Até 200 linhas, com 60 letras na escrita e 120 na fala. Linha incompleta não é salva.
+- A lista fica em `pronuncia.json`, na pasta de dados, no formato `[{"escrita": "Mbps", "fala": "megabits por segundo", "ativa": true}]`,
+  e vai junto em Exportar e Importar. Se o arquivo estragar, vale a lista inicial: ela nunca fica muda por isso.
 
 ## Opções
 

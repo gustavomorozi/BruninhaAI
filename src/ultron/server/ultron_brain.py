@@ -2875,6 +2875,7 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
 
 class _SpeakRequest(BaseModel):
     text: str = Field(max_length=1500)
+    cru: bool = False  # "Ouvir" da lista de pronúncia: fala exatamente isto
 
 
 @ultron_router.post("/v1/ultron/speak")
@@ -2884,7 +2885,7 @@ def ultron_speak(req: _SpeakRequest, request: Request) -> Response:
     from ultron import ultron_voice
 
     try:
-        audio, sr = ultron_voice.synth(req.text)
+        audio, sr = ultron_voice.synth(req.text, cru=req.cru)
     except Exception as exc:
         logger.warning("Ultron voice failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="voice unavailable") from exc
@@ -3054,6 +3055,26 @@ def ultron_scripts_acao(request: Request, body: dict[str, Any]) -> dict[str, str
     from ultron.server import home_assistant_brain, scripts_temporarios
 
     return {"fala": scripts_temporarios.acao(body, home_assistant_brain.casa("tela", _pensar))}
+
+
+@ultron_router.get("/v1/ultron/pronuncia")
+def ultron_pronuncia(request: Request) -> dict[str, Any]:
+    """Como se escreve x como se fala: só muda o que vai para a voz."""
+    _check(request)
+    from ultron.server import pronuncia
+
+    return {"lista": pronuncia.ler()}
+
+
+@ultron_router.post("/v1/ultron/pronuncia")
+def ultron_pronuncia_salvar(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    _check(request, json_body=True)
+    from ultron.server import pronuncia
+
+    try:
+        return {"lista": pronuncia.salvar(body.get("lista"))}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @ultron_router.get("/v1/ultron/caminho")

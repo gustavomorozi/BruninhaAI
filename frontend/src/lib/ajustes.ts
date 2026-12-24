@@ -172,7 +172,7 @@ export function salvarPrefs(novas: Partial<Prefs>): Prefs {
 
 // -- exportar e importar --------------------------------------------------------------
 
-export type Copia = { tipo: string; versao: number; valores: Record<string, string>; tela?: Partial<Prefs> };
+export type Copia = { tipo: string; versao: number; valores: Record<string, string>; pronuncia?: unknown; tela?: Partial<Prefs> };
 
 /** O arquivo de cópia: o que o servidor exporta (já sem segredos) mais as preferências da tela. */
 export async function exportarAjustes(): Promise<Copia> {
@@ -213,7 +213,7 @@ export async function importarAjustes(texto: string, confirmar = false): Promise
   } catch {
     throw new Error('Este arquivo não é de configurações da assistente.');
   }
-  const r = await pedir<Importacao>('/importar', 'POST', { versao: copia?.versao, valores: copia?.valores, confirmar });
+  const r = await pedir<Importacao>('/importar', 'POST', { versao: copia?.versao, valores: copia?.valores, pronuncia: copia?.pronuncia, confirmar });
   const atual = lerPrefs();
   const novas = limparPrefs(copia.tela);
   for (const c of Object.keys(novas) as (keyof Prefs)[]) {
