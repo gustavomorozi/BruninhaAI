@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.1.1).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.1.2).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -25,11 +25,11 @@ O primeiro uso pergunta tudo, e só o nome é obrigatório. Depois, tudo muda em
 | --- | --- |
 | **Aparência** | Nome da assistente e cor |
 | **Voz** | Idioma, velocidade e voz: cada uma mostra se é feminina ou masculina e de onde vem (celular ou casa) |
-| **Casa** | Endereço do Home Assistant e uma chave de acesso de longa duração. **Testar conexão** só lê: não aciona nada. Depois escolha o agente de conversa ou deixe no automático |
+| **Casa** | Endereço do Home Assistant e **Entrar no Home Assistant**, com o seu usuário e senha. O aplicativo não vê a senha: recebe uma chave de acesso, que aparece no seu perfil com o nome BruninhaAI. Também dá para colar uma chave. **Testar conexão** só lê: não aciona nada. Depois escolha o agente de conversa ou deixe no automático |
 | **Conversa** | Provedor de IA, chave e modelo. A lista de modelos vem do próprio provedor |
 | **No celular** | Ser o assistente do aparelho e aparecer sobre outros aplicativos |
 
-A chave da casa é criada no seu perfil do Home Assistant, aba **Segurança**. Prefira um usuário **sem administrador**.
+A chave da casa, criada pelo aplicativo ou à mão, fica no seu perfil do Home Assistant, aba **Segurança**; apagar ali corta o acesso. Prefira um usuário **sem administrador**.
 
 ### Pronúncia
 

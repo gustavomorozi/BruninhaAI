@@ -1,5 +1,6 @@
 package ai.bruninha.app
 
+import android.view.View
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.sistema.Sistema
 import ai.bruninha.app.ui.BoasVindas
@@ -25,6 +26,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val transparente = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(transparente, transparente)
+        // Senão o Samsung Pass ou o Google se oferecem para guardar as chaves, fora do cofre.
+        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent {
             val ajustes by app.guarda.ajustes.collectAsStateWithLifecycle()
             val estado by app.assistente.estado.collectAsStateWithLifecycle()

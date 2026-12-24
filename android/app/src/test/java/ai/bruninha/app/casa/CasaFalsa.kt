@@ -32,6 +32,8 @@ class CasaFalsa(prefixo: String = "") : AutoCloseable {
     var motoresDeVoz: JSONArray = JSONArray()
     var vozes: Map<String, JSONArray> = emptyMap()
     var aceitaChave = true
+    var chaveCriada: Any = JSONObject.NULL
+    val chavesDeEntrada = CopyOnWriteArrayList<String>()
 
     /** Eventos do assist_pipeline/run, dados o canal e o número do comando. */
     var aoOuvir: (WebSocket, Int) -> Unit = { _, _ -> }
@@ -75,13 +77,14 @@ class CasaFalsa(prefixo: String = "") : AutoCloseable {
         override fun onMessage(webSocket: WebSocket, text: String) {
             val m = JSONObject(text)
             if (m.getString("type") == "auth") {
-                val certa = aceitaChave && m.getString("access_token") == CHAVE
+                chavesDeEntrada += m.getString("access_token")
+                val certa = aceitaChave && m.getString("access_token") in listOf(CHAVE, PASSE)
                 webSocket.send(if (certa) """{"type":"auth_ok"}""" else """{"type":"auth_invalid"}""")
                 return
             }
             comandos += m
             val id = m.getInt("id")
-            fun resultado(r: JSONObject) =
+            fun resultado(r: Any) =
                 webSocket.send(JSONObject().put("id", id).put("type", "result").put("success", true).put("result", r).toString())
             when (m.getString("type")) {
                 "conversation/agent/list" -> resultado(JSONObject().put("agents", agentes))
@@ -89,6 +92,7 @@ class CasaFalsa(prefixo: String = "") : AutoCloseable {
                     resultado(JSONObject().put("pipelines", JSONArray().put(pipeline)).put("preferred_pipeline", "p1"))
                 "tts/engine/list" -> resultado(JSONObject().put("providers", motoresDeVoz))
                 "tts/engine/voices" -> resultado(JSONObject().put("voices", vozes[m.getString("engine_id")] ?: JSONObject.NULL))
+                "auth/long_lived_access_token" -> resultado(chaveCriada)
                 "assist_pipeline/run" -> {
                     resultado(JSONObject())
                     aoOuvir(webSocket, id)
@@ -104,6 +108,7 @@ class CasaFalsa(prefixo: String = "") : AutoCloseable {
 
     companion object {
         const val CHAVE = "chave-falsa"
+        const val PASSE = "passe-falso"
         private val DATA = DateTimeFormatter.RFC_1123_DATE_TIME
 
         fun responde(corpo: String, codigo: Int = 200): MockResponse = MockResponse.Builder().code(codigo)

@@ -1,5 +1,10 @@
 package ai.bruninha.app.ui
 
+import java.util.Locale
+import java.util.Date
+import java.text.SimpleDateFormat
+import ai.bruninha.app.rede.Rede
+import ai.bruninha.app.casa.EntradaCasa
 import ai.bruninha.app.base.Acesso
 import ai.bruninha.app.base.AcessoIa
 import ai.bruninha.app.base.FalhaCasa
@@ -466,6 +471,7 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
     var resultado by remember { mutableStateOf<Resultado?>(null) }
     var teste by remember { mutableStateOf<TesteCasa.Ok?>(null) }
     var remover by remember { mutableStateOf(false) }
+    var entrada by remember { mutableStateOf<EntradaCasa?>(null) }
 
     val conferido = remember(endereco) { Enderecos.conferir(endereco) }
     val valido = conferido as? Endereco.Valido
@@ -499,7 +505,7 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
             }
             val token = noCofre { app.cofre.ler(Segredos.CASA, valido.destino) }
             if (token == null) {
-                resultado = Resultado("Falta a chave de acesso deste endereço. Cole a chave para salvar.")
+                resultado = Resultado("Falta a chave deste endereço. Entre no Home Assistant ou cole a chave.")
                 return false
             }
             if (valido.url != a.haEndereco) {
@@ -523,6 +529,29 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
         return false
     }
 
+    entrada?.let { e ->
+        PaginaEntrar(e) { codigo, motivo ->
+            entrada = null
+            if (codigo == null) {
+                if (motivo.isNotEmpty()) resultado = Resultado(motivo)
+                return@PaginaEntrar
+            }
+            escopo.launch {
+                ocupado = true
+                try {
+                    // O Home Assistant não aceita duas chaves com o mesmo nome.
+                    val quando = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.ROOT).format(Date())
+                    chave = e.chave(codigo, "BruninhaAI, ${Build.MODEL}, $quando")
+                    conectar()
+                } catch (f: FalhaCasa) {
+                    resultado = Resultado(f.message.orEmpty())
+                } finally {
+                    ocupado = false
+                }
+            }
+        }
+    }
+
     val pendente = chave.isNotBlank() || (endereco.isNotBlank() && endereco.trim().trimEnd('/') != a.haEndereco)
     Registrar(pendencia, pendente) { conectar() }
 
@@ -539,9 +568,24 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
         )
         if (endereco.isNotBlank() && conferido is Endereco.Invalido) Recado(conferido.motivo, LocalPaleta.current.erro)
         if (valido?.semCriptografia == true) Recado(Enderecos.AVISO_HTTP)
-        if (mudou && !temChave) Recado("O endereço mudou. Por segurança, a chave precisa ser colada de novo.")
+        if (mudou && !temChave) Recado("O endereço mudou. Por segurança, entre de novo ou cole outra chave.")
         if (lida && !temChave && !mudou && a.haEndereco.isNotEmpty() && valido != null) {
-            Recado("A chave desta casa não está mais neste celular. Cole a chave de novo para voltar a funcionar.")
+            Recado("A chave desta casa não está mais neste celular. Entre de novo para voltar a funcionar.")
+        }
+        if (!temChave) {
+            Botao(
+                if (ocupado) "Entrando…" else "Entrar no Home Assistant",
+                {
+                    resultado = null
+                    when {
+                        valido == null -> resultado = Resultado((conferido as Endereco.Invalido).motivo)
+                        valido.semCriptografia && !Rede.naRedeLocal() -> resultado = Resultado("Ligue o Wi-Fi da sua casa para entrar por este endereço.")
+                        else -> entrada = EntradaCasa(valido.url)
+                    }
+                },
+                Modifier.fillMaxWidth().testTag("entrar"), Tipo.PRINCIPAL, habilitado = !ocupado,
+            )
+            Nota("Use o usuário e a senha da sua casa. Eu não vejo a senha: recebo só uma chave, que você pode apagar no seu perfil do Home Assistant. Se preferir, cole uma chave abaixo.")
         }
         CampoChave("Chave de acesso", chave, { chave = it }, temChave) {
             escopo.launch {
@@ -550,10 +594,10 @@ fun SecaoCasa(completo: Boolean, pendencia: Pendencia? = null) {
                 teste = null
             }
         }
-        Nota("No Home Assistant, toque no seu nome, abra Segurança e crie um token de acesso de longa duração.")
+        if (!temChave) Nota("Para criar uma à mão: no Home Assistant, toque no seu nome, abra Segurança e crie um token de acesso de longa duração.")
         Botao(
             if (ocupado) "Testando…" else if (pendente) "Salvar e testar" else "Testar conexão",
-            { escopo.launch { conectar() } }, Modifier.fillMaxWidth(), Tipo.PRINCIPAL, habilitado = !ocupado,
+            { escopo.launch { conectar() } }, Modifier.fillMaxWidth(), if (temChave || chave.isNotBlank()) Tipo.PRINCIPAL else Tipo.COMUM, habilitado = !ocupado,
         )
         Mostrar(resultado)
         if ((teste?.trancas ?: 0) > 0) {

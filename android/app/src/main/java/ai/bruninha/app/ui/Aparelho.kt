@@ -13,7 +13,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
@@ -76,17 +74,14 @@ fun ligacoes(): Ligacoes? {
     return lidas
 }
 
-/** Sem captura de tela nem preenchimento automático enquanto houver campo de chave à vista. */
+/** Sem captura de tela enquanto houver campo de chave à vista. O preenchimento automático já vem desligado na janela. */
 @Composable
 fun TelaSegura() {
     val janela = LocalActivity.current?.window
-    val vista = LocalView.current
-    DisposableEffect(janela, vista) {
+    DisposableEffect(janela) {
         janela?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        vista.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         onDispose {
             janela?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            vista.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_AUTO
         }
     }
 }

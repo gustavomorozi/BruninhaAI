@@ -143,13 +143,15 @@ internal class Canal private constructor(private val chegada: Channel<String>) :
         if (!ws.send((byteArrayOf(destino.toByte()) + pcm).toByteString())) throw ErroCasa(ErroCasa.Tipo.SEM_CONEXAO)
     }
 
+    suspend fun perguntar(tipo: String, dados: JSONObject = JSONObject()): JSONObject? = resultado(tipo, dados) as? JSONObject
+
     /** O "result" do comando, ou null se a casa não aceitou. */
-    suspend fun perguntar(tipo: String, dados: JSONObject = JSONObject()): JSONObject? {
+    suspend fun resultado(tipo: String, dados: JSONObject): Any? {
         val id = comando(tipo, dados)
         while (true) {
             val m = receber()
             if (m.optInt("id") == id && m.texto("type") == "result") {
-                return if (m.optBoolean("success")) m.optJSONObject("result") else null
+                return if (m.optBoolean("success")) m.opt("result") else null
             }
         }
     }
