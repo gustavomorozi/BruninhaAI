@@ -7,11 +7,21 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 
-/** [certeza] 0..1: média das palavras. */
-data class Dito(val texto: String, val certeza: Float)
+/** [certeza] 0..1; [de] e [ate] em segundos, na mesma linha do tempo para as duas escutas. */
+data class Palavra(val texto: String, val certeza: Float, val de: Float, val ate: Float)
+
+/** A mesma frase nas duas escutas: [livre] escreve tudo; [alvo] só procura o nome. */
+data class Dito(val livre: List<Palavra>, val alvo: List<Palavra> = emptyList()) {
+    val texto = livre.joinToString(" ") { it.texto }
+    val certeza = livre.certeza()
+}
+
+internal fun List<Palavra>.certeza() = if (isEmpty()) 0f else map { it.certeza }.average().toFloat()
 
 /** Transforma som em texto dentro do celular. Sempre usado por uma única thread. */
 interface MotorNome : AutoCloseable {
+    /** Lista de palavras (JSON) em que está o nome; ver [NomeOuvido.gramatica]. */
+    fun procurar(gramatica: String)
     /** Áudio de 16 kHz, mono. Devolve a frase quando ela termina sozinha; senão null. */
     fun ouvir(pcm: ShortArray, n: Int): Dito?
     /** A pessoa se calou: o que faltava da frase. */
@@ -19,13 +29,16 @@ interface MotorNome : AutoCloseable {
 }
 
 /**
- * Vosk com texto livre. A gramática restrita do Vosk não serve: ela ignora palavra que o modelo não
- * conhece, e "Bruninha", por exemplo, não está no vocabulário dele.
+ * Vosk com duas escutas do mesmo som. A livre escreve "é dita" ou "de" ao ouvir "Edith"; a do nome, com
+ * poucas palavras para escolher, acerta. Só ela não basta: ignora palavra que o modelo não conhece, como "Bruninha".
  * @throws java.io.IOException o modelo não abriu
  */
 class MotorVosk(pasta: File) : MotorNome {
     private val modelo: Model
-    private val reconhecedor: Recognizer
+    private var reconhecedor: Recognizer
+    private var doNome: Recognizer? = null
+    private var procurada = ""
+    private val achadas = ArrayList<Palavra>()
 
     init {
         LibVosk.setLogLevel(LogLevel.WARNINGS)
@@ -38,25 +51,47 @@ class MotorVosk(pasta: File) : MotorNome {
         }
     }
 
-    override fun ouvir(pcm: ShortArray, n: Int): Dito? =
-        if (reconhecedor.acceptWaveForm(pcm, n)) ler(reconhecedor.result) else null
+    override fun procurar(gramatica: String) {
+        if (gramatica == procurada) return
+        procurada = gramatica
+        doNome?.close()
+        achadas.clear()
+        doNome = null
+        // Cada uma conta o tempo desde que foi criada: para comparar, nascem juntas.
+        reconhecedor.close()
+        reconhecedor = Recognizer(modelo, TAXA.toFloat()).apply { setWords(true) }
+        doNome = Recognizer(modelo, TAXA.toFloat(), gramatica).apply { setWords(true) }
+    }
 
-    override fun terminar(): Dito? = ler(reconhecedor.finalResult)
+    override fun ouvir(pcm: ShortArray, n: Int): Dito? {
+        doNome?.let { if (it.acceptWaveForm(pcm, n)) achadas += ler(it.result) }
+        return if (reconhecedor.acceptWaveForm(pcm, n)) juntar(reconhecedor.result) else null
+    }
+
+    override fun terminar(): Dito? = juntar(reconhecedor.finalResult)
+
+    private fun juntar(livre: String): Dito? {
+        doNome?.let { achadas += ler(it.finalResult) }
+        val dito = Dito(ler(livre), achadas.toList())
+        achadas.clear()
+        return dito.takeIf { it.livre.isNotEmpty() || it.alvo.isNotEmpty() }
+    }
 
     override fun close() {
+        doNome?.close()
         reconhecedor.close()
         modelo.close()
     }
 
-    private fun ler(json: String): Dito? {
-        val o = JSONObject(json)
-        val texto = o.optString("text").trim()
-        if (texto.isEmpty()) return null
-        val palavras = o.optJSONArray("result")
-        val certezas = if (palavras == null) emptyList() else {
-            (0 until palavras.length()).map { palavras.getJSONObject(it).optDouble("conf", 0.0) }
+    private fun ler(json: String): List<Palavra> {
+        val palavras = JSONObject(json).optJSONArray("result") ?: return emptyList()
+        return (0 until palavras.length()).map { i ->
+            val p = palavras.getJSONObject(i)
+            Palavra(
+                p.optString("word"), p.optDouble("conf", 0.0).toFloat(),
+                p.optDouble("start", 0.0).toFloat(), p.optDouble("end", 0.0).toFloat(),
+            )
         }
-        return Dito(texto, if (certezas.isEmpty()) 0f else certezas.average().toFloat())
     }
 
     companion object {

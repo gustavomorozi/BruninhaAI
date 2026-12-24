@@ -9,6 +9,7 @@ import ai.bruninha.app.escuta.ModeloVoz
 import ai.bruninha.app.escuta.MotorNome
 import ai.bruninha.app.escuta.MotorVosk
 import ai.bruninha.app.escuta.NomeOuvido
+import ai.bruninha.app.escuta.certeza
 import ai.bruninha.app.nucleo.Fase
 import android.Manifest
 import android.annotation.SuppressLint
@@ -207,6 +208,7 @@ class EscutaService : Service() {
         try {
             gravador = g
             if (ocupada || !ativo) return true // mudou enquanto abria
+            motor.procurar(nome.gramatica)
             g.startRecording()
             if (g.recordingState != AudioRecord.RECORDSTATE_RECORDING) return false
             avisar(EstadoEscuta.OUVINDO)
@@ -232,6 +234,7 @@ class EscutaService : Service() {
                 if (++conferir >= BLOCOS_ENTRE_CONFERENCIAS) {
                     conferir = 0
                     if (pausa() != null) return true
+                    if (!fala.falando) motor.procurar(nome.gramatica) // o nome pode ter mudado nos ajustes
                 }
             }
             return true
@@ -260,13 +263,17 @@ class EscutaService : Service() {
     /** true = chamou, e o microfone deve ser solto. */
     private fun decidir(dito: Dito): Boolean {
         if (SystemClock.elapsedRealtime() < testeAte) {
-            _teste.value = OuvidoNoTeste(dito.texto, nome.tem(dito.texto))
+            _teste.value = OuvidoNoTeste(dito.texto, nome.soa(dito) || nome.tem(dito.texto))
             return false
         }
-        val pedido = nome.chamado(dito.texto) ?: return false
+        var certeza = dito.certeza
+        val pedido = nome.chamado(dito.texto) ?: nome.chamadoPeloSom(dito)?.let { p ->
+            certeza = p.certeza()
+            p.joinToString(" ") { it.texto }
+        } ?: return false
         if (SystemClock.elapsedRealtime() - calouEm < ECO_MS && NomeOuvido.eEco(dito.texto, falado)) return false
         // Este reconhecedor é pequeno e erra bastante: na dúvida, a conversa comum ouve o pedido de novo.
-        val junto = pedido.takeIf { it.isNotBlank() && dito.certeza >= CERTEZA_DO_PEDIDO }
+        val junto = pedido.takeIf { it.isNotBlank() && certeza >= CERTEZA_DO_PEDIDO }
         calouEm = SystemClock.elapsedRealtime() // segura o microfone fechado até a conversa começar
         principal.postDelayed({ if (ativo) aoChamar(junto) }, SOLTAR_MS)
         return true

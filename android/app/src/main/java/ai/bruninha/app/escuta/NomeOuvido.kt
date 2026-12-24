@@ -33,6 +33,46 @@ class NomeOuvido(nome: String, apelidos: String = "", sensibilidade: Int = 3) {
     /** O nome aparece, mesmo que só citado. */
     fun tem(frase: String): Boolean = achados(frase.take(MAIOR_FALA)).isNotEmpty()
 
+    /** Como o nome e os apelidos de uma palavra podem estar escritos no vocabulário do reconhecedor. */
+    private val grafias = (listOf(nome) + apelidos.split(','))
+        .map { it.trim().lowercase() }
+        .filter { PALAVRA.matches(it) && som(it).length >= 3 }
+        .flatMap { n ->
+            val simples = plano(n)
+            var falada = simples.replace("th", "t").replace("ph", "f").replace('y', 'i').replace('w', 'v').replace(DOBRADA, "$1")
+            if (falada.last() in "tdkgpbf") falada += "e"
+            listOf(n, simples, falada)
+        }.toSet()
+
+    /** O que a escuta dedicada pode ouvir: o nome, palavras comuns para ele não ganhar tudo, e "outra coisa". */
+    val gramatica: String = (grafias + ISCAS.filter { isca -> alvos.none { parecido(it.som, som(isca)) >= 0.7f } } + "[unk]")
+        .joinToString(",", "[", "]") { "\"$it\"" }
+
+    private val minimoSom = MINIMOS_SOM[sensibilidade.coerceIn(1, 5) - 1]
+
+    private fun ondeSoa(alvo: List<Palavra>) = alvo.indexOfFirst { it.texto in grafias && it.certeza >= minimoSom }
+
+    fun soa(dito: Dito): Boolean = ondeSoa(dito.alvo) >= 0
+
+    /**
+     * O chamado que só a escuta dedicada percebeu. Ela confunde "edita" com "Edith": sem muita certeza, só vale
+     * com o nome sozinho ou seguido de um pedido claro. null = não é com ela.
+     */
+    fun chamadoPeloSom(dito: Dito): List<Palavra>? {
+        val i = ondeSoa(dito.alvo)
+        if (i < 0) return null
+        val n = dito.alvo[i]
+        val certo = n.certeza >= CERTEZA_DO_SOM
+        fun texto(p: List<Palavra>) = plano(p.joinToString(" ") { it.texto })
+        if (dito.alvo.take(i).all { it.texto in CUMPRIMENTOS }) {
+            val depois = dito.livre.filter { (it.de + it.ate) / 2 > n.ate }.dropWhile { plano(it.texto) in RESTOS }
+            if (depois.isEmpty()) return depois.takeIf { i == dito.alvo.lastIndex }
+            return depois.takeIf { pede(texto(it)) || certo && !FALA_DELA.containsMatchIn(texto(it)) }
+        }
+        if (!certo || i != dito.alvo.lastIndex) return null
+        return dito.livre.filter { (it.de + it.ate) / 2 < n.de }.takeIf { it.isNotEmpty() && pede(texto(it)) }
+    }
+
     /** Onde o nome aparece, na ordem do texto. As palavras vizinhas também são tentadas juntas ("é dite"). */
     private fun achados(texto: String): List<Achado> {
         val palavras = PALAVRA.findAll(texto).toList()
@@ -70,7 +110,7 @@ class NomeOuvido(nome: String, apelidos: String = "", sensibilidade: Int = 3) {
             curto -> max(minimo, if (minimo < MINIMOS[2]) 0.85f else 0.9f)
             else -> minimo
         }
-        val nota = 1 - distancia(alvo.som, s) / max(alvo.som.length, s.length)
+        val nota = parecido(alvo.som, s)
         return nota.takeIf { it >= exigido }
     }
 
@@ -126,6 +166,23 @@ class NomeOuvido(nome: String, apelidos: String = "", sensibilidade: Int = 3) {
     companion object {
         /** Quanto o som precisa coincidir em cada sensibilidade, de 1 (só com certeza) a 5 (atende fácil). */
         private val MINIMOS = floatArrayOf(0.97f, 0.92f, 0.86f, 0.81f, 0.76f)
+        /** O mesmo para a escuta dedicada, na certeza que o Vosk dá. */
+        private val MINIMOS_SOM = floatArrayOf(0.9f, 0.7f, 0.4f, 0.3f, 0.2f)
+        /** Medido com voz sintética: o nome bem dito passa de 0,9; "edita" e "é de tarde" ficam abaixo de 0,8. */
+        private const val CERTEZA_DO_SOM = 0.9f
+        private val CUMPRIMENTOS = setOf("ei", "oi", "olá")
+        /** Pedaços do próprio nome que a escuta livre deixa antes do pedido. */
+        private val RESTOS = setOf("e", "de", "di", "a", "te", "dita")
+        private val DOBRADA = Regex("""(.)\1+""")
+        private val ISCAS = (
+            "ei oi olá acredite acredito limite medite admite pediu decide crédito débito dívida tinta quente gente tarde diga " +
+                "disse digo isso esse este ele ela quem então ainda até antes entre muito também agora depois porque como mais " +
+                "bem hoje casa tempo nome vez coisa fazer estava tinha você não sim uma dois três cinco sete vinte trinta aqui " +
+                "ali assim sempre nunca pode vai vamos foi ser estar minha meu seu sua nosso para com sem sobre tudo todo toda " +
+                "nada alguém ninguém mesmo outro outra primeiro grande novo dia noite semana ano mundo vida gosto acho sabe " +
+                "olha falar ouvir ver dizer deixa pessoa criança senhor senhora evite existe insiste permite repete bonito " +
+                "elite leite"
+            ).split(' ')
         private const val MAIOR_FALA = 2000
         private const val VOGAIS = "aeiou"
         private val PALAVRA = Regex("""[\p{L}\p{M}\p{N}]+""")
@@ -188,6 +245,8 @@ class NomeOuvido(nome: String, apelidos: String = "", sensibilidade: Int = 3) {
             in VOGAIS, 'r' -> .8f
             else -> 1f
         }
+
+        private fun parecido(a: String, b: String) = 1 - distancia(a, b) / max(a.length, b.length)
 
         /** Letras a trocar, pôr ou tirar; sons vizinhos (t e d, e e i) custam menos. */
         private fun distancia(a: String, b: String): Float {
