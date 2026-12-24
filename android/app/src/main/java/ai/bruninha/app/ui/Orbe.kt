@@ -103,7 +103,7 @@ fun Orbe(fase: Fase, nivel: Float, cor: Color, modifier: Modifier) {
     )
 }
 
-private fun semAnimacao(c: Context) =
+internal fun semAnimacao(c: Context) =
     Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** Esfera, giro dos anéis e as passagens suaves entre os estados. */

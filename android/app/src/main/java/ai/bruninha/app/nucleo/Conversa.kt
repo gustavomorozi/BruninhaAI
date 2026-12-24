@@ -7,6 +7,8 @@ object Conversa {
     const val PODE_FALAR = "Pode falar."
     const val NOVA = "Certo, conversa nova."
 
+    /** Só o nome, ou o toque no microfone: quanto ela espera o pedido. */
+    const val CHAMADA_S = 8
     /** "Me escuta": por quanto tempo ela fica ouvindo. */
     const val ESCUTA_S = 15
     /** Montando algo por partes (lembrete, script), a pessoa pensa entre uma fala e outra. */

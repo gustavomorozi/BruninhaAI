@@ -96,7 +96,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Topo(a, aoPaineis, aoAjustes, estreito = true)
                     if (altura > 220.dp) {
-                        Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
+                        Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).anelDoPrazo(estado).padding(6.dp))
                     }
                     TextoEstado(estado.fase, resta = estado.resta)
                 }
@@ -118,7 +118,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                     // Sem conversa ainda, a orbe ocupa o palco.
                     val vazia = estado.mensagens.isEmpty() && estado.parcial.isEmpty()
                     val parte = (if (vazia) 0.46f else 0.38f) - if (altura < 680.dp) 0.12f else 0f
-                    Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(a.nome, estado.fase, mic.pedir))
+                    Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(a.nome, estado.fase, mic.pedir).anelDoPrazo(estado).padding(8.dp))
                 }
                 TextoEstado(estado.fase, resta = estado.resta)
                 Aviso(estado.aviso, assistente::fecharAviso)

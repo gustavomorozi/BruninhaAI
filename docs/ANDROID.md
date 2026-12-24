@@ -64,6 +64,7 @@ visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
 - **"Me escuta"**: ela responde "Pode falar." e ouve por 15 segundos. **"Nova conversa"** esquece o assunto atual.
 - A tela principal, a do botão lateral e a rede sobre outros aplicativos mostram o mesmo: **Processando** com os pontinhos, **Falando** com a
   rede acompanhando a voz da casa, e a rede em vermelho quando algo falhou. Um toque curto avisa que ela entendeu o nome com o pedido.
+- Um **anel em volta da rede** esvazia enquanto conta o tempo para falar, também logo depois de chamar (8 segundos).
 - Uma ordem que para no meio ("liga o...") espera 5 segundos pelo resto.
 - **Conversar pela casa** (em Conversa): quem responde é o assistente do seu Home Assistant, com os modelos e as reservas escolhidos em
   Casa. O provedor de IA do app entra se ele falhar. O assistente da casa pode acionar o que você expôs a ele; a trava de portões vale antes.

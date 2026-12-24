@@ -286,6 +286,19 @@ class AssistenteTest {
         a.parar()
     }
 
+    @Test fun chamadaSoPeloNomeContaOTempo() = caso { a ->
+        a.chamar(null)
+        assertEquals(Conversa.CHAMADA_S, a.estado.value.resta)
+        assertEquals(Conversa.CHAMADA_S, a.estado.value.prazo)
+        testScheduler.advanceTimeBy(3_100)
+        assertEquals(Conversa.CHAMADA_S - 3, a.estado.value.resta)
+        escuta(Escuta.Final("")) // o Android desistiu antes: abre de novo, sem reiniciar a conta
+        assertEquals(Fase.OUVINDO, a.estado.value.fase)
+        testScheduler.advanceTimeBy(6_000)
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        assertEquals(0, a.estado.value.resta)
+    }
+
     @Test fun meEscutaEConversaNova() = caso { a ->
         a.chamar("me escuta")
         assertEquals(Conversa.PODE_FALAR, a.ultima.texto)

@@ -12,17 +12,21 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,9 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** Cartão no rodapé, para uma janela transparente sobre o aplicativo aberto. Tocar fora fecha. */
@@ -62,40 +63,41 @@ fun PainelRapido(
         Modifier.fillMaxSize().clearAndSetSemantics { }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = aoFechar),
     )
-    BoxWithConstraints(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        val apertado = maxHeight < 360.dp
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), contentAlignment = Alignment.BottomCenter) {
+        val baixa = maxHeight < 480.dp
+        val lado = if (baixa) (maxHeight * 0.4f).coerceIn(48.dp, 132.dp) else minOf(maxWidth * 0.62f, maxHeight * 0.36f, 280.dp)
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight)
-                .pointerInput(Unit) { detectTapGestures { } } // toque no cartão não fecha
-                .fundoDoPainel(p).moldura(p, 22.dp).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().heightIn(max = maxHeight)
+                .pointerInput(Unit) { detectTapGestures { } } // toque aqui não fecha
+                .luzDaChamada(p, ateOFim = true)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(start = 16.dp, end = 16.dp, top = if (baixa) 10.dp else 44.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else cor, Modifier.size(if (apertado) 48.dp else 76.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        nome, Modifier.semantics { heading() }, color = p.acento, style = Letra.titulo,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Chamada(estado, nome, lado, baixa) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (estado.fase == Fase.ESPERA || estado.fase == Fase.OUVINDO) {
+                        val ouvindo = estado.fase == Fase.OUVINDO
+                        BotaoIcone(Icones.Microfone, if (ouvindo) "Enviar fala" else "Falar", aoMicrofone, aceso = ouvindo)
+                    }
+                    if (estado.fase != Fase.ESPERA) BotaoIcone(Icones.Parar, "Parar", aoParar)
+                    BotaoIcone(
+                        Icones.Teclado, if (teclado) "Esconder o teclado" else "Digitar",
+                        {
+                            if (estado.fase == Fase.OUVINDO) aoParar()
+                            teclado = !teclado
+                        },
+                        aceso = teclado,
                     )
-                    TextoEstado(estado.fase, resta = estado.resta)
+                    BotaoIcone(Icones.Abrir, "Abrir o aplicativo", aoAbrirApp)
+                    BotaoIcone(Icones.Fechar, "Fechar", aoFechar)
                 }
-                BotaoIcone(Icones.Abrir, "Abrir o aplicativo", aoAbrirApp)
-                BotaoIcone(Icones.Fechar, "Fechar", aoFechar)
             }
-            Ultimas(estado, nome, Modifier.weight(1f, fill = false))
-            if (!teclado || !apertado || estado.fase != Fase.ESPERA) Controles(estado.fase, aoMicrofone, aoParar)
+            Dito(estado, nome, Modifier.widthIn(max = 560.dp).weight(1f, fill = false))
             if (teclado) {
                 val foco = remember { FocusRequester() }
                 LaunchedEffect(foco) { foco.requestFocus() }
-                Digitar(aoEnviar, estado.fase, aoMicrofone, Modifier.focusRequester(foco))
-            } else {
-                Botao("Digitar", {
-                    if (estado.fase == Fase.OUVINDO) aoParar()
-                    teclado = true
-                }, Modifier.fillMaxWidth(), icone = Icones.Teclado)
+                Digitar(aoEnviar, estado.fase, aoMicrofone, Modifier.widthIn(max = 560.dp).focusRequester(foco))
             }
         }
     }

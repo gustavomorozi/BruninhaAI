@@ -55,6 +55,8 @@ data class EstadoTela(
     val aguardaDesbloqueio: String? = null,
     /** Segundos que faltam para falar sem dizer o nome; 0 = sem prazo correndo. */
     val resta: Int = 0,
+    /** De quantos segundos [resta] partiu. */
+    val prazo: Int = 0,
     /** A última resposta é um erro, enquanto ela o diz: a rede muda de cor. */
     val falhou: Boolean = false,
 )
@@ -119,7 +121,7 @@ class Assistente(
             else -> {
                 voltas = 0
                 parar()
-                ouvir()
+                ouvir(segundos = Conversa.CHAMADA_S)
             }
         }
     }
@@ -140,7 +142,7 @@ class Assistente(
             }
         } else {
             parar()
-            ouvir()
+            ouvir(segundos = Conversa.CHAMADA_S, insiste = true)
         }
     }
 
@@ -150,8 +152,11 @@ class Assistente(
         _estado.update { it.copy(parcial = comeco) }
     }
 
-    /** [seguindo]: continua a conversa sem toque, por [segundos]; o silêncio encerra sem aviso. */
-    private fun ouvir(seguindo: Boolean = false, segundos: Int = 0) {
+    /**
+     * [seguindo]: continua a conversa sem toque, por [segundos]; o silêncio encerra sem aviso.
+     * [insiste]: se o reconhecimento desistir antes do prazo, abre de novo.
+     */
+    private fun ouvir(seguindo: Boolean = false, segundos: Int = 0, insiste: Boolean = seguindo) {
         if (!ouvido.disponivel()) {
             if (!seguindo) avisar("Este aparelho não tem reconhecimento de voz. Você pode digitar.")
             return
@@ -160,14 +165,14 @@ class Assistente(
         _estado.update { it.copy(fase = Fase.OUVINDO, parcial = "", nivel = 0f, aviso = null) }
         avisarEscuta(true)
         limite?.cancel()
-        limite = if (!seguindo) null else escopo.launch {
+        limite = if (segundos == 0) null else escopo.launch {
             for (s in segundos downTo 1) {
-                _estado.update { it.copy(resta = s) }
+                _estado.update { it.copy(resta = s, prazo = segundos) }
                 delay(1000)
             }
             if (_estado.value.fase == Fase.OUVINDO) acabouOPrazo()
         }
-        abrirOuvido(a, seguindo)
+        abrirOuvido(a, seguindo, insiste)
     }
 
     /** Ninguém completou a ordem: vai como estava. */
@@ -181,7 +186,7 @@ class Assistente(
         _estado.update { it.copy(resta = 0) }
     }
 
-    private fun abrirOuvido(a: Ajustes, seguindo: Boolean) {
+    private fun abrirOuvido(a: Ajustes, seguindo: Boolean, insiste: Boolean) {
         ouvido.ouvir(a.idioma, a.ouvirSemInternet) { e ->
             if (_estado.value.fase != Fase.OUVINDO) return@ouvir
             when (e) {
@@ -196,14 +201,14 @@ class Assistente(
                     descansar()
                     if (!seguindo) avisar(e.mensagem)
                 }
-                is Escuta.Final -> ouviu(e.texto, a, seguindo)
+                is Escuta.Final -> ouviu(e.texto, a, seguindo, insiste)
             }
         }
     }
 
-    private fun ouviu(texto: String, a: Ajustes, seguindo: Boolean) {
-        if (texto.isBlank() && seguindo && limite?.isActive == true) {
-            abrirOuvido(a, true) // o reconhecimento do Android desiste antes do prazo
+    private fun ouviu(texto: String, a: Ajustes, seguindo: Boolean, insiste: Boolean) {
+        if (texto.isBlank() && insiste && limite?.isActive == true) {
+            abrirOuvido(a, seguindo, true) // o reconhecimento do Android desiste antes do prazo
             return
         }
         limite?.cancel()
