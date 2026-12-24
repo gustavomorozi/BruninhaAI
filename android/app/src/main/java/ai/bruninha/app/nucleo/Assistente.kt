@@ -142,7 +142,7 @@ class Assistente(
             }
         } else {
             parar()
-            ouvir(segundos = Conversa.CHAMADA_S, insiste = true)
+            ouvir(segundos = Conversa.CHAMADA_S)
         }
     }
 
@@ -153,10 +153,10 @@ class Assistente(
     }
 
     /**
-     * [seguindo]: continua a conversa sem toque, por [segundos]; o silêncio encerra sem aviso.
-     * [insiste]: se o reconhecimento desistir antes do prazo, abre de novo.
+     * [seguindo]: continua a conversa sem toque, e o silêncio encerra sem aviso.
+     * Se o reconhecimento desistir antes dos [segundos], abre de novo.
      */
-    private fun ouvir(seguindo: Boolean = false, segundos: Int = 0, insiste: Boolean = seguindo) {
+    private fun ouvir(seguindo: Boolean = false, segundos: Int) {
         if (!ouvido.disponivel()) {
             if (!seguindo) avisar("Este aparelho não tem reconhecimento de voz. Você pode digitar.")
             return
@@ -165,20 +165,22 @@ class Assistente(
         _estado.update { it.copy(fase = Fase.OUVINDO, parcial = "", nivel = 0f, aviso = null) }
         avisarEscuta(true)
         limite?.cancel()
-        limite = if (segundos == 0) null else escopo.launch {
+        limite = escopo.launch {
             for (s in segundos downTo 1) {
                 _estado.update { it.copy(resta = s, prazo = segundos) }
                 delay(1000)
             }
-            if (_estado.value.fase == Fase.OUVINDO) acabouOPrazo()
+            if (_estado.value.fase == Fase.OUVINDO) acabouOPrazo(seguindo)
         }
-        abrirOuvido(a, seguindo, insiste)
+        abrirOuvido(a, seguindo)
     }
 
     /** Ninguém completou a ordem: vai como estava. */
-    private fun acabouOPrazo() {
+    private fun acabouOPrazo(seguindo: Boolean) {
         val m = metade
-        if (m.isEmpty()) parar() else enviar(m, porVoz = true)
+        if (m.isNotEmpty()) return enviar(m, porVoz = true)
+        parar()
+        if (!seguindo) avisar(NAO_OUVI)
     }
 
     private fun comecouAFalar() {
@@ -186,7 +188,7 @@ class Assistente(
         _estado.update { it.copy(resta = 0) }
     }
 
-    private fun abrirOuvido(a: Ajustes, seguindo: Boolean, insiste: Boolean) {
+    private fun abrirOuvido(a: Ajustes, seguindo: Boolean) {
         ouvido.ouvir(a.idioma, a.ouvirSemInternet) { e ->
             if (_estado.value.fase != Fase.OUVINDO) return@ouvir
             when (e) {
@@ -201,14 +203,14 @@ class Assistente(
                     descansar()
                     if (!seguindo) avisar(e.mensagem)
                 }
-                is Escuta.Final -> ouviu(e.texto, a, seguindo, insiste)
+                is Escuta.Final -> ouviu(e.texto, a, seguindo)
             }
         }
     }
 
-    private fun ouviu(texto: String, a: Ajustes, seguindo: Boolean, insiste: Boolean) {
-        if (texto.isBlank() && insiste && limite?.isActive == true) {
-            abrirOuvido(a, seguindo, true) // o reconhecimento do Android desiste antes do prazo
+    private fun ouviu(texto: String, a: Ajustes, seguindo: Boolean) {
+        if (texto.isBlank() && limite?.isActive == true) {
+            abrirOuvido(a, seguindo) // o reconhecimento do Android desiste antes do prazo
             return
         }
         limite?.cancel()
@@ -218,7 +220,7 @@ class Assistente(
         descansar()
         val fala = "$antes $texto".trim()
         when {
-            fala.isEmpty() -> if (!seguindo) avisar("Não ouvi nada. Toque no microfone e fale de novo.")
+            fala.isEmpty() -> if (!seguindo) avisar(NAO_OUVI)
             // Com uma pergunta em aberto, "cancela" é resposta para quem perguntou.
             esperando == null && Conversa.mandaCalar(fala, a.nome) -> Unit
             antes.isEmpty() && esperando == null && Conversa.pelaMetade(fala, a.nome) -> esperarResto(fala)
@@ -520,6 +522,7 @@ class Assistente(
         private const val VOLTAS = 5
         private const val VOLTAS_MONTANDO = 30
         const val NADA_FEITO = "Atenção: aqui eu só converso, e nada foi acionado na casa."
+        private const val NAO_OUVI = "Não ouvi nada. Toque no microfone e fale de novo."
         const val PAREI = "Parei de esperar. Se era um pedido da casa, confira se ele já foi feito."
         const val SEM_CASA = "O Home Assistant ainda não está configurado, então nada foi feito. Abra os ajustes, em Casa."
         const val SEM_IA = "Ainda não tenho um provedor de IA para conversar. Abra os ajustes, em Conversa."

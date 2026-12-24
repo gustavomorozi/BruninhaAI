@@ -434,6 +434,7 @@ class AssistenteTest {
         assertEquals(listOf("liga a luz"), pedidosCasa)
         a.tocarMicrofone()
         escuta(Escuta.Final(""))
+        testScheduler.advanceTimeBy(9_000)
         assertFalse(a.estado.value.aviso.isNullOrBlank())
         assertEquals(1, pedidosCasa.size)
     }
