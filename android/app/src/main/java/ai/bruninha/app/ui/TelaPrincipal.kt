@@ -85,7 +85,7 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
         if (deitado) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Topo(a, aoPaineis, aoAjustes)
+                    Topo(a, aoPaineis, aoAjustes, estreito = true)
                     if (altura > 220.dp) {
                         Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
                     }
@@ -134,7 +134,7 @@ private fun acaoDoMicrofone(fase: Fase) = when (fase) {
 }
 
 @Composable
-private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit) {
+private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit, estreito: Boolean = false) {
     val nome = a.nome
     val contexto = LocalContext.current
     val p = LocalPaleta.current
@@ -147,12 +147,13 @@ private fun Topo(a: Ajustes, aoPaineis: () -> Unit, aoAjustes: () -> Unit) {
             Text(
                 nome, Modifier.semantics { heading() },
                 style = Letra.titulo.copy(
-                    letterSpacing = if (nome.length <= 12) 0.42.em else 0.1.em,
+                    letterSpacing = if (estreito) 0.em else if (nome.length <= 12) 0.42.em else 0.1.em,
                     shadow = Shadow(p.acento.copy(alpha = 0.6f), blurRadius = with(LocalDensity.current) { 14.dp.toPx() }),
                 ),
                 color = p.acento, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Rotulo("Interface neural", cor = p.fraco)
+            // Com os quatro botões ao lado, o rótulo quebraria letra por letra.
+            if (!estreito) Text("INTERFACE NEURAL", color = p.fraco, style = Letra.rotulo.copy(letterSpacing = 0.05.em), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (a.haEndereco.isNotEmpty()) BotaoIcone(Icones.Casa, "Abrir a tela da casa", { abrirCasa(contexto, a.haEndereco) })
         if (a.visao) {

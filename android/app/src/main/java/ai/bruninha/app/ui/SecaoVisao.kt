@@ -28,11 +28,11 @@ fun SecaoVisao(permitida: Boolean, modelo: String, aoPermitir: (Boolean) -> Unit
         }
         if (permitida && provedor != null) {
             val prontos = Olhos.padroes(provedor.id)
-            val automatico = if (prontos.isEmpty()) "o mesmo da conversa" else prontos.joinToString(", depois ")
+            val automatico = if (prontos.isEmpty()) "o mesmo da conversa" else prontos.first()
             if (prontos.isNotEmpty()) {
                 Escolha(
                     "Modelos sugeridos",
-                    listOf(Opcao("", "Automático", "Tenta um e, se falhar, o outro.")) + prontos.map { Opcao(it, it) },
+                    listOf(Opcao("", "Automático", "Tenta um e, se falhar, os outros.")) + prontos.map { Opcao(it, it) },
                     modelo, aoModelo,
                 )
             }

@@ -77,6 +77,14 @@ class OlhosTest {
         assertEquals("google/gemma-4-26b-a4b-it:free", corpo().getString("model"))
     }
 
+    @Test fun gratisCheiosTentaTodosEExplica() {
+        val todos = Olhos.padroes("openrouter")
+        repeat(todos.size) { responder("corpo-secreto", 429) }
+        val erro = assertThrows(FalhaIa::class.java) { ver(acesso("openrouter", "")) }
+        assertTrue("cheios" in erro.message.orEmpty())
+        assertEquals(todos, todos.map { corpo().getString("model") })
+    }
+
     @Test fun chaveRecusadaNaoInsisteNemVaza() {
         responder("corpo-secreto", 401)
         val erro = assertThrows(FalhaIa::class.java) { ver(acesso("openrouter", "")) }

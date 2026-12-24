@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 /** Uma foto e uma pergunta ao provedor de IA. Nenhum erro leva corpo de resposta, chave nem a imagem. */
 class Olhos {
     /**
-     * [acesso] com modelo vazio usa os modelos de visão do provedor, um de reserva do outro.
+     * [acesso] com modelo vazio usa os modelos de visão do provedor, cada um de reserva do anterior.
      * @throws FalhaIa
      */
     suspend fun ver(acesso: AcessoIa, jpeg: ByteArray, pergunta: String): String = withContext(Dispatchers.IO) {
@@ -37,7 +37,10 @@ class Olhos {
         val foto = Base64.getEncoder().encodeToString(jpeg)
         val texto = PROMPT.format(ocultarSegredos(pergunta).trim().take(400).ifEmpty { "O que você vê?" })
         var falha: FalhaIa? = null
+        val inicio = System.nanoTime()
         for (modelo in modelos) {
+            // Recusa é na hora; já a demora se soma, e ninguém espera dois minutos por uma resposta.
+            if (falha != null && System.nanoTime() - inicio > TimeUnit.SECONDS.toNanos(35)) break
             try {
                 return@withContext perguntar(acesso, modelo, foto, texto)
             } catch (e: Recusada) {
@@ -87,7 +90,7 @@ class Olhos {
             401, 403 -> throw Recusada("O provedor de IA recusou a chave. Confira nos ajustes, em Conversa.")
             402 -> throw Recusada("A conta no provedor de IA está sem crédito.")
             404 -> throw FalhaIa("O modelo de visão não existe nesse provedor.")
-            429 -> throw FalhaIa("Você atingiu o limite de uso do provedor de IA. Espere um pouco.")
+            429 -> throw FalhaIa(if (modelo.endsWith(":free")) CHEIO else "Você atingiu o limite de uso do provedor de IA. Espere um pouco.")
             in 500..599 -> throw FalhaIa("O provedor de IA está fora do ar no momento.")
             else -> throw FalhaIa("O provedor de IA não aceitou a foto (erro $codigo). Confira se o modelo enxerga imagens.")
         }
@@ -138,9 +141,14 @@ class Olhos {
     }
 
     companion object {
-        /** Os mesmos do programa do PC; os outros provedores usam o modelo da conversa, que já enxerga. */
+        /** Os do programa do PC e, no OpenRouter, mais dois: os grátis vivem cheios; os outros provedores usam o modelo da conversa, que já enxerga. */
         fun padroes(provedor: String): List<String> = when (provedor) {
-            "openrouter" -> listOf("nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free")
+            "openrouter" -> listOf(
+                "nvidia/nemotron-3.5-super-vl:free",
+                "google/gemma-4-26b-a4b-it:free",
+                "google/gemma-4-31b-it:free",
+                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            )
             "nvidia" -> listOf("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning")
             else -> emptyList()
         }
@@ -166,6 +174,8 @@ class Olhos {
 
         private const val MAIOR_FOTO = 3_000_000
         private const val INVALIDA = "O provedor de IA mandou uma resposta que não consegui entender."
+        private const val CHEIO =
+            "Os modelos grátis que enxergam fotos estão cheios agora. Tente daqui a pouco ou escolha outro nos ajustes, em Visão."
         private const val VAZIA = "O provedor de IA não disse nada sobre a foto. Tente de novo ou troque de modelo."
 
         private const val PROMPT =
