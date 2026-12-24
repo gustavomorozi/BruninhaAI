@@ -42,7 +42,7 @@ class Olhos {
             // Recusa é na hora; já a demora se soma, e ninguém espera dois minutos por uma resposta.
             if (falha != null && System.nanoTime() - inicio > TimeUnit.SECONDS.toNanos(35)) break
             try {
-                return@withContext perguntar(acesso, modelo, foto, texto)
+                return@withContext perguntar(acesso, modelo, foto, texto, if (modelos.size > 1) 12 else 30)
             } catch (e: Recusada) {
                 throw FalhaIa(e.message.orEmpty()) // chave ou crédito: outro modelo não resolve
             } catch (e: FalhaIa) {
@@ -54,7 +54,7 @@ class Olhos {
 
     private class Recusada(mensagem: String) : Exception(mensagem)
 
-    private suspend fun perguntar(acesso: AcessoIa, modelo: String, foto: String, texto: String): String {
+    private suspend fun perguntar(acesso: AcessoIa, modelo: String, foto: String, texto: String, segundos: Long): String {
         val anthropic = Provedores.de(acesso.provedor)?.anthropic == true
         val letras = JSONObject().put("type", "text").put("text", texto)
         val imagem = if (anthropic) {
@@ -80,10 +80,10 @@ class Olhos {
             }
         }
         val caminho = if (anthropic) "messages" else "chat/completions"
-        var (codigo, resposta) = mandar(acesso, caminho, corpo)
+        var (codigo, resposta) = mandar(acesso, caminho, corpo, segundos)
         if (codigo == 400 && semPensar != null) {
             corpo.remove(semPensar)
-            mandar(acesso, caminho, corpo).let { codigo = it.first; resposta = it.second }
+            mandar(acesso, caminho, corpo, segundos).let { codigo = it.first; resposta = it.second }
         }
         when (codigo) {
             in 200..299 -> Unit
@@ -114,7 +114,7 @@ class Olhos {
         .joinToString("\n")
 
     /** Código HTTP e, se deu certo, o corpo. */
-    private suspend fun mandar(acesso: AcessoIa, caminho: String, corpo: JSONObject): Pair<Int, String> {
+    private suspend fun mandar(acesso: AcessoIa, caminho: String, corpo: JSONObject, segundos: Long): Pair<Int, String> {
         // Conferida antes: o erro do OkHttp para cabeçalho inválido repetiria a chave.
         if (acesso.chave.any { it !in '!'..'~' }) throw Recusada("A chave tem caractere inválido. Cole de novo nos ajustes.")
         val base = when (val e = Enderecos.conferir(acesso.endereco)) {
@@ -131,24 +131,24 @@ class Olhos {
         }
         return try {
             val chamada = Rede.para(url).newCall(pedido.build())
-            chamada.timeout().timeout(30, TimeUnit.SECONDS) // parado, passa logo ao modelo de reserva
+            chamada.timeout().timeout(segundos, TimeUnit.SECONDS) // parado, passa logo ao modelo de reserva
             chamada.aguardar().use { r -> r.code to if (r.isSuccessful) r.textoLimitado() else "" }
         } catch (_: InterruptedIOException) {
-            throw FalhaIa("O provedor de IA demorou demais para olhar a foto.")
+            throw FalhaIa("O provedor de IA demorou demais para olhar a foto. Tente de novo ou troque o modelo nos ajustes, em Visão.")
         } catch (_: IOException) {
             throw FalhaIa("Não consegui mandar a foto ao provedor de IA. Confira a internet.")
         }
     }
 
     companion object {
-        /** Os do programa do PC e, no OpenRouter, mais dois: os grátis vivem cheios; os outros provedores usam o modelo da conversa, que já enxerga. */
+        /** Os do programa do PC e, no OpenRouter, mais um, porque os grátis vivem cheios; os outros provedores usam o modelo da conversa, que já enxerga. */
         fun padroes(provedor: String): List<String> = when (provedor) {
             "openrouter" -> listOf(
                 "nvidia/nemotron-3.5-super-vl:free",
                 "google/gemma-4-26b-a4b-it:free",
                 "google/gemma-4-31b-it:free",
-                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
             )
+            "gemini" -> listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite") // cerca de 2 s cada; os maiores passam de 20 s
             "nvidia" -> listOf("nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning")
             else -> emptyList()
         }

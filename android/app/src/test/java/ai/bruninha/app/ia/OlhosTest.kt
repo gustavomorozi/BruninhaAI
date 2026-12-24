@@ -85,6 +85,13 @@ class OlhosTest {
         assertEquals(todos, todos.map { corpo().getString("model") })
     }
 
+    @Test fun geminiOcupadoPassaAoSeguinte() {
+        responder("corpo-secreto", 503)
+        responder(ok)
+        assertEquals("Uma caneca azul.", ver(acesso("gemini", "")))
+        assertEquals(Olhos.padroes("gemini"), listOf(corpo().getString("model"), corpo().getString("model")))
+    }
+
     @Test fun chaveRecusadaNaoInsisteNemVaza() {
         responder("corpo-secreto", 401)
         val erro = assertThrows(FalhaIa::class.java) { ver(acesso("openrouter", "")) }

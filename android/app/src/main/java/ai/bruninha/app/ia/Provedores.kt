@@ -24,7 +24,7 @@ object Provedores {
             "https://platform.openai.com/api-keys",
         ),
         Provedor(
-            "gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash", true,
+            "gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", true,
             "No plano grátis, o Google pode usar as conversas para melhorar os produtos dele.",
             "https://aistudio.google.com/apikey",
         ),
