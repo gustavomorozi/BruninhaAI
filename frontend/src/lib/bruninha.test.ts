@@ -94,7 +94,7 @@ describe('privacidade do microfone', () => {
     expect(commit).toMatch(/!chamou\(said\)\)\s+return void segundaChance\([^;]*comEla \|\| diario\('ignorada'/);
     // a segunda chance: só ordem, nunca portão, só no modelo deste PC, e só segue se o som tiver o nome
     const chance = trecho('const segundaChance = async', 'const commit = () => {');
-    expect(chance).toMatch(/!pareceOrdem\(said\) \|\| PORTAO\.test\(said\)/);
+    expect(chance).toMatch(/!\(pareceOrdem\(said\) \|\| jaPedidasRef\.current\.tem\(said\)\) \|\| PORTAO\.test\(said\)/);
     expect(chance).toMatch(/transcribeAudio\([^;]*, true\)/);
     expect(chance.indexOf("if (nomeSolto(pedido(text || ''))")).toBeLessThan(chance.indexOf('heardRef.current('));
     expect(chance).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);

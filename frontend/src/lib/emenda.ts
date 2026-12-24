@@ -23,3 +23,20 @@ export const ordemPelaMetade = (ped: string | null): boolean => {
   const s = (ped ?? '').trim().replace(/[\s.,…]+$/, '');
   return FALTA_O_QUE.test(s) || (pareceOrdem(s) && FICOU_NO_MEIO.test(s));
 };
+
+const igual = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** O que já foi pedido com o nome ("cheguei", "tô saindo"): dito de novo sem ele, vale conferir no som. */
+export class JaPedidas {
+  private frases = new Set<string>();
+
+  lembra(pedido: string) {
+    const f = igual(pedido);
+    if (f.split(' ').length < 2) return; // "oi" e "sim" aparecem em qualquer conversa
+    this.frases.delete(f);
+    this.frases.add(f);
+    if (this.frases.size > 300) this.frases.delete(this.frases.values().next().value!);
+  }
+
+  tem = (dito: string): boolean => this.frases.has(igual(dito));
+}

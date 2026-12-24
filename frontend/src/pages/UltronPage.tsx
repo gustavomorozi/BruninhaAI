@@ -36,7 +36,7 @@ import {
   CONFERIR_MIC_MS,
   transcriptStandbyHint,
 } from '../lib/handsFree';
-import { ehEmenda, ordemPelaMetade, pareceOrdem, RESTO_MS } from '../lib/emenda';
+import { ehEmenda, JaPedidas, ordemPelaMetade, pareceOrdem, RESTO_MS } from '../lib/emenda';
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
 import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, pedeRepetir, RESPOSTA_MS } from '../lib/voz';
@@ -374,11 +374,13 @@ export function UltronPage() {
   const [link, setLinkState] = useState<'pc' | 'synced' | 'standalone'>(onPhone() ? 'standalone' : 'pc');
   const [phoneLink, setPhoneLink] = useState<PhoneLink>(loadLink);
   const [pairing, setPairing] = useState<{ key: string; address: string | null } | null>(null);
+  const jaPedidasRef = useRef(new JaPedidas());
   const relink = useCallback(async () => {
     const ok = await checkLink();
     if (onPhone()) setLinkState(ok ? 'synced' : 'standalone');
     // Shared chat: show where you left off (on the PC or the phone), and remember it.
     const past = await fetchHistory();
+    for (const e of past) if (e.role === 'user' && !PORTAO.test(e.text)) jaPedidasRef.current.lembra(e.text);
     const limpo = Number(localStorage.getItem(LIMPO_KEY) || 0); // botão de limpar a transcrição
     setLog((l) => (l.length ? l : past.filter((e) => e.ts > limpo).map((e) => ({ role: e.role, text: e.text, meta: e.from === 'phone' ? 'phone' : undefined }))));
     const fresh = Number(localStorage.getItem(FRESH_KEY) || 0); // "new conversation"
@@ -792,7 +794,7 @@ export function UltronPage() {
     // o modelo local confere no som se o nome foi dito. Portão não tem segunda chance.
     const segundaChance = async (said: string, ring: typeof pcmRef.current, inicio: number, fronteira: number): Promise<boolean> => {
       const freio = freioRef.current;
-      if (!ring || !inicio || !pareceOrdem(said) || PORTAO.test(said) || !freio.livre(Date.now())) return false;
+      if (!ring || !inicio || !(pareceOrdem(said) || jaPedidasRef.current.tem(said)) || PORTAO.test(said) || !freio.livre(Date.now())) return false;
       const vez = vezRef.current;
       // o texto do navegador pode chegar uns 4 s depois da fala
       const { pcm, rate } = recorta(ring, Math.max(fronteira, ring.pos - (ring.rate * (Date.now() - inicio + 5000)) / 1000), ring.pos);
@@ -1245,6 +1247,7 @@ export function UltronPage() {
         h.push({ role: 'assistant', content: `${replyRef.current} (cut off: the user spoke again)`.trim() });
       replyRef.current = '';
       historyRef.current.push({ role: 'user', content: text });
+      if (!segredo && !PORTAO.test(text)) jaPedidasRef.current.lembra(text);
       // A worked example pins the persona harder than the system prompt alone:
       // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
       const persona = [
