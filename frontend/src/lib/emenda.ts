@@ -13,3 +13,13 @@ export function ehEmenda(dito: string, comecou: number, ultimaAceita: number): b
 
 /** Começa como uma ordem ("desliga a TV", "por favor, liga o ar"): vale conferir se o nome se perdeu. */
 export const pareceOrdem = (dito: string): boolean => ORDEM.test(dito.trim().split(/\s+/).slice(0, 3).join(' '));
+
+const FALTA_O_QUE = /^(?:por favor,?\s+)?(?:(?:des)?lig(?:a|ar|ue)|acend(?:e|er|a)|apag(?:a|ar|ue)|abr(?:e|ir|a)|fech(?:a|ar|e)|coloc(?:a|ar)|coloque|bot(?:a|ar|e)|p[oõ]e|mud(?:a|ar|e)|troc(?:a|ar)|troque|deix(?:a|ar|e)|ajust(?:a|ar|e))$/iu;
+const FICOU_NO_MEIO = /\s(?:o|a|os|as|do|da|dos|das|de|no|na|em|para|pra|e)$/iu;
+/** Quanto esperar o resto de uma ordem que parou no meio. */
+export const RESTO_MS = 5000;
+/** "ligar", "desliga o", "acende a luz do": a pessoa parou para pensar, ainda falta dizer o quê. */
+export const ordemPelaMetade = (ped: string | null): boolean => {
+  const s = (ped ?? '').trim().replace(/[\s.,…]+$/, '');
+  return FALTA_O_QUE.test(s) || (pareceOrdem(s) && FICOU_NO_MEIO.test(s));
+};

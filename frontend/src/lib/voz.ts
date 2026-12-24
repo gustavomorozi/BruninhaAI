@@ -76,7 +76,7 @@ export const terminaEmPergunta = (resposta: string): boolean =>
 
 /** Ela não entendeu: a pessoa vai repetir, e não deve precisar do nome de novo. */
 export const pedeRepetir = (resposta: string): boolean =>
-  /(?:^|[.!?]\s*)(?:desculp\S*\s+)?(?:eu )?não (?:entendi|compreendi|peguei|ouvi)(?: (?:direito|bem|o que você disse))?[.!…\s]*$/i.test(resposta.normalize('NFC'));
+  /(?:^|[.!?]\s*)(?:desculp\S*\s+)?(?:eu )?não (?:entendi|compreendi|peguei|ouvi)(?: (?:direito|bem|o que você disse))?(?:[,.;!]?\s*(?:por favor,? )?(?:(?:você )?pode )?(?:repit[ae]|repetir|(?:diga|diz|dizer|fale|fala|falar|tente|tenta|tentar) (?:de novo|outra vez|novamente))(?:,? por favor)?)?[.!…\s]*$/i.test(resposta.normalize('NFC'));
 
 // Conversa claramente com outra pessoa, ou TV: chamar alguém da casa, ou falar com a plateia.
 const COM_OUTRO = /^(?:o |a )?(?:mae|mamae|pai|papai|amor|filho|filha|gente|pessoal|galera)\b|\b(?:telespectador|inscreva se|se inscreva|boa noite a todos|voces viram|a seguir|nos comerciais)\b/;

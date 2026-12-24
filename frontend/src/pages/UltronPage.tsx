@@ -3,7 +3,7 @@ import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
 import { Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
-import { minhaVez } from '../lib/janelaUnica';
+import { minhaVez, OUTRA_JANELA_MS } from '../lib/janelaUnica';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
 import { useNavigate } from 'react-router';
@@ -36,7 +36,7 @@ import {
   CONFERIR_MIC_MS,
   transcriptStandbyHint,
 } from '../lib/handsFree';
-import { ehEmenda, pareceOrdem } from '../lib/emenda';
+import { ehEmenda, ordemPelaMetade, pareceOrdem, RESTO_MS } from '../lib/emenda';
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
 import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, pedeRepetir, RESPOSTA_MS } from '../lib/voz';
@@ -933,6 +933,7 @@ export function UltronPage() {
       }
       window.clearTimeout(timer);
       espera = aviso.ouviu(settingsRef.current.wakeWord && pedido(live) === 'Oi', settingsRef.current.pauseMs);
+      if (settingsRef.current.wakeWord && ordemPelaMetade(pedido(live))) espera = Math.max(espera, RESTO_MS);
       timer = window.setTimeout(commit, espera);
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1562,13 +1563,22 @@ export function UltronPage() {
   // "Parar de ouvir": fecha o microfone desta tela e o da bandeja até tocar no botão de novo.
   const [surda, setSurda] = useState(() => localStorage.getItem('bruninha.surda') === '1');
   const surdaRef = useRef(surda);
+  const avisouOutraRef = useRef(false);
   const startMic = useCallback(async () => {
     if (surdaRef.current) return;
     if (precisaAviso(settingsRef.current.ears, avisoAceito())) return setAviso(true);
     const minha = ++tentativaRef.current;
     const atrasada = () => !tentativaValida(minha, tentativaRef.current, bloqueadoRef.current);
     micTryRef.current = Date.now();
-    await minhaVez(); // outra janela aberta já está ouvindo: espera ela fechar
+    // outra janela já está ouvindo: esta cobriria a outra, parada. Fecha; se o navegador não deixar, avisa.
+    const sobrando = window.setTimeout(() => {
+      if (avisouOutraRef.current) return;
+      avisouOutraRef.current = true;
+      setLog((l) => [...l, { role: 'system', text: 'Já estou aberta em outra janela, e é ela que está ouvindo. Pode fechar esta.' }]);
+      if (new URLSearchParams(window.location.search).has('app')) window.close();
+    }, OUTRA_JANELA_MS);
+    await minhaVez();
+    window.clearTimeout(sobrando);
     if (atrasada() || surdaRef.current) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({

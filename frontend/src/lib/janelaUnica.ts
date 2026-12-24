@@ -13,3 +13,6 @@ export function criaVez(locks: Pick<LockManager, 'request'> | undefined): () => 
 }
 
 export const minhaVez = criaVez(typeof navigator === 'undefined' ? undefined : navigator.locks);
+
+/** Esperou isto pela vez: há mesmo outra janela ouvindo (recarregar a página solta a vez na hora). */
+export const OUTRA_JANELA_MS = 4000;

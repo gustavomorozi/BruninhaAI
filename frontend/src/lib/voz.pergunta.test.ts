@@ -17,7 +17,7 @@ describe('terminaEmPergunta', () => {
 });
 
 describe('pedeRepetir', () => {
-  it.each(['Não entendi.', 'Desculpe, não entendi.', 'Hum. Não entendi direito.', 'Não ouvi'])('sim: %s', (r) => expect(pedeRepetir(r)).toBe(true));
+  it.each(['Não entendi.', 'Desculpe, não entendi.', 'Hum. Não entendi direito.', 'Não ouvi', 'Não entendi, repita por favor.', 'Não entendi. Repita por favor.', 'Desculpe, não entendi. Pode repetir'])('sim: %s', (r) => expect(pedeRepetir(r)).toBe(true));
   it.each(['Não entendi por que caiu, mas já voltou.', 'Pronto.', 'Entendi.'])('não: %s', (r) => expect(pedeRepetir(r)).toBe(false));
 });
 
