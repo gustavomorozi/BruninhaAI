@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
+import { nomeSolto, Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
+import { pedido } from './marca';
 
 const FALA = 0.05;
 const SALA = 0.002;
@@ -110,4 +111,9 @@ it('fora da espera, o modelo local descansa quando a conversa não é com ela', 
   expect([f.livre(59000), f.livre(60000)]).toEqual([false, true]);
   f.acabou(0, true); // chamou: volta a ficar atento
   expect(f.livre(0)).toBe(true);
+});
+
+it('nome inventado no barulho não acorda ninguém', () => {
+  for (const t of ['Bruninha', 'Bruninha Bruninha Bruninha.', 'e aí, tudo bem?', '']) expect(nomeSolto(pedido(t))).toBe(true);
+  expect(nomeSolto(pedido('Bruninha, desliga a TV'))).toBe(false);
 });

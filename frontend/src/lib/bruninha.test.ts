@@ -96,7 +96,7 @@ describe('privacidade do microfone', () => {
     const chance = trecho('const segundaChance = async', 'const commit = () => {');
     expect(chance).toMatch(/!pareceOrdem\(said\) \|\| PORTAO\.test\(said\)/);
     expect(chance).toMatch(/transcribeAudio\([^;]*, true\)/);
-    expect(chance.indexOf("if (!chamou(text || '')")).toBeLessThan(chance.indexOf('heardRef.current('));
+    expect(chance.indexOf("if (nomeSolto(pedido(text || ''))")).toBeLessThan(chance.indexOf('heardRef.current('));
     expect(chance).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
     expect(commit).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
     // caminho comum aos dois ouvidos

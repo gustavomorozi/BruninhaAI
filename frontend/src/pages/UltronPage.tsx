@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
-import { Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
+import { Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
 import { minhaVez } from '../lib/janelaUnica';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
@@ -800,7 +800,7 @@ export function UltronPage() {
       try {
         const prazo = new Promise<never>((_, falha) => window.setTimeout(() => falha(new Error('demorou')), 8000));
         const { text } = await Promise.race([transcribeAudio(wav(pcm, Math.round(rate)), 'fala.wav', settingsRef.current.lang.slice(0, 2), true), prazo]);
-        if (!chamou(text || '') || PORTAO.test(text || '')) return false;
+        if (nomeSolto(pedido(text || '')) || PORTAO.test(text || '')) return false;
         comEla = true;
         if (!(await checkOwnerPcm(pcm, Math.round(rate))).owner) return false;
         if (vezRef.current !== vez || phaseRef.current !== 'listening') return false; // já veio outra fala
@@ -1050,7 +1050,7 @@ export function UltronPage() {
           if (!said || inventado(said) || isEcho(said)) return espera ? nota('ignorada', 'o navegador não ouviu, nem o modelo local') : undefined;
           if (!espera) {
             recogRef.current?.abort(); // houve fala e o navegador não deu nada: sessão nova
-            if (!chamou(said)) return; // conversa da sala: nem anota
+            if (nomeSolto(pedido(said))) return; // conversa da sala, ou o nome inventado no barulho: nem anota
           }
           comEla = true;
           const v = await checkOwnerPcm(pcm, Math.round(rate));

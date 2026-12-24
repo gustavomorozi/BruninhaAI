@@ -108,6 +108,12 @@ export class Socorro {
   }
 }
 
+/**
+ * Fora da espera, o modelo local só vale com o nome e mais alguma coisa: ele conhece o nome de antemão
+ * e, no barulho, às vezes escreve só ele. `ped`: o pedido dentro da frase ("Oi": só o nome; null: sem nome).
+ */
+export const nomeSolto = (ped: string | null): boolean => !ped || ped === 'Oi';
+
 /** O que o modelo local inventa quando só há ruído. */
 export const inventado = (s: string) => !/[\p{L}\p{N}]/u.test(s) || /legendas? (?:pela|por)|inscreva-se|obrigad[oa] por assistir|amara\.org/i.test(s);
 
