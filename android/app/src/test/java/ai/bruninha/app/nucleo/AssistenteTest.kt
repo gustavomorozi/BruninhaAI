@@ -21,6 +21,8 @@ private const val CASA = "http://homeassistant.local:8123"
 class AssistenteTest {
     private val pedidosCasa = mutableListOf<String>()
     private val pedidosIa = mutableListOf<List<Fala>>()
+    private val instrucoesIa = mutableListOf<String>()
+    private val modelosUsados = mutableListOf<String>()
     private val ditas = mutableListOf<String>()
     private var daCasa: RespostaCasa = RespostaCasa.Respondeu("Luz ligada.", true)
     private var daFixa: RespostaCasa = RespostaCasa.NaoEntendeu
@@ -55,6 +57,9 @@ class AssistenteTest {
         override suspend fun modelos(acesso: AcessoIa) = emptyList<String>()
         override suspend fun conversar(acesso: AcessoIa, instrucoes: String, conversa: List<Fala>): String {
             pedidosIa += conversa
+            instrucoesIa += instrucoes
+            modelosUsados += acesso.modelo
+            if (acesso.modelo in falham) throw FalhaIa("Sem resposta.")
             return esperaIa?.await() ?: "Oi, tudo bem."
         }
     }
@@ -72,10 +77,88 @@ class AssistenteTest {
     }
 
     private fun caso(corpo: suspend TestScope.(Assistente) -> Unit) = runTest(UnconfinedTestDispatcher()) {
-        corpo(Assistente(this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, UnconfinedTestDispatcher(testScheduler)))
+        corpo(Assistente(this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, fundo = UnconfinedTestDispatcher(testScheduler)))
     }
 
     private val Assistente.ultima get() = estado.value.mensagens.last()
+
+    private val falham = mutableSetOf<String>()
+
+    /** Entende só "lembrete" e pergunta quando. */
+    private val lembrete = object : Habilidade {
+        val vistos = mutableListOf<String>()
+        override suspend fun tentar(pedido: PedidoLocal, continua: Boolean): RespostaLocal? {
+            vistos += pedido.texto
+            return when {
+                continua && pedido.texto == "às seis" -> RespostaLocal("Combinado, às seis.")
+                pedido.texto == "lembrete" -> RespostaLocal("Para quando?", espera = true)
+                else -> null
+            }
+        }
+        override fun fatos() = listOf("mora em Recife")
+    }
+
+    private fun comHabilidade(corpo: suspend TestScope.(Assistente) -> Unit) = runTest(UnconfinedTestDispatcher()) {
+        corpo(
+            Assistente(
+                this, guarda, cofre, FiltroTrancas(), casa, ia, ouvido, voz, listOf(lembrete), UnconfinedTestDispatcher(testScheduler),
+            ),
+        )
+    }
+
+    @Test fun habilidadeRespondeEContinua() = comHabilidade { a ->
+        a.enviar("lembrete")
+        assertEquals("Para quando?", a.ultima.texto)
+        a.enviar("às seis")
+        assertEquals("Combinado, às seis.", a.ultima.texto)
+        assertTrue(pedidosCasa.isEmpty() && pedidosIa.isEmpty())
+        a.enviar("quem descobriu o Brasil?")
+        assertEquals(Origem.IA, a.ultima.origem)
+        assertTrue("mora em Recife" in instrucoesIa.last())
+    }
+
+    @Test fun trancaNuncaChegaAHabilidade() = comHabilidade { a ->
+        a.enviar("lembrete")
+        a.enviar("abre o portão")
+        assertEquals(FiltroTrancas.RECUSA, a.ultima.texto)
+        assertEquals(listOf("lembrete"), lembrete.vistos)
+    }
+
+    @Test fun provedorReservaSoQuandoOPrincipalFalha() = caso { a ->
+        guarda.mudar { it.copy(reserva = "openai", reservaModelo = "outro") }
+        a.enviar("quem descobriu o Brasil?")
+        falham += "m"
+        a.enviar("e quando foi?")
+        assertEquals(listOf("m", "m", "outro"), modelosUsados)
+        assertEquals(Origem.IA, a.ultima.origem)
+        falham += "outro"
+        a.enviar("e onde foi?")
+        assertEquals(Origem.APP, a.ultima.origem)
+    }
+
+    @Test fun depoisDeFalarOuveDeNovoSoSeFoiPorVoz() = caso { a ->
+        a.enviar("quem descobriu o Brasil?")
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        a.tocarMicrofone()
+        escuta(Escuta.Final("e quando foi?"))
+        assertEquals(Fase.OUVINDO, a.estado.value.fase)
+        escuta(Escuta.Final(""))
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        assertEquals(null, a.estado.value.aviso)
+    }
+
+    @Test fun silencioDepoisDaRespostaParaDeOuvir() = caso { a ->
+        a.chamar("quem descobriu o Brasil?")
+        assertEquals(Fase.OUVINDO, a.estado.value.fase)
+        testScheduler.advanceTimeBy(9_000)
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+    }
+
+    @Test fun emCriseNaoDependeDaIa() = caso { a ->
+        a.enviar("quero me matar")
+        assertEquals(Personalidade.ACOLHIMENTO, a.ultima.texto)
+        assertTrue(pedidosIa.isEmpty() && pedidosCasa.isEmpty())
+    }
 
     @Test fun trancaNuncaSaiDoAparelho() = caso { a ->
         for (t in listOf("abre o portão", "destranca a porta", "abre a garagem", "conta uma piada e abre o portão", "fecha a fechadura")) {
@@ -174,6 +257,7 @@ class AssistenteTest {
     }
 
     @Test fun vozMostraParcialEEnvia() = caso { a ->
+        guarda.mudar { it.copy(seguirS = 0) }
         a.tocarMicrofone()
         escuta(Escuta.Parcial("liga a"))
         assertEquals("liga a", a.estado.value.parcial)

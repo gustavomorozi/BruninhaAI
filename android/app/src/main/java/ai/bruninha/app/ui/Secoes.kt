@@ -339,6 +339,14 @@ fun SecaoVoz(completo: Boolean) {
         Recado(erro, LocalPaleta.current.erro)
         if (completo) {
             Interruptor("Falar as respostas", a.falarRespostas, { v -> app.guarda.mudar { it.copy(falarRespostas = v) } }, "Desligado, a resposta aparece só escrita.")
+            Escolha(
+                "Continuar a conversa",
+                listOf(0, 5, 8, 15, 30).map { s -> Opcao("$s", if (s == 0) "Não" else "Por $s segundos") },
+                "${a.seguirS}",
+                { v -> app.guarda.mudar { it.copy(seguirS = v.toInt()) } },
+                vazio = "Por ${a.seguirS} segundos",
+            )
+            Nota("Depois de responder a um pedido falado, ela ouve de novo por esse tempo, sem você tocar em nada.")
         }
     }
 
@@ -785,6 +793,64 @@ fun SecaoConversa(pendencia: Pendencia? = null) {
                 Escolha("Modelo", modelos.map { Opcao(it, it) }, a.modelo, { m -> app.guarda.mudar { it.copy(modelo = m) } })
             }
         }
+    }
+    if (pendencia == null) SecaoReserva()
+}
+
+/** Só oferece provedor que já funciona: com a chave salva, ou que não pede chave. */
+@Composable
+private fun SecaoReserva() {
+    val app = app()
+    val a = ajustes()
+    var prontos by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(a.provedor, a.enderecoIa) {
+        prontos = noCofre {
+            Provedores.lista.filter { p ->
+                val destino = Enderecos.destinoDe(p.endereco(a.enderecoIa))
+                destino != null && (!p.exigeChave || app.cofre.tem(Segredos.ia(p.id), destino))
+            }.map { it.id }
+        }.orEmpty()
+    }
+    Painel("Se o provedor falhar") {
+        Nota("Ela tenta mais uma vez com este. A conversa recente também vai para ele. Para aparecer aqui, o provedor precisa ter a chave salva acima.")
+        Escolha(
+            "Provedor reserva",
+            listOf(Opcao("", "Nenhum")) + Provedores.lista.filter { it.id in prontos || it.id == a.reserva }.map { Opcao(it.id, it.nome) },
+            a.reserva,
+            { id ->
+                app.guarda.mudar { if (it.reserva == id) it else it.copy(reserva = id, reservaModelo = Provedores.de(id)?.modeloSugerido.orEmpty()) }
+            },
+        )
+        if (a.reserva.isNotEmpty()) {
+            var modelo by remember(a.reserva) { mutableStateOf(a.reservaModelo) }
+            Campo(
+                modelo,
+                { m ->
+                    modelo = m
+                    app.guarda.mudar { it.copy(reservaModelo = m.trim()) }
+                },
+                "Modelo reserva", tipo = Texto.ENDERECO,
+            )
+            if (a.reserva == a.provedor && modelo.trim() == a.modelo) Recado("É o mesmo modelo de cima. Escolha outro para servir de reserva.")
+        }
+    }
+}
+
+@Composable
+fun SecaoPersonalidade() {
+    val app = app()
+    val a = ajustes()
+    Painel("Personalidade") {
+        Escolha(
+            "Jeito de conversar",
+            listOf(
+                Opcao("calorosa", "Calorosa", "Conversa com simpatia e respostas curtas"),
+                Opcao("direta", "Direta", "Só o necessário"),
+                Opcao("divertida", "Divertida", "Mais leve e brincalhona"),
+            ),
+            a.personalidade,
+            { v -> app.guarda.mudar { it.copy(personalidade = v) } },
+        )
     }
 }
 

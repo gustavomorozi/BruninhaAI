@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 enum class Secao(val titulo: String, val resumo: String) {
-    APARENCIA("Aparência", "Nome e cor"),
+    APARENCIA("Aparência", "Nome, cor e personalidade"),
     VOZ("Voz", "Idioma, voz e microfone"),
     CASA("Casa", "Home Assistant"),
     CONVERSA("Conversa", "Provedor de IA, chave e modelo"),
@@ -85,9 +85,12 @@ fun TelaAjustes(aoVoltar: () -> Unit) {
                 ) {
                     when (secao) {
                         null -> Secao.entries.forEach { s -> Item(s) { secao = s } }
-                        Secao.APARENCIA -> Painel("Aparência") {
-                            CampoNome()
-                            SeletorCor()
+                        Secao.APARENCIA -> {
+                            Painel("Aparência") {
+                                CampoNome()
+                                SeletorCor()
+                            }
+                            SecaoPersonalidade()
                         }
                         Secao.VOZ -> SecaoVoz(completo = true)
                         Secao.CASA -> SecaoCasa(completo = true)

@@ -9,8 +9,10 @@ import ai.bruninha.app.base.Escuta
 import ai.bruninha.app.base.Fala
 import ai.bruninha.app.base.FalhaIa
 import ai.bruninha.app.base.GuardaAjustes
+import ai.bruninha.app.base.Habilidade
 import ai.bruninha.app.base.Inteligencia
 import ai.bruninha.app.base.Ouvido
+import ai.bruninha.app.base.PedidoLocal
 import ai.bruninha.app.base.RespostaCasa
 import ai.bruninha.app.base.Segredos
 import ai.bruninha.app.base.Voz
@@ -23,6 +25,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -45,7 +48,7 @@ data class EstadoTela(
 )
 
 /**
- * O caminho de um pedido: trava de portões, casa e só então a conversa por IA. A IA não tem
+ * O caminho de um pedido: trava de portões, o que o celular faz sozinho, casa e só então a conversa por IA. A IA não tem
  * ferramenta nenhuma: ela nunca aciona nada, e pedido da casa nunca chega a ela.
  * Tudo roda na thread principal; a rede fica nos clientes.
  */
@@ -58,6 +61,7 @@ class Assistente(
     private val ia: Inteligencia,
     private val ouvido: Ouvido,
     private val voz: Voz,
+    private val habilidades: List<Habilidade> = emptyList(),
     private val fundo: CoroutineDispatcher = Dispatchers.IO,
     private val agora: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -68,6 +72,10 @@ class Assistente(
     private var proximo = 0L
     private var casaFora: Pair<Acesso, Long>? = null
     private val conversa = ArrayDeque<Fala>()
+    private var numeroDaConversa = 0
+    /** Fez uma pergunta ("Para quando?") e espera a próxima fala. */
+    private var esperando: Habilidade? = null
+    private var limite: Job? = null
 
     fun tocarMicrofone() {
         when (_estado.value.fase) {
@@ -79,14 +87,31 @@ class Assistente(
         }
     }
 
-    private fun ouvir() {
+    /** Chamada pelo nome. Com o pedido na mesma frase, responde direto. */
+    fun chamar(pedido: String?) {
+        if (_estado.value.fase == Fase.OUVINDO || _estado.value.fase == Fase.PENSANDO) return
+        if (!pedido.isNullOrBlank()) {
+            enviar(pedido, porVoz = true)
+        } else {
+            parar()
+            ouvir()
+        }
+    }
+
+    /** [seguindo]: continua a conversa sem toque; o silêncio encerra sem aviso. */
+    private fun ouvir(seguindo: Boolean = false) {
         if (!ouvido.disponivel()) {
-            avisar("Este aparelho não tem reconhecimento de voz. Você pode digitar.")
+            if (!seguindo) avisar("Este aparelho não tem reconhecimento de voz. Você pode digitar.")
             return
         }
         val a = guarda.ajustes.value
         _estado.update { it.copy(fase = Fase.OUVINDO, parcial = "", nivel = 0f, aviso = null) }
         avisarEscuta(true)
+        limite?.cancel()
+        limite = if (!seguindo) null else escopo.launch {
+            delay(a.seguirS * 1000L)
+            if (_estado.value.fase == Fase.OUVINDO && _estado.value.parcial.isBlank()) parar()
+        }
         ouvido.ouvir(a.idioma, a.ouvirSemInternet) { e ->
             if (_estado.value.fase != Fase.OUVINDO) return@ouvir
             when (e) {
@@ -95,18 +120,22 @@ class Assistente(
                 is Escuta.Erro -> {
                     avisarEscuta(false)
                     descansar()
-                    avisar(e.mensagem)
+                    if (!seguindo) avisar(e.mensagem)
                 }
                 is Escuta.Final -> {
                     avisarEscuta(false, e.texto.length)
                     descansar()
-                    if (e.texto.isBlank()) avisar("Não ouvi nada. Toque no microfone e fale de novo.") else enviar(e.texto)
+                    if (e.texto.isNotBlank()) {
+                        enviar(e.texto, porVoz = true)
+                    } else if (!seguindo) {
+                        avisar("Não ouvi nada. Toque no microfone e fale de novo.")
+                    }
                 }
             }
         }
     }
 
-    fun enviar(texto: String) {
+    fun enviar(texto: String, porVoz: Boolean = false) {
         val pedido = texto.trim().take(MAXIMO)
         if (pedido.isEmpty()) return
         parar()
@@ -117,7 +146,7 @@ class Assistente(
         _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
         tarefa = escopo.launch {
             val (origem, resposta) = try {
-                responder(pedido, ultima?.texto.orEmpty(), respondeACasa)
+                responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -130,6 +159,10 @@ class Assistente(
                 if (!voz.falar(resposta, a.idioma, a.voz, a.velocidade)) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
             descansar()
+            if (porVoz && a.falarRespostas && a.seguirS > 0) {
+                tarefa = null // senão ouvir() e parar() cancelariam a si mesmos
+                ouvir(seguindo = true)
+            }
         }
     }
 
@@ -139,6 +172,7 @@ class Assistente(
         if (_estado.value.fase == Fase.OUVINDO) avisarEscuta(false)
         tarefa?.cancel()
         tarefa = null
+        limite?.cancel()
         ouvido.cancelar()
         voz.calar()
         descansar()
@@ -149,16 +183,23 @@ class Assistente(
     fun limpar() {
         parar()
         conversa.clear()
+        numeroDaConversa++
+        esperando = null
         casa.esquecerConversa()
         _estado.update { EstadoTela() }
     }
 
     fun fecharAviso() = _estado.update { it.copy(aviso = null) }
 
-    private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean): Pair<Origem, String> {
+    private suspend fun responder(pedido: String, anterior: String, respondeACasa: Boolean, porVoz: Boolean): Pair<Origem, String> {
         val a = guarda.ajustes.value
         if (withContext(fundo) { filtro.recusa(pedido, a.nome, anterior) }) return Origem.APP to FiltroTrancas.RECUSA
-        val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to acessoIa(a) }
+        Personalidade.direta(pedido)?.let {
+            esperando = null
+            return Origem.APP to it
+        }
+        noCelular(PedidoLocal(pedido, a.nome, a.idioma, porVoz, numeroDaConversa), respondeACasa)?.let { return Origem.APP to it }
+        val (acesso, acessoIa) = withContext(fundo) { acessoCasa() to lerAcessoIa(a, a.provedor, a.modelo) }
 
         if (respondeACasa || Rota.pedeCasa(pedido, a.nome)) {
             acesso ?: return Origem.APP to SEM_CASA
@@ -179,7 +220,15 @@ class Assistente(
         acessoIa ?: return Origem.APP to SEM_IA
         return try {
             val recente = (conversa.toList() + Fala(true, pedido))
-            val resposta = ia.conversar(acessoIa, Instrucoes.montar(a.nome, a.idioma), recente)
+            val instrucoes = Instrucoes.montar(
+                a.nome, a.idioma, estilo = a.personalidade, tom = Personalidade.tom(pedido), fatos = habilidades.flatMap { it.fatos() },
+            )
+            val resposta = try {
+                ia.conversar(acessoIa, instrucoes, recente)
+            } catch (e: FalhaIa) {
+                val outro = withContext(fundo) { lerAcessoIa(a, a.reserva, a.reservaModelo) }?.takeIf { it != acessoIa } ?: throw e
+                ia.conversar(outro, instrucoes, recente)
+            }
             conversa += Fala(true, pedido)
             conversa += Fala(false, resposta)
             while (conversa.size > MEMORIA) conversa.removeFirst()
@@ -187,6 +236,20 @@ class Assistente(
         } catch (e: FalhaIa) {
             Origem.APP to e.message.orEmpty()
         }
+    }
+
+    /** A habilidade que perguntou responde primeiro; se a fala não for para ela, vale para qualquer uma. */
+    private suspend fun noCelular(pedido: PedidoLocal, respondeACasa: Boolean): String? {
+        val quem = esperando
+        esperando = null
+        if (quem == null && respondeACasa) return null
+        val ordem = listOfNotNull(quem?.let { it to true }) + habilidades.map { it to false }
+        for ((h, continua) in ordem) {
+            val r = h.tentar(pedido, continua) ?: continue
+            if (r.espera) esperando = h
+            return r.fala
+        }
+        return null
     }
 
     private fun avisarEscuta(ouvindo: Boolean, letras: Int = 0) {
@@ -205,13 +268,13 @@ class Assistente(
         return cofre.ler(Segredos.CASA, destino)?.let { Acesso(a.haEndereco, it) }
     }
 
-    private fun acessoIa(a: Ajustes): AcessoIa? {
-        val p = Provedores.de(a.provedor) ?: return null
+    private fun lerAcessoIa(a: Ajustes, provedor: String, modelo: String): AcessoIa? {
+        val p = Provedores.de(provedor) ?: return null
         val endereco = p.endereco(a.enderecoIa)
         val destino = Enderecos.destinoDe(endereco) ?: return null
         val chave = cofre.ler(Segredos.ia(p.id), destino)
-        if ((chave == null && p.exigeChave) || a.modelo.isBlank()) return null
-        return AcessoIa(p.id, endereco, a.modelo, chave.orEmpty())
+        if ((chave == null && p.exigeChave) || modelo.isBlank()) return null
+        return AcessoIa(p.id, endereco, modelo, chave.orEmpty())
     }
 
     private fun mostrar(origem: Origem, texto: String) = _estado.update {

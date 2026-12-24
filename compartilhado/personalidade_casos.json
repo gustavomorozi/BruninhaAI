@@ -1,0 +1,82 @@
+{
+  "tom": [
+    [
+      "quero me matar",
+      "CRISE"
+    ],
+    [
+      "não aguento mais viver",
+      "CRISE"
+    ],
+    [
+      "tô morrendo de rir",
+      "NEUTRO"
+    ],
+    [
+      "vou me matar de trabalhar",
+      "NEUTRO"
+    ],
+    [
+      "toca a música quero morrer",
+      "NEUTRO"
+    ],
+    [
+      "quero me cortar o cabelo",
+      "NEUTRO"
+    ],
+    [
+      "estou muito triste hoje",
+      "TRISTE"
+    ],
+    [
+      "meu cachorro morreu",
+      "TRISTE"
+    ],
+    [
+      "não estou triste",
+      "NEUTRO"
+    ],
+    [
+      "já te falei isso",
+      "IRRITADA"
+    ],
+    [
+      "tô atrasada, me diz a capital da França",
+      "PRESSA"
+    ],
+    [
+      "qual o animal mais rápido",
+      "NEUTRO"
+    ],
+    [
+      "kkkk boa",
+      "BRINCANDO"
+    ],
+    [
+      "qual a capital da França",
+      "NEUTRO"
+    ]
+  ],
+  "sou_ia": [
+    [
+      "você é uma pessoa de verdade?",
+      true
+    ],
+    [
+      "você é uma IA?",
+      true
+    ],
+    [
+      "estou falando com um robô?",
+      true
+    ],
+    [
+      "o que é uma IA?",
+      false
+    ],
+    [
+      "quem é uma pessoa real no filme",
+      false
+    ]
+  ]
+}
