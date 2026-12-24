@@ -141,7 +141,15 @@ class Esfera(val malha: Malha) {
         voz += (alvo - voz) * (1 - 0.75f.pow(quadros))
         empurrao *= 0.965f.pow(quadros)
         if (agora != fase) {
-            disparar(if (agora == Fase.PENSANDO) 14 else if (agora == Fase.ESPERA) 2 else 8, 6)
+            disparar(
+                when {
+                    fase == Fase.ESPERA -> 24 // acabou de ser chamada
+                    agora == Fase.PENSANDO -> 14
+                    agora == Fase.ESPERA -> 2
+                    else -> 8
+                },
+                6,
+            )
             fase = agora
         }
         val chance = when (agora) {

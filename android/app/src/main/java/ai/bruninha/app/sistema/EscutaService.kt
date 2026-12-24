@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** [texto] vai para a notificação: nunca o que foi ouvido. */
 enum class EstadoEscuta(val texto: String) {
@@ -125,7 +126,8 @@ class EscutaService : Service() {
                 }
             },
             app.escopo.launch {
-                app.assistente.estado.collect { e ->
+                // O volume muda muitas vezes por segundo e não interessa aqui.
+                app.assistente.estado.distinctUntilChanged { x, y -> x.fase == y.fase && x.mensagens.size == y.mensagens.size }.collect { e ->
                     if (e.fase == Fase.FALANDO) falado = e.mensagens.lastOrNull()?.texto.orEmpty()
                     // Se a resposta cita o nome, ela se interromperia sozinha.
                     val antes = falando

@@ -9,6 +9,8 @@ import android.content.Context
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.media.audiofx.Visualizer
+import kotlin.math.pow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,34 @@ class VozCasa(
     private val contexto = contexto.applicationContext
     private var geracao = 0
     private var tocando: CompletableDeferred<Boolean>? = null
+    private var medidor: Visualizer? = null
+    private val medida = Visualizer.MeasurementPeakRms()
+    private var mediu = false
+
+    /** Só do áudio que este app toca. Aparelho que não mede fica em 0, e a rede usa o balanço de sempre. */
+    override val nivel: Float
+        get() {
+            val v = medidor ?: return 0f
+            if (runCatching { v.getMeasurementPeakRms(medida) }.getOrNull() != Visualizer.SUCCESS) return 0f
+            val n = (10f.pow(medida.mRms / 2000f) * 4).coerceIn(0f, 1f) // em centésimos de decibel
+            if (n > 0.05f) mediu = true
+            return if (mediu) n.coerceAtLeast(0.02f) else 0f
+        }
+
+    private fun medir(sessao: Int) {
+        mediu = false
+        medidor = runCatching {
+            Visualizer(sessao).apply {
+                measurementMode = Visualizer.MEASUREMENT_MODE_PEAK_RMS
+                enabled = true
+            }
+        }.getOrNull()
+    }
+
+    private fun pararDeMedir() {
+        medidor?.let { runCatching { it.release() } }
+        medidor = null
+    }
 
     @Volatile override var usouReserva = false
         private set
@@ -93,6 +123,7 @@ class VozCasa(
                     runCatching { tocador.playbackParams = PlaybackParams().setSpeed(velocidade) }
                 }
                 tocador.start()
+                medir(tocador.audioSessionId)
                 val prazo = (tocador.duration.coerceAtLeast(0) / velocidade.coerceIn(0.25f, 1f)).toLong() + 15_000L
                 withTimeoutOrNull(prazo) { fim.await() } ?: false
             }
@@ -102,6 +133,7 @@ class VozCasa(
             return false
         } finally {
             if (tocando === fim) tocando = null
+            pararDeMedir()
             tocador.release()
         }
     }

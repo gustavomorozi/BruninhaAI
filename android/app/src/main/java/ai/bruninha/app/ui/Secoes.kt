@@ -366,6 +366,10 @@ fun SecaoVoz(completo: Boolean) {
                 "Interromper pela voz", a.interromper, { v -> app.guarda.mudar { it.copy(interromper = v) } },
                 "Com “Chamar pelo nome” ligado, diga “${a.nome}, para” enquanto ela fala, ou já faça outro pedido.",
             )
+            Interruptor(
+                "Som ao entender o nome", a.somNome, { v -> app.guarda.mudar { it.copy(somNome = v) } },
+                "Um toque curto quando você diz o nome já com o pedido.",
+            )
         }
     }
 

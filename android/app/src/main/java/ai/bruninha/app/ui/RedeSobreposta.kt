@@ -41,7 +41,7 @@ fun RedeSobreposta(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(orbeDp.dp))
+            Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.size(orbeDp.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(nome, color = p.acento, style = Letra.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextoEstado(estado.fase, resta = estado.resta)

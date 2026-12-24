@@ -46,6 +46,7 @@ import ai.bruninha.app.sistema.UsoAndroid
 import ai.bruninha.app.sistema.VisorAndroid
 import ai.bruninha.app.nucleo.Assistente
 import ai.bruninha.app.nucleo.Caminho
+import ai.bruninha.app.nucleo.Conversa
 import ai.bruninha.app.rede.ClienteNoticias
 import ai.bruninha.app.rede.ClienteTempo
 import ai.bruninha.app.rede.Rede
@@ -66,6 +67,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.Context
 import ai.bruninha.app.sistema.EscutaService
+import ai.bruninha.app.sistema.SomDoNome
 import android.app.Application
 import android.app.KeyguardManager
 import android.net.ConnectivityManager
@@ -89,7 +91,10 @@ class AppBruninha : Application() {
         registerActivityLifecycleCallbacks(contaTelas)
         EscutaService.aoChamar = {
             rede
-            if (guarda.ajustes.value.acenderTela) acenderTela()
+            val a = guarda.ajustes.value
+            if (a.acenderTela) acenderTela()
+            // Só com o nome, o microfone do Android abre em seguida, com o som dele.
+            if (a.somNome && !it.isNullOrBlank() && !Conversa.mandaCalar(it, a.nome)) SomDoNome.tocar()
             assistente.chamar(it)
         }
         Rede.naRedeLocal = {

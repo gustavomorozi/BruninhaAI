@@ -42,6 +42,7 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("seguirS", seguirS)
     .put("respostaS", respostaS)
     .put("interromper", interromper)
+    .put("somNome", somNome)
     .put("conversaPelaCasa", conversaPelaCasa)
     .put("reserva", reserva)
     .put("reservaModelo", reservaModelo)
@@ -99,6 +100,7 @@ fun ajustesDeJson(texto: String?): Ajustes {
         seguirS = (o.opt("seguirS") as? Number)?.toInt()?.takeIf { it in 0..60 } ?: padrao.seguirS,
         respostaS = (o.opt("respostaS") as? Number)?.toInt()?.takeIf { it in 0..60 } ?: padrao.respostaS,
         interromper = sim("interromper", padrao.interromper),
+        somNome = sim("somNome", padrao.somNome),
         conversaPelaCasa = sim("conversaPelaCasa", padrao.conversaPelaCasa),
         reserva = frase("reserva", padrao.reserva),
         reservaModelo = frase("reservaModelo", padrao.reservaModelo),

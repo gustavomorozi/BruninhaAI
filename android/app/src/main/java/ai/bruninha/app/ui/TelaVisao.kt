@@ -104,7 +104,7 @@ fun TelaVisao(estado: EstadoTela, a: Ajustes, modo: ModoVisao, aoSair: () -> Uni
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(56.dp))
+                Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.size(56.dp))
                 Column(Modifier.weight(1f)) {
                     Rotulo("Visão")
                     TextoEstado(estado.fase, resta = estado.resta)

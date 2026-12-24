@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -54,6 +55,8 @@ data class EstadoTela(
     val aguardaDesbloqueio: String? = null,
     /** Segundos que faltam para falar sem dizer o nome; 0 = sem prazo correndo. */
     val resta: Int = 0,
+    /** A última resposta é um erro, enquanto ela o diz: a rede muda de cor. */
+    val falhou: Boolean = false,
 )
 
 /**
@@ -104,6 +107,7 @@ class Assistente(
     /** Ordem que parou no meio ("liga o..."), à espera do resto. */
     private var metade = ""
     private var jaRepetiu = false
+    private var falha = false
     /** O pedido que espera o desbloqueio e até quando ele vale. */
     private var preso: Pedido? = null
 
@@ -230,12 +234,14 @@ class Assistente(
         mostrar(Origem.PESSOA, pedido, travada)
         _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
         val turno = caminho.comecar(porVoz, if (guarda.ajustes.value.ouvirPelaCasa) "Casa" else "Android")
+        falha = false
         tarefa = escopo.launch {
             val (origem, resposta) = try {
                 responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz, travada)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                falha = true
                 Origem.APP to "Algo deu errado aqui no aplicativo. Tente de novo."
             }
             mostrar(origem, resposta, travada)
@@ -243,10 +249,18 @@ class Assistente(
             var falou = false
             // Bloqueou enquanto eu pensava: da resposta só sai em voz alta o que a casa fez.
             if (a.falarRespostas && (travada || origem == Origem.CASA || !bloqueado())) {
-                _estado.update { it.copy(fase = Fase.FALANDO) }
+                _estado.update { it.copy(fase = Fase.FALANDO, falhou = falha) }
+                // A rede acompanha a voz dela, como no PC.
+                val medidor = launch {
+                    while (isActive) {
+                        voz.nivel.let { n -> if (n != _estado.value.nivel) _estado.update { it.copy(nivel = n) } }
+                        delay(50)
+                    }
+                }
                 falou = caminho.etapa(TipoEtapa.FALA, "Voz", { ok: Boolean -> if (ok) Resultado.OK else Resultado.ERRO }) {
                     voz.falar(resposta, if (origem == Origem.IA) a.idiomaResposta.ifEmpty { a.idioma } else a.idioma, a.voz, a.velocidade)
                 }
+                medidor.cancel()
                 if (!falou) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
             caminho.fim(turno)
@@ -377,6 +391,7 @@ class Assistente(
         }
         acessoIa ?: return Origem.APP to SEM_IA
         return try {
+            falha = false // a casa pode ter falhado antes
             val recente = (conversa.toList() + Fala(true, pedido))
             val instrucoes = Instrucoes.montar(
                 a.nome, a.idiomaResposta.ifEmpty { a.idioma }, estilo = a.personalidade, tom = Personalidade.tom(pedido),
@@ -393,6 +408,7 @@ class Assistente(
             while (conversa.size > MEMORIA) conversa.removeFirst()
             Origem.IA to if (Falas.fingeAcao(pedido, resposta)) "${resposta.trimEnd()} $NADA_FEITO" else resposta
         } catch (e: FalhaIa) {
+            falha = true
             Origem.APP to e.message.orEmpty()
         }
     }
@@ -425,6 +441,7 @@ class Assistente(
         val r = caminho.etapa(TipoEtapa.CASA, a.haAgente.ifEmpty { "Assistente da casa" }, ::daCasa) {
             casa.pedir(acesso, pedido, a.idioma, a.haAgente)
         }
+        falha = r == RespostaCasa.NaoConectou || r == RespostaCasa.ChaveRecusada
         ditoACasa = "$antes $pedido".trim().takeLast(MAXIMO)
         return r
     }
@@ -488,7 +505,7 @@ class Assistente(
 
     private fun avisar(texto: String) = _estado.update { it.copy(aviso = texto) }
 
-    private fun descansar() = _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "", resta = 0) }
+    private fun descansar() = _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "", resta = 0, falhou = false) }
 
     companion object {
         const val MAXIMO = 1000

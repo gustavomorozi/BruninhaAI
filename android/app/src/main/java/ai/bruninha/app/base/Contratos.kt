@@ -46,6 +46,8 @@ data class Ajustes(
     val respostaS: Int = 12,
     /** Falar o nome enquanto ela responde a interrompe. Só com [porNome]. */
     val interromper: Boolean = true,
+    /** Um toque curto quando o pedido vem junto com o nome: ela entendeu que é com ela. */
+    val somNome: Boolean = true,
     /** Como no PC: quem conversa é o assistente da casa, com os modelos dele; o provedor de IA fica de reserva. */
     val conversaPelaCasa: Boolean = false,
     /** Id em ia.Provedores usado se o principal falhar; vazio = nenhum. */
@@ -272,6 +274,8 @@ interface Voz {
     suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float): Boolean
     /** A última fala saiu por outra voz, porque a casa não respondeu. */
     val usouReserva: Boolean get() = false
+    /** Volume do que está sendo falado, de 0 a 1; 0 = não dá para medir. */
+    val nivel: Float get() = 0f
     fun calar()
     fun fechar()
 }

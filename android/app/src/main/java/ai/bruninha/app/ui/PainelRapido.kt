@@ -74,7 +74,7 @@ fun PainelRapido(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Orbe(estado.fase, estado.nivel, cor, Modifier.size(if (apertado) 48.dp else 76.dp))
+                Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else cor, Modifier.size(if (apertado) 48.dp else 76.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         nome, Modifier.semantics { heading() }, color = p.acento, style = Letra.titulo,
@@ -114,6 +114,7 @@ internal fun Ultimas(estado: EstadoTela, nome: String, modifier: Modifier) {
                 Parcial(estado.parcial)
             } else {
                 ultimas.forEach { m -> Balao(m, nome, anunciar && m.id == ultimas.last().id) }
+                if (estado.fase == Fase.PENSANDO) Pontinhos(nome)
             }
         }
     }

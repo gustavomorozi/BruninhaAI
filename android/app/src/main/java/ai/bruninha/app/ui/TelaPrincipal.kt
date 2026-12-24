@@ -11,6 +11,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,12 +56,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -89,13 +96,13 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                 Column(Modifier.weight(0.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Topo(a, aoPaineis, aoAjustes, estreito = true)
                     if (altura > 220.dp) {
-                        Orbe(estado.fase, estado.nivel, p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
+                        Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.weight(1f).fillMaxWidth().tocavel(a.nome, estado.fase, mic.pedir).padding(6.dp))
                     }
                     TextoEstado(estado.fase, resta = estado.resta)
                 }
                 Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Aviso(estado.aviso, assistente::fecharAviso)
-                    Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
+                    Transcricao(estado.mensagens, estado.parcial, estado.fase == Fase.PENSANDO, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
                     if (altura > 260.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar) { MaosLivres(a.porNome, aoAjustes) }
                     Digitar(enviar, estado.fase, mic.pedir)
                 }
@@ -111,12 +118,12 @@ fun TelaPrincipal(estado: EstadoTela, a: Ajustes, aoPaineis: () -> Unit, aoAjust
                     // Sem conversa ainda, a orbe ocupa o palco.
                     val vazia = estado.mensagens.isEmpty() && estado.parcial.isEmpty()
                     val parte = (if (vazia) 0.46f else 0.38f) - if (altura < 680.dp) 0.12f else 0f
-                    Orbe(estado.fase, estado.nivel, p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(a.nome, estado.fase, mic.pedir))
+                    Orbe(estado.fase, estado.nivel, if (estado.falhou) p.erro else p.cor, Modifier.size(minOf(altura * parte, largura, 420.dp)).tocavel(a.nome, estado.fase, mic.pedir))
                 }
                 TextoEstado(estado.fase, resta = estado.resta)
                 Aviso(estado.aviso, assistente::fecharAviso)
                 if (altura > 400.dp || estado.fase != Fase.ESPERA) Controles(estado.fase, mic.pedir, assistente::parar) { MaosLivres(a.porNome, aoAjustes) }
-                Transcricao(estado.mensagens, estado.parcial, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
+                Transcricao(estado.mensagens, estado.parcial, estado.fase == Fase.PENSANDO, a, enviar, aoAjustes, assistente::limpar, Modifier.weight(1f))
                 Digitar(enviar, estado.fase, mic.pedir)
             }
         }
@@ -179,9 +186,25 @@ private fun abrirCasa(c: Context, endereco: String) {
 
 fun textoDaFase(fase: Fase) = when (fase) {
     Fase.ESPERA -> "Em espera"
-    Fase.OUVINDO -> "Ouvindo…"
-    Fase.PENSANDO -> "Pensando…"
-    Fase.FALANDO -> "Falando…"
+    Fase.OUVINDO -> "Ouvindo"
+    Fase.PENSANDO -> "Processando"
+    Fase.FALANDO -> "Falando"
+}
+
+/** Vai e volta entre aceso e quase apagado, em [ms]. */
+@Composable
+private fun piscando(ms: Int) = rememberInfiniteTransition(label = "estado").animateFloat(
+    1f, 0.35f, infiniteRepeatable(tween(ms / 2), RepeatMode.Reverse), label = "pisca",
+)
+
+/** Os pontinhos de quando a resposta ainda não veio. */
+@Composable
+fun Pontinhos(nome: String) {
+    val pisca = piscando(1000)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Rotulo(nome)
+        Text("···", Modifier.graphicsLayer { alpha = pisca.value }.clearAndSetSemantics { }, color = LocalPaleta.current.acento)
+    }
 }
 
 @Composable
@@ -201,7 +224,11 @@ fun TextoEstado(fase: Fase, modifier: Modifier = Modifier, resta: Int = 0) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).brilho(p.acento, 4.dp, 10.dp).clip(CircleShape).background(p.acento))
+        val pisca = if (fase == Fase.OUVINDO || fase == Fase.FALANDO) piscando(1200) else null
+        Box(
+            Modifier.size(8.dp).graphicsLayer { alpha = pisca?.value ?: 1f }
+                .brilho(p.acento, 4.dp, 10.dp).clip(CircleShape).background(p.acento),
+        )
         Rotulo(texto)
     }
 }
@@ -219,6 +246,7 @@ fun Aviso(texto: String?, aoFechar: () -> Unit) {
 private fun Transcricao(
     mensagens: List<Mensagem>,
     parcial: String,
+    pensando: Boolean,
     a: Ajustes,
     aoEnviar: (String) -> Unit,
     aoAjustes: () -> Unit,
@@ -228,8 +256,8 @@ private fun Transcricao(
     var confirmar by remember { mutableStateOf(false) }
     if (mensagens.isEmpty() && parcial.isEmpty()) return Vazia(a, aoEnviar, aoAjustes, modifier)
     val lista = rememberLazyListState()
-    val total = mensagens.size + if (parcial.isEmpty()) 0 else 1
-    LaunchedEffect(mensagens.lastOrNull()?.id, parcial.isEmpty()) {
+    val total = mensagens.size + if (parcial.isEmpty() && !pensando) 0 else 1
+    LaunchedEffect(mensagens.lastOrNull()?.id, parcial.isEmpty(), pensando) {
         if (total > 0) lista.animateScrollToItem(total - 1)
     }
     Column(modifier.fillMaxWidth().moldura(LocalPaleta.current).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
@@ -247,6 +275,7 @@ private fun Transcricao(
         ) {
             items(mensagens, key = { it.id }) { m -> Balao(m, a.nome, !a.falarRespostas && m.id == mensagens.last().id) }
             if (parcial.isNotEmpty()) item(key = "parcial") { Parcial(parcial) }
+            else if (pensando) item(key = "pensando") { Pontinhos(a.nome) }
         }
     }
     if (confirmar) {

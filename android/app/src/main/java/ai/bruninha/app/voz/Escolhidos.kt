@@ -49,6 +49,7 @@ class VozEscolhida(
 ) : Voz {
     private var ultima = android
     override val usouReserva get() = ultima.usouReserva
+    override val nivel get() = ultima.nivel
 
     override suspend fun vozes(idioma: String): List<VozDisponivel> = coroutineScope {
         val daCasa = async { casa.vozes(idioma) }
