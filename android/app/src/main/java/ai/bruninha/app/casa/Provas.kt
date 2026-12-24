@@ -73,6 +73,19 @@ internal object Falas {
 
     private val SO_PERGUNTA = Regex("""[^.!?;:\n]*\?\s*""")
 
+    private val ORDEM_CELULAR = Regex(
+        """\b(?:lembr(?:a|ar|e)|anot(?:a|ar|e)|cri(?:a|ar|e)|marc(?:a|ar)|marque|program(?:a|ar|e)|acord(?:a|ar|e)|cancel(?:a|ar|e)|""" +
+            """guard(?:a|ar|e)|salv(?:a|ar|e)|alarme|timer|temporizador|cronometro|remind|cancel)\b""",
+    )
+    private const val CURTA = 160
+
+    /** Uma ordem cumprida, com resposta curta e sem pergunta nem "não consegui": não há mais o que ler. */
+    fun comandoCumprido(pedido: String, fala: String): Boolean {
+        val p = liso(pedido).replace("?", "")
+        return fala.length <= CURTA && !fala.trimEnd().endsWith("?") && !NEGA.containsMatchIn(liso(fala)) &&
+            !PERGUNTA.containsMatchIn(p) && (ORDEM.containsMatchIn(p) || ORDEM_CELULAR.containsMatchIn(p))
+    }
+
     /** A IA de conversa não aciona nada: true se a fala parece dizer que acionou. */
     fun fingeAcao(pedido: String, fala: String): Boolean {
         val dito = NEGADO.replace(liso(fala), " ")

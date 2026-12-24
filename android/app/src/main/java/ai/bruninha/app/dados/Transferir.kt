@@ -30,7 +30,7 @@ object Transferir {
         "haEndereco" to "Endereço da casa", "haAgente" to "Agente da casa", "ouvirPelaCasa" to "Ouvir pela casa",
         "avisarCasa" to "Avisar a casa ao ouvir", "personalidade" to "Personalidade", "cidade" to "Cidade",
         "seguirS" to "Segundos ouvindo de novo", "respostaS" to "Segundos para responder a ela",
-        "interromper" to "Interromper pela voz", "somNome" to "Som ao entender o nome", "conversaPelaCasa" to "Conversar pela casa", "portaoComSenha" to "Portão com palavra-chave",
+        "interromper" to "Interromper pela voz", "somNome" to "Som ao entender o nome", "conversaPelaCasa" to "Conversar pela casa", "portaoComSenha" to "Portão com palavra-chave", "fecharRapido" to "Fechar depois do comando",
         "reserva" to "Provedor reserva", "reservaModelo" to "Modelo reserva",
         "apelidos" to "Apelidos", "sensibilidade" to "Sensibilidade do nome", "redeFlutuante" to "Rede flutuante",
         "visaoModelo" to "Modelo de visão", "haReservas" to "Agentes reservas da casa",

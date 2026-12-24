@@ -355,6 +355,10 @@ fun SecaoVoz(completo: Boolean) {
                 vazio = "Por ${a.seguirS} segundos",
             )
             Nota("Depois de responder a um pedido falado, ela ouve de novo por esse tempo, sem você tocar em nada.")
+            Interruptor(
+                "Fechar depois do comando", a.fecharRapido, { v -> app.guarda.mudar { it.copy(fecharRapido = v) } },
+                "Pediu “liga a luz” e deu certo: ela confirma, para de ouvir e a tela da chamada some. Perguntas e erros continuam na tela.",
+            )
             Escolha(
                 "Quando ela pergunta",
                 listOf(0, 8, 12, 20, 30).map { s -> Opcao("$s", if (s == 0) "O mesmo tempo de cima" else "Espera $s segundos") },

@@ -4,6 +4,7 @@ import ai.bruninha.app.AppBruninha
 import ai.bruninha.app.TelaInicial
 import ai.bruninha.app.dados.GuardaTela
 import ai.bruninha.app.dados.LugarRede
+import ai.bruninha.app.nucleo.Conversa
 import ai.bruninha.app.nucleo.EstadoTela
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.ui.RedeSobreposta
@@ -106,12 +107,17 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
                 when {
                     abertas > 0 || !a.redeFlutuante -> Vez.ESCONDER
                     e.fase != Fase.ESPERA -> Vez.MOSTRAR
+                    e.cumprido -> Vez.SAIR
                     else -> Vez.DESPEDIR
                 }
             }.distinctUntilChanged().collectLatest { vez ->
                 when (vez) {
                     Vez.MOSTRAR -> mostrar()
                     Vez.ESCONDER -> esconder()
+                    Vez.SAIR -> {
+                        delay(Conversa.CUMPRIDO_MS)
+                        esconder()
+                    }
                     Vez.DESPEDIR -> {
                         delay(DESPEDIDA_MS) // tempo de ler o fim da resposta
                         esconder()
@@ -121,7 +127,7 @@ class RedeFlutuante(private val app: AppBruninha, private val telas: StateFlow<I
         }
     }
 
-    private enum class Vez { MOSTRAR, DESPEDIR, ESCONDER }
+    private enum class Vez { MOSTRAR, SAIR, DESPEDIR, ESCONDER }
 
     private fun visiveis(e: EstadoTela) = e.copy(mensagens = e.mensagens.filter { it.id > desde })
 

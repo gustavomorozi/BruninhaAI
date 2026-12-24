@@ -60,6 +60,8 @@ data class EstadoTela(
     val prazo: Int = 0,
     /** A última resposta é um erro, enquanto ela o diz: a rede muda de cor. */
     val falhou: Boolean = false,
+    /** Um comando acabou de ser cumprido e ninguém espera resposta: a tela da chamada pode se fechar. */
+    val cumprido: Boolean = false,
 )
 
 /**
@@ -111,6 +113,8 @@ class Assistente(
     private var metade = ""
     private var jaRepetiu = false
     private var falha = false
+    /** A casa confirmou, ou uma função do celular atendeu: só isso vale como comando cumprido. */
+    private var feito = false
     private val passe = PassePortao(agora)
     /** O pedido que espera o desbloqueio e até quando ele vale. */
     private var preso: Pedido? = null
@@ -249,6 +253,7 @@ class Assistente(
         _estado.update { it.copy(fase = Fase.PENSANDO, aviso = null) }
         val turno = caminho.comecar(porVoz, if (guarda.ajustes.value.ouvirPelaCasa) "Casa" else "Android")
         falha = false
+        feito = false
         tarefa = escopo.launch {
             val (origem, resposta) = try {
                 responder(pedido, ultima?.texto.orEmpty(), respondeACasa, porVoz, travada)
@@ -278,14 +283,20 @@ class Assistente(
                 if (!falou) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
             caminho.fim(turno)
-            descansar()
+            val cumprido = a.fecharRapido && feito && !falha && (falou || !a.falarRespostas) && esperando == null && preso == null &&
+                Falas.comandoCumprido(pedido, resposta)
+            descansar(cumprido)
             val segundos = prazoParaResponder(resposta, a)
             val basta = voltas >= if (esperando != null) VOLTAS_MONTANDO else VOLTAS
             val liberada = a.casaBloqueada || !bloqueado()
-            if (porVoz && falou && segundos > 0 && !basta && liberada && preso == null && podeSeguir()) {
+            if (!cumprido && porVoz && falou && segundos > 0 && !basta && liberada && preso == null && podeSeguir()) {
                 voltas++
                 tarefa = null // senão ouvir() e parar() cancelariam a si mesmos
                 ouvir(seguindo = true, segundos = segundos)
+            } else if (cumprido) {
+                // Só um sinal: a tela aberta mais tarde não pode se fechar por causa dele.
+                delay(2 * Conversa.CUMPRIDO_MS)
+                _estado.update { it.copy(cumprido = false) }
             }
         }
     }
@@ -404,7 +415,10 @@ class Assistente(
                 // Fora de casa, a conversa não espera a casa a cada fala.
                 RespostaCasa.NaoConectou -> casaFora = acesso to agora() + DESCANSO
                 RespostaCasa.NaoEntendeu, RespostaCasa.ChaveRecusada -> Unit
-                else -> return Origem.CASA to dizer(r)
+                else -> {
+                    feito = r is RespostaCasa.Respondeu && r.confirmado
+                    return Origem.CASA to dizer(r)
+                }
             }
         }
         acessoIa ?: return Origem.APP to SEM_IA
@@ -452,6 +466,7 @@ class Assistente(
         return when (val r = caminho.etapa(TipoEtapa.CASA, "Frases da casa", ::daCasa) { casa.portao(acesso, frase, a.idioma) }) {
             is RespostaCasa.Respondeu -> {
                 passe.acertou()
+                feito = r.confirmado
                 if (r.fala.isEmpty() || PassePortao.revela(r.fala, frase)) PassePortao.MANDEI else dizer(r)
             }
             RespostaCasa.NaoEntendeu -> {
@@ -479,6 +494,7 @@ class Assistente(
             val r = withContext(fundo) { h.tentar(pedido, continua) } ?: continue
             if (r.precisaDesbloquear) return desbloqueie(pedido.texto, pedido.porVoz)
             if (r.espera) esperando = h
+            feito = !r.espera
             return r.fala
         }
         return null
@@ -491,6 +507,7 @@ class Assistente(
         val r = caminho.etapa(TipoEtapa.CASA, a.haAgente.ifEmpty { "Assistente da casa" }, ::daCasa) {
             casa.pedir(acesso, pedido, a.idioma, a.haAgente)
         }
+        feito = r is RespostaCasa.Respondeu && r.confirmado
         falha = r == RespostaCasa.NaoConectou || r == RespostaCasa.ChaveRecusada
         ditoACasa = "$antes $pedido".trim().takeLast(MAXIMO)
         return r
@@ -555,7 +572,8 @@ class Assistente(
 
     private fun avisar(texto: String) = _estado.update { it.copy(aviso = texto) }
 
-    private fun descansar() = _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "", resta = 0, falhou = false) }
+    private fun descansar(cumprido: Boolean = false) =
+        _estado.update { it.copy(fase = Fase.ESPERA, nivel = 0f, parcial = "", resta = 0, falhou = false, cumprido = cumprido) }
 
     companion object {
         const val MAXIMO = 1000

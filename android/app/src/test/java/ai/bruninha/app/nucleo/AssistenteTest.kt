@@ -349,6 +349,28 @@ class AssistenteTest {
         assertTrue(pedidosIa.isEmpty())
     }
 
+    @Test fun comandoCumpridoFechaEPerguntaNao() = comHabilidade { a ->
+        a.enviar("liga a luz", porVoz = true)
+        assertTrue(a.estado.value.cumprido)
+        assertEquals(Fase.ESPERA, a.estado.value.fase)
+        testScheduler.advanceTimeBy(2 * Conversa.CUMPRIDO_MS + 1)
+        assertFalse(a.estado.value.cumprido) // a tela aberta depois não se fecha sozinha
+        for (r in listOf(
+            RespostaCasa.Respondeu("Qual luz?", true), RespostaCasa.Respondeu("Pronto, liguei.", false),
+            RespostaCasa.SemConfirmacao, RespostaCasa.NaoConectou,
+        )) {
+            daCasa = r
+            a.enviar("liga a luz")
+            assertFalse("$r", a.estado.value.cumprido)
+        }
+        a.enviar("lembrete")
+        assertFalse(a.estado.value.cumprido)
+        daCasa = RespostaCasa.Respondeu("Luz ligada.", true)
+        guarda.mudar { it.copy(fecharRapido = false) }
+        a.enviar("liga a luz")
+        assertFalse(a.estado.value.cumprido)
+    }
+
     @Test fun meEscutaEConversaNova() = caso { a ->
         a.chamar("me escuta")
         assertEquals(Conversa.PODE_FALAR, a.ultima.texto)

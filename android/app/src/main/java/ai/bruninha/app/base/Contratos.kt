@@ -52,6 +52,8 @@ data class Ajustes(
     val conversaPelaCasa: Boolean = false,
     /** A frase completa do portão, com a palavra-chave, vai à casa; ver PassePortao. Todo o resto continua barrado. */
     val portaoComSenha: Boolean = false,
+    /** Depois de um comando cumprido ela não fica ouvindo, e a tela da chamada se fecha. */
+    val fecharRapido: Boolean = true,
     /** Id em ia.Provedores usado se o principal falhar; vazio = nenhum. */
     val reserva: String = "",
     val reservaModelo: String = "",

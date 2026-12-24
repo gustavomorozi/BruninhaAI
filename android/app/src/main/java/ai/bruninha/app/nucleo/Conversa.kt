@@ -9,6 +9,10 @@ object Conversa {
 
     /** Só o nome, ou o toque no microfone: quanto ela espera o pedido. */
     const val CHAMADA_S = 8
+
+    /** Comando cumprido: só o tempo de ver o "feito" antes de a tela da chamada se fechar. */
+    const val CUMPRIDO_MS = 1_500L
+
     /** "Me escuta": por quanto tempo ela fica ouvindo. */
     const val ESCUTA_S = 15
     /** Montando algo por partes (lembrete, script), a pessoa pensa entre uma fala e outra. */

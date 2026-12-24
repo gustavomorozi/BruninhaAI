@@ -2,6 +2,7 @@ package ai.bruninha.app.sistema
 
 import ai.bruninha.app.AppBruninha
 import ai.bruninha.app.TelaInicial
+import ai.bruninha.app.nucleo.Conversa
 import ai.bruninha.app.nucleo.Fase
 import ai.bruninha.app.ui.PainelRapido
 import ai.bruninha.app.ui.TemaBruninha
@@ -96,6 +97,11 @@ class AssistenteActivity : ComponentActivity() {
                 }
             }
             val falando = estado.fase != Fase.ESPERA
+            LaunchedEffect(estado.cumprido) {
+                if (!estado.cumprido) return@LaunchedEffect
+                delay(Conversa.CUMPRIDO_MS)
+                if (!desbloqueando) finish()
+            }
             LaunchedEffect(pelaVozEm, falando) {
                 if (pelaVozEm == 0L) return@LaunchedEffect
                 // Apagar no meio da resposta calaria a assistente.

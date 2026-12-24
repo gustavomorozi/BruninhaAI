@@ -121,6 +121,14 @@ class ProvasTest {
         assertFalse(prova("off", "liga a luz da sala"))
     }
 
+    @Test fun soComandoCumpridoFechaATela() {
+        for ((p, f) in listOf("liga a luz da sala" to "Luz ligada.", "pode apagar a luz?" to "Feito.", "timer de dez minutos" to "Timer de 10 minutos.",
+            "me lembra de beber água às seis" to "Combinado, às seis.")) assertTrue(p, Falas.comandoCumprido(p, f))
+        for ((p, f) in listOf("liga a luz" to "Qual luz?", "liga a luz" to "Não encontrei essa luz.", "como está o tempo" to "Vai chover.",
+            "quem descobriu o Brasil" to "Foi Cabral.", "liga a luz e me diz qual é a temperatura" to "Luz ligada, 24 graus.",
+            "toca uma música" to "a".repeat(200))) assertFalse(p, Falas.comandoCumprido(p, f))
+    }
+
     @Test fun avisaDeTrancaPeloNomeTambem() {
         fun conta(id: String, nome: String) = Mudancas.trancas(
             JSONArray().put(CasaFalsa.aparelho(id, nome, Instant.EPOCH, null)), ai.bruninha.app.seguranca.FiltroTrancas())
