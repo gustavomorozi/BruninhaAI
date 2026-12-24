@@ -3,7 +3,7 @@
 Aplicativo **independente**: não precisa do PC, do servidor nem de outro aparelho ligado. O celular fala direto
 com o seu Home Assistant e com o provedor de IA que você escolher. Funciona a partir do Android 8.
 
-> **Versão de teste (0.6.4).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
+> **Versão de teste (0.6.5).** O APK gerado pelo GitHub é assinado com uma **chave de depuração**, que muda a cada
 > geração. Para trocar por um APK novo, desinstale o anterior (as configurações e as chaves salvas são apagadas).
 
 ## Instalar
@@ -60,6 +60,7 @@ visitas, mas não é uma senha: uma gravação ou uma voz parecida pode passar.
 
 - **Comando cumprido**: “liga a luz” deu certo, ela confirma, para de ouvir e a tela da chamada se fecha. Pergunta, aviso ou erro
   fica na tela. Dá para desligar em Voz, **Fechar depois do comando**.
+  Quem usa a voz da casa ouve essa confirmação na voz do celular, que sai na hora; também se desliga ali.
 - **Aguardando “nome”** aparece quando ela só espera ser chamada. Depois de responder, a tela mostra **Ouvindo · continuação** com os
   segundos em que você ainda pode falar sem dizer o nome. Se ela terminou com uma pergunta, esse tempo é maior.
 - **"Para"**, **"chega"** ou **"silêncio"** calam, sem resposta. Com **Interromper pela voz**, diga o nome enquanto ela fala.

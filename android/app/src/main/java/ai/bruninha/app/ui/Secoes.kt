@@ -303,6 +303,12 @@ fun SecaoVoz(completo: Boolean) {
                 Escolha("Voz", opcoes, a.voz, { id -> app.guarda.mudar { it.copy(voz = id) } })
                 Nota(opcoes.first { it.id == a.voz }.detalhe)
                 if (a.voz.startsWith(VOZ_DA_CASA)) Nota("O texto da resposta vai para a sua casa virar voz. Se ela não responder, falo com a voz do celular.")
+                if (a.voz.startsWith(VOZ_DA_CASA)) {
+                    Interruptor(
+                        "Confirmar com a voz do celular", a.confirmaRapida, { v -> app.guarda.mudar { it.copy(confirmaRapida = v) } },
+                        "Só as confirmações curtas, como “Luz ligada”: saem na hora, sem esperar a casa gerar o áudio. O resto continua na voz da casa.",
+                    )
+                }
                 if (a.haEndereco.isEmpty()) Nota("Conecte a sua casa para ver também as vozes dela.")
                 else if (lista.none { it.id.startsWith(VOZ_DA_CASA) }) Nota("A casa não mostrou vozes. Confira a conexão em Casa.")
             }

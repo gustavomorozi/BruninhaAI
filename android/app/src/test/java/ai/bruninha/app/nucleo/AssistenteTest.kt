@@ -73,9 +73,10 @@ class AssistenteTest {
         override fun terminar() = Unit
         override fun cancelar() = Unit
     }
+    private val vozes = mutableListOf<String>()
     private val voz = object : Voz {
         override suspend fun vozes(idioma: String) = emptyList<VozDisponivel>()
-        override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float) = true.also { ditas += texto }
+        override suspend fun falar(texto: String, idioma: String, voz: String, velocidade: Float) = true.also { ditas += texto; vozes += voz }
         override fun calar() = Unit
         override fun fechar() = Unit
     }
@@ -369,6 +370,15 @@ class AssistenteTest {
         guarda.mudar { it.copy(fecharRapido = false) }
         a.enviar("liga a luz")
         assertFalse(a.estado.value.cumprido)
+    }
+
+    @Test fun confirmacaoSaiNaVozDoCelular() = caso { a ->
+        guarda.mudar { it.copy(voz = VOZ_DA_CASA) }
+        a.enviar("liga a luz")
+        a.enviar("quem descobriu o Brasil?")
+        guarda.mudar { it.copy(confirmaRapida = false) }
+        a.enviar("liga a luz")
+        assertEquals(listOf("", VOZ_DA_CASA, VOZ_DA_CASA), vozes)
     }
 
     @Test fun meEscutaEConversaNova() = caso { a ->

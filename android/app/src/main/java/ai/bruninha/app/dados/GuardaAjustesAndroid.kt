@@ -47,6 +47,7 @@ fun Ajustes.paraJson(): String = JSONObject()
     .put("portaoComSenha", portaoComSenha)
     .put("fecharRapido", fecharRapido)
     .put("fundoChamada", fundoChamada)
+    .put("confirmaRapida", confirmaRapida)
     .put("reserva", reserva)
     .put("reservaModelo", reservaModelo)
     .put("porNome", porNome)
@@ -107,6 +108,7 @@ fun ajustesDeJson(texto: String?): Ajustes {
         conversaPelaCasa = sim("conversaPelaCasa", padrao.conversaPelaCasa),
         portaoComSenha = sim("portaoComSenha", padrao.portaoComSenha),
         fecharRapido = sim("fecharRapido", padrao.fecharRapido),
+        confirmaRapida = sim("confirmaRapida", padrao.confirmaRapida),
         fundoChamada = (o.opt("fundoChamada") as? Number)?.toInt()?.takeIf { it in 0..60 } ?: padrao.fundoChamada,
         reserva = frase("reserva", padrao.reserva),
         reservaModelo = frase("reservaModelo", padrao.reservaModelo),

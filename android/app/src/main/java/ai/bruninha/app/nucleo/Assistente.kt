@@ -16,6 +16,7 @@ import ai.bruninha.app.base.PedidoLocal
 import ai.bruninha.app.base.RespostaCasa
 import ai.bruninha.app.base.RespostaLocal
 import ai.bruninha.app.base.Segredos
+import ai.bruninha.app.base.VOZ_DA_CASA
 import ai.bruninha.app.base.Voz
 import ai.bruninha.app.casa.Falas
 import ai.bruninha.app.dados.GuardaConversa
@@ -266,6 +267,8 @@ class Assistente(
             mostrar(origem, resposta, travada)
             val a = guarda.ajustes.value
             var falou = false
+            val completo = feito && !falha && esperando == null && preso == null && Falas.comandoCumprido(pedido, resposta)
+            val qualVoz = if (completo && a.confirmaRapida && a.voz.startsWith(VOZ_DA_CASA)) "" else a.voz
             // Bloqueou enquanto eu pensava: da resposta só sai em voz alta o que a casa fez.
             if (a.falarRespostas && (travada || origem == Origem.CASA || !bloqueado())) {
                 _estado.update { it.copy(fase = Fase.FALANDO, falhou = falha) }
@@ -277,14 +280,13 @@ class Assistente(
                     }
                 }
                 falou = caminho.etapa(TipoEtapa.FALA, "Voz", { ok: Boolean -> if (ok) Resultado.OK else Resultado.ERRO }) {
-                    voz.falar(resposta, if (origem == Origem.IA) a.idiomaResposta.ifEmpty { a.idioma } else a.idioma, a.voz, a.velocidade)
+                    voz.falar(resposta, if (origem == Origem.IA) a.idiomaResposta.ifEmpty { a.idioma } else a.idioma, qualVoz, a.velocidade)
                 }
                 medidor.cancel()
                 if (!falou) avisar("Não consegui falar em voz alta. Confira a voz nos ajustes.")
             }
             caminho.fim(turno)
-            val cumprido = a.fecharRapido && feito && !falha && (falou || !a.falarRespostas) && esperando == null && preso == null &&
-                Falas.comandoCumprido(pedido, resposta)
+            val cumprido = a.fecharRapido && completo && (falou || !a.falarRespostas)
             descansar(cumprido)
             val segundos = prazoParaResponder(resposta, a)
             val basta = voltas >= if (esperando != null) VOLTAS_MONTANDO else VOLTAS
