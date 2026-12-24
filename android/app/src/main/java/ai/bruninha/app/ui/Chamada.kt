@@ -173,5 +173,5 @@ private fun Nome(nome: String) = Text(
 @Composable
 internal fun Dito(estado: EstadoTela, nome: String, modifier: Modifier) {
     if (estado.mensagens.isEmpty() && estado.parcial.isEmpty() && estado.aviso == null) return
-    Ultimas(estado, nome, modifier.fillMaxWidth().moldura(LocalPaleta.current, vidro = Color.Black.copy(alpha = 0.35f)).padding(horizontal = 14.dp, vertical = 12.dp))
+    Ultimas(estado, nome, modifier.fillMaxWidth().moldura(LocalPaleta.current, vidro = Color.Black.copy(alpha = 0.7f)).padding(horizontal = 14.dp, vertical = 12.dp))
 }

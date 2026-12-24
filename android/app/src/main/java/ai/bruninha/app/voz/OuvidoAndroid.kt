@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -25,6 +26,8 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
     private var geracao = 0
     private var ouvinte: ((Escuta) -> Unit)? = null
     private var parcial = ""
+    private var aberto = 0L
+    private var denovo: Runnable? = null
 
     private val vigia = Runnable { acabar(Escuta.Erro("O reconhecimento de voz não respondeu. Tente de novo.")) }
     private val limite = Runnable { acabar(Escuta.Final(parcial)) }
@@ -42,6 +45,18 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
         }
         ouvinte = ao
         parcial = ""
+        // O Android fecha a escuta anterior com atraso e às vezes derruba junto a que acabou de abrir.
+        denovo = Runnable {
+            denovo = null
+            geracao++
+            runCatching { reconhecedor?.destroy() }
+            reconhecedor = null
+            abrir(idioma, semInternet)
+        }
+        abrir(idioma, semInternet)
+    }
+
+    private fun abrir(idioma: String, semInternet: Boolean) {
         val pedido = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, idioma)
@@ -59,6 +74,7 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
             reconhecedor = novo
             novo.setRecognitionListener(Eventos(geracao))
             vivo()
+            aberto = SystemClock.elapsedRealtime()
             novo.startListening(pedido)
         } catch (_: Exception) {
             acabar(Escuta.Erro("Não consegui abrir o reconhecimento de voz deste aparelho."))
@@ -82,6 +98,8 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
         ouvinte = null
         relogio.removeCallbacks(vigia)
         relogio.removeCallbacks(limite)
+        denovo?.let(relogio::removeCallbacks)
+        denovo = null
         runCatching { reconhecedor?.destroy() }
         reconhecedor = null
     }
@@ -131,6 +149,12 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
         }
 
         override fun onError(error: Int) = seAtual {
+            val outra = denovo
+            if (outra != null && error in DERRUBADA && parcial.isEmpty() && SystemClock.elapsedRealtime() - aberto < RECEM_ABERTA) {
+                relogio.removeCallbacks(outra)
+                relogio.postDelayed(outra, ESPERA_FECHAR)
+                return@seAtual
+            }
             acabar(
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> Escuta.Final(parcial)
@@ -157,5 +181,11 @@ class OuvidoAndroid(contexto: Context) : Ouvido {
     private companion object {
         const val PRAZO_FINAL = 5_000L
         const val PRAZO_SILENCIO = 20_000L
+        const val RECEM_ABERTA = 1_500L
+        const val ESPERA_FECHAR = 250L
+        val DERRUBADA = setOf(
+            SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+        )
     }
 }
