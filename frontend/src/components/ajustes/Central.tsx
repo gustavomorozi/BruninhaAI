@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppWindow, Brain, Home, Mic, Monitor, Palette, ShieldCheck, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { CampoNome } from '../CampoNome';
+import { guardarLugar } from '../../lib/arrastarViva';
 import { FalaDoNome, Pronuncia } from '../Pronuncia';
 import { SeletorCor } from '../SeletorCor';
 import { type SpeechHealth, apiFetch, fetchSpeechHealth } from '../../lib/api';
@@ -330,13 +331,16 @@ function NaTelaDaCasa({ prefs, mudar }: { prefs: Prefs; mudar: (p: Partial<Prefs
   const { name } = useMarca();
   return (
     <>
-      <Linha rotulo={`${name} por cima do Home Assistant`} ajuda="O botão HA, na tela de voz, abre a casa. Ela fica pequena em um canto; toque nela para voltar.">
+      <Linha rotulo={`${name} por cima do Home Assistant`} ajuda="O botão HA, na tela de voz, abre a casa. Ela fica pequena em um canto; toque nela para voltar e arraste para mudar de lugar.">
         <Chave rotulo={`${name} por cima do Home Assistant`} ligada={prefs.viva} mudar={(v) => mudar({ viva: v })} />
       </Linha>
       {prefs.viva && (
         <Linha rotulo="Canto e tamanho">
           <div className="cfg-form">
-            <select aria-label="Canto" value={prefs.vivaLado} onChange={(e) => mudar({ vivaLado: e.target.value as Prefs['vivaLado'] })}>
+            <select aria-label="Canto" value={prefs.vivaLado} onChange={(e) => {
+              guardarLugar(null); // escolher o canto desfaz o arrasto
+              mudar({ vivaLado: e.target.value as Prefs['vivaLado'] });
+            }}>
               <option value="direita">À direita</option>
               <option value="esquerda">À esquerda</option>
             </select>

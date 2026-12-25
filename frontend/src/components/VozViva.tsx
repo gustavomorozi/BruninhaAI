@@ -1,5 +1,7 @@
 // Ela, pequena e viva, num canto por cima do Home Assistant: o mesmo desenho, a onda da voz e o texto.
 import type React from 'react';
+import { useRef } from 'react';
+import { guardarLugar, porNoLugar, useArrasto } from '../lib/arrastarViva';
 import { drawSphere, fire, makeMesh, type Mesh } from '../lib/neuralSphere';
 
 export type LadoViva = 'direita' | 'esquerda';
@@ -67,30 +69,37 @@ type Props = {
 };
 
 export function VozViva(p: Props) {
+  const ref = useRef<HTMLElement>(null);
+  useArrasto(ref, p.ativa);
   const foco = p.aberta ? 0 : -1;
   const classes = `jv-viva jv-viva-${p.lado} jv-viva-${p.tamanho} ${p.aberta ? 'jv-viva-on' : ''} ${p.falando ? 'jv-viva-fala' : ''}`;
   if (!p.ativa)
     return (
-      <aside className={classes} aria-hidden={!p.aberta}>
+      <aside key="oculta" className={classes} aria-hidden={!p.aberta}>
         <button type="button" className="jv-viva-mostrar" tabIndex={foco} onClick={() => p.onMudar({ viva: true })}>
           Mostrar {p.nome}
         </button>
       </aside>
     );
   return (
-    <aside className={classes} aria-hidden={!p.aberta}>
+    <aside key="viva" ref={ref} className={classes} aria-hidden={!p.aberta}>
       <div className="jv-viva-txt" aria-live="polite">
         <canvas ref={p.faixaRef} />
         {p.eu && <p className="jv-viva-eu">{p.eu}</p>}
         {p.ela && <p>{p.ela.slice(-220)}</p>}
       </div>
-      <div className="jv-viva-corpo">
-        <button type="button" className="jv-viva-orbe" tabIndex={foco} onClick={p.onVoltar} aria-label={`Voltar para a ${p.nome}`}>
+      <div className="jv-viva-corpo" data-caixa>
+        <button type="button" className="jv-viva-orbe" tabIndex={foco} onClick={p.onVoltar} data-alca
+          title="Toque para voltar. Arraste para mudar de lugar." aria-label={`Voltar para a ${p.nome}. As setas mudam de lugar.`}>
           <canvas ref={p.orbeRef} />
         </button>
         <div className="jv-viva-opcoes">
-          <button type="button" tabIndex={foco} onClick={() => p.onMudar({ vivaLado: p.lado === 'direita' ? 'esquerda' : 'direita' })}>
-            Mudar de lado
+          <button type="button" tabIndex={foco} onClick={() => {
+            guardarLugar(null); // volta para o canto
+            if (ref.current) porNoLugar(ref.current, null);
+            p.onMudar({ vivaLado: p.lado === 'direita' ? 'esquerda' : 'direita' });
+          }}>
+            Mudar de canto
           </button>
           <button type="button" tabIndex={foco} onClick={() => p.onMudar({ vivaTamanho: PROXIMO_TAMANHO[p.tamanho] })}>
             Tamanho

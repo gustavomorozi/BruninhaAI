@@ -30,7 +30,7 @@ Nada é fixo de uma casa ou de um PC. "Sem casa" é o que acontece sem Home Assi
 | --- | --- | --- | --- |
 | Endereço e chave do Home Assistant | Configurações > Casa; passo 4 dos primeiros passos | vazio | A assistente funciona como conversa e controle do PC |
 | Botões IA e HA na tela de voz | Aparecem quando há endereço em Casa | - | Não aparecem |
-| Ela pequena por cima do Home Assistant, canto e tamanho; tocar nela volta para a conversa | Casa, ou os botões ao lado dela | ligada, à direita, média | Não aparece |
+| Ela pequena por cima do Home Assistant, canto e tamanho; tocar nela volta para a conversa e arrastar muda de lugar | Casa, os botões ao lado dela, ou arrastando; escolher o canto desfaz o arrasto | ligada, à direita, média | Não aparece |
 | Escutar (interruptor dos dois microfones) | Voz e ouvido > Escutar, botão da tela ou ícone perto do relógio | ligado; a escolha sobrevive ao reinício | Igual |
 | Toque curto quando ela entende que é com ela | Voz e ouvido > Som ao ouvir o nome | ligado | Igual |
 | Pronúncia: como se escreve e como se fala | Voz e ouvido > Pronúncia, ou a engrenagem da tela de voz | dois exemplos; veja [Pronúncia](#pronúncia) | Igual |

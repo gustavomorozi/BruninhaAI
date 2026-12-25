@@ -42,6 +42,7 @@ import { ehEmenda, JaPedidas, ordemPelaMetade, pareceOrdem, RESTO_MS } from '../
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
 import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, pedeRepetir, RESPOSTA_MS } from '../lib/voz';
+import { CSS_ARRASTO } from '../lib/arrastarViva';
 import { VozViva, criarViva, type LadoViva, type TamanhoViva } from '../components/VozViva';
 import { lerPonte, pedidoDeTela } from '../lib/casa';
 import { tituloDaJanela } from '../lib/titulo';
@@ -2974,7 +2975,7 @@ const CSS = `
 .jv-viva-txt canvas{display:block;width:100%;height:34px}
 .jv-viva-txt p{margin:8px 0 0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
 .jv-viva-txt .jv-viva-eu{font-size:14px;color:var(--acc)}
-.jv-grid{position:absolute;inset:0;pointer-events:none;
+${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
   background-image:linear-gradient(color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px);
   background-size:56px 56px;mask-image:radial-gradient(ellipse at center,#000 25%,transparent 75%)}
 .jv-support{width:min(860px,calc(100% - 32px));max-height:calc(100% - 32px);overflow-y:auto;gap:10px;padding:18px 24px;color:var(--text);text-align:center}
