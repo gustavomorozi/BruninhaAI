@@ -11,6 +11,7 @@ import {
   type Estado, type Importacao, type Opcao, type Prefs, apagarDados, exportarAjustes, importarAjustes, lerAjustes, lerPrefs, salvarAjustes, salvarPrefs,
 } from '../../lib/ajustes';
 import { aplicarMarca, getMarca, useMarca } from '../../lib/marca';
+import { PALAVRA_PARAR } from '../../lib/parada';
 import { BotaoApagar, CampoOpcao, Chave, FormCasa, Linha, type Salvar } from './pecas';
 import { CSS_AJUSTES } from './css';
 
@@ -321,6 +322,9 @@ function Voz({ prefs, mudar, fala, opcoes, salvar }: {
       </Linha>
       <Linha rotulo="Interromper falando" ajuda={`Diga “${name}, para” ou fale por cima e ela se cala. Melhor com fones.`}>
         <Chave rotulo="Interromper falando" ligada={prefs.bargeIn} mudar={(v) => mudar({ bargeIn: v })} />
+      </Linha>
+      <Linha rotulo="Palavra para parar de falar" ajuda="Diga enquanto ela fala e ela se cala na hora, sem precisar do nome. Para usar mais de uma, separe por vírgula.">
+        <input aria-label="Palavra para parar de falar" value={prefs.palavraParar} maxLength={80} placeholder={PALAVRA_PARAR} onChange={(e) => mudar({ palavraParar: e.target.value })} />
       </Linha>
     </>
   );

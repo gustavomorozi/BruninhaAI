@@ -27,6 +27,7 @@ import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, 
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { depoisDaPergunta, isBargeIn, isPastEcho, plain, WORD } from '../lib/echo';
 import { comoEco, falada, lerPronuncias } from '../lib/pronuncia';
+import { ouviuParada, PALAVRA_PARAR } from '../lib/parada';
 import { FalaDoNome, Pronuncia } from '../components/Pronuncia';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
 import {
@@ -109,6 +110,7 @@ type Settings = {
   pauseMs: number; // silence that ends your sentence
   respostaS: number; // segundos para responder a uma pergunta dela sem o nome; 0: nunca
   bargeIn: boolean; // talking while Ultron speaks interrupts it
+  palavraParar: string; // dita enquanto ela fala, ela se cala na hora
   orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
 };
 
@@ -133,6 +135,7 @@ const DEFAULTS: Settings = {
   pauseMs: 1600,
   respostaS: RESPOSTA_MS / 1000,
   bargeIn: true,
+  palavraParar: PALAVRA_PARAR,
   orb: 'classic',
 };
 
@@ -925,6 +928,21 @@ export function UltronPage() {
         else interim += t;
       }
       const live = semAviso(semPergunta(`${final} ${interim}`.replace(/\s+/g, ' ').trim()));
+      // A palavra de parar vem antes do filtro de eco: ele jogava fora o "stop" colado na voz dela.
+      const tudo = `${final} ${interim}`;
+      if (phaseRef.current === 'speaking' && ouviuParada(tudo, comoEco(spokenRef.current), settingsRef.current.palavraParar, chamou(tudo) ? pedido(tudo) : null)) {
+        anotaEscuta({ evento: 'parou', motivo: 'ouviu a palavra de parar' });
+        bargeRef.current();
+        window.clearTimeout(timer);
+        fala.decidiu(); // o que já foi ouvido não vira pedido
+        aviso.fim();
+        final = interim = '';
+        uttFrom = -1;
+        comecou = 0;
+        semNomeAqui = false;
+        setHeardLive('');
+        return;
+      }
       if (!live || isEcho(live)) {
         // descartou algo enquanto esperava você falar: fica anotado, sem o texto
         if (live && phaseRef.current === 'listening' && Date.now() < Math.max(awakeRef.current, perguntaRef.current) && !ecoAnotado) {
@@ -2768,6 +2786,11 @@ export function UltronPage() {
             <label className="jv-check">
               <input type="checkbox" checked={settings.bargeIn} onChange={(e) => update({ bargeIn: e.target.checked })} />
               Interromper a {NOME} falando por cima (melhor com fones)
+            </label>
+
+            <label>
+              Palavra para ela parar de falar
+              <input value={settings.palavraParar} onChange={(e) => update({ palavraParar: e.target.value })} placeholder={PALAVRA_PARAR} />
             </label>
 
             <label>Sensibilidade do microfone<output>{['Sala barulhenta', 'Baixa', 'Normal', 'Alta', 'Sala silenciosa'][settings.sensitivity - 1]}</output>

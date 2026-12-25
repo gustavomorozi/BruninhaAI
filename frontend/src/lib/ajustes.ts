@@ -1,6 +1,7 @@
 // Central de configurações: as opções do servidor (catálogo de src/ultron/server/ajustes.py)
 // e as preferências de voz, que ficam neste navegador.
 import { apiFetch } from './api';
+import { PALAVRA_PARAR } from './parada';
 
 export type Grupo = { id: string; titulo: string; ajuda: string };
 export type Opcao = {
@@ -107,6 +108,7 @@ export type Prefs = {
   replyStyle: 'short' | 'detailed';
   callMe: string;
   bargeIn: boolean;
+  palavraParar: string;
   respostaS: number; // segundos para responder a uma pergunta dela sem dizer o nome
   viva: boolean;
   vivaLado: 'direita' | 'esquerda';
@@ -123,6 +125,7 @@ export const PREFS_PADRAO: Prefs = {
   replyStyle: 'short',
   callMe: '',
   bargeIn: true,
+  palavraParar: PALAVRA_PARAR,
   respostaS: 12,
   viva: true,
   vivaLado: 'direita',
@@ -142,6 +145,7 @@ export function limparPrefs(dados: unknown): Partial<Prefs> {
   if (d.replyStyle === 'short' || d.replyStyle === 'detailed') saida.replyStyle = d.replyStyle;
   if (typeof d.callMe === 'string' && d.callMe.length <= 40) saida.callMe = d.callMe;
   if (typeof d.bargeIn === 'boolean') saida.bargeIn = d.bargeIn;
+  if (typeof d.palavraParar === 'string') saida.palavraParar = d.palavraParar.slice(0, 80);
   if (typeof d.respostaS === 'number' && d.respostaS >= 0 && d.respostaS <= 30) saida.respostaS = d.respostaS;
   if (typeof d.viva === 'boolean') saida.viva = d.viva;
   if (d.vivaLado === 'direita' || d.vivaLado === 'esquerda') saida.vivaLado = d.vivaLado;
@@ -190,7 +194,7 @@ export type Importacao = Estado & {
 
 const ROTULOS: Partial<Record<keyof Prefs, string>> = {
   ears: 'Quem entende a sua fala', engine: 'Voz dela', rate: 'Velocidade da fala', autoListen: 'Mãos livres',
-  wakeWord: 'Responder só quando ouvir o nome', somNome: 'Som ao ouvir o nome', replyStyle: 'Respostas', bargeIn: 'Interromper falando',
+  wakeWord: 'Responder só quando ouvir o nome', somNome: 'Som ao ouvir o nome', replyStyle: 'Respostas', bargeIn: 'Interromper falando', palavraParar: 'Palavra para parar de falar',
   respostaS: 'Responder às perguntas dela', viva: 'Ela por cima do Home Assistant', vivaLado: 'Canto', vivaTamanho: 'Tamanho',
 };
 const paraLer = (v: unknown) =>
