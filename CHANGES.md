@@ -35,6 +35,9 @@ site de documentação e o preparo do servidor de estatísticas.
 - **Documentação**: README novo; `docs/ARQUITETURA.md` novo; avisos em `docs/index.md` e
   `deploy/windows/README.md`.
 
+- **Servidor e eco**: `src/ultron/cli/daemon_cmd.py` não confunde mais outro programa com o
+  servidor no Windows; em `assistant_tools.py`, uma ordem parecida com a última resposta não é eco.
+
 ## Alterado no GLaSSIST
 
 - `shared_config.py` (novo), `utils.py`, `client.py`: usam o `cloud-keys.env`; http ou https

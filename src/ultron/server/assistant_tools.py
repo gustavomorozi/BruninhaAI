@@ -247,6 +247,16 @@ def remember_said(text: str) -> None:
             _SAID.append((time.time(), falada))
 
 
+# How a spoken order starts, after a name or a "por favor". Her answers describe
+# ("Ar condicionado em 16 graus"); they don't order.
+_ORDER = re.compile(
+    r"(?:\w+ )?(?:(?:por|favor|pode|agora|entao|me) )*"
+    r"((?:coloc|coloq|bot|deix|ajust|mud|troc|troq|lig|deslig|acend|apag|abr|fech|aument|diminu"
+    r"|abaix|baix|sub|sob|toc|toq|paus|par|continu|mostr|procur|pesquis|cri|marc|marq|lembr|mand"
+    r"|defin|ativ|desativ)(?:a|e|i|ue|ar|er|ir) )"
+)
+
+
 def is_own_echo(heard: str) -> bool:
     """Heard text that is Ultron's own words from the last 20 s coming back. An echo
     repeats them in order, so a heard word counts only inside a run of 3+ words Ultron
@@ -261,6 +271,12 @@ def is_own_echo(heard: str) -> bool:
     p = words(" ".join(t for at, t in _SAID if time.time() - at < 20))
     if len(h) < 6:
         return False
+    # "Coloca o ar em 16 graus" right after "O ar está em 16 graus": an order whose verb
+    # she didn't say is the person, however much of her answer it repeats.
+    if order := _ORDER.match(" ".join(h) + " "):
+        verb = order[1].strip()
+        if not any(w == verb or (len(verb) >= 6 and w.startswith(verb)) for w in p):
+            return False
 
     def same(a: str, b: str) -> bool:
         return a == b or (len(a) >= 4 and b.startswith(a[:4]))
