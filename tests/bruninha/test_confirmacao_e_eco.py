@@ -56,3 +56,22 @@ def test_repeticao_longa_e_eco(falou):
     falou(fala)
     assert assistant_tools.is_own_echo(fala)
     assert assistant_tools.is_own_echo("previsão para amanhã é de sol com poucas nuvens")
+
+
+@pytest.mark.parametrize("pedido", [
+    "coloca o ar condicionado em 16 graus",
+    "Bruninha, coloque o ar condicionado em 16 graus",
+    "por favor deixa o ar condicionado em 16 graus",
+])
+def test_ordem_que_repete_quase_toda_a_resposta_nao_e_eco(falou, pedido):
+    falou("O ar condicionado está ligado em modo frio, em 16 graus.")
+    falou("Ar condicionado em 17 graus.")
+    assert not assistant_tools.is_own_echo(pedido)
+
+
+def test_fala_dela_com_verbo_de_ordem_continua_eco(falou):
+    fala = "Diga: coloca o ar condicionado em 16 graus."
+    falou(fala)
+    assert assistant_tools.is_own_echo("coloca o ar condicionado em 16 graus")
+    falou("Coloquei no mínimo do ar, 16 graus.")
+    assert assistant_tools.is_own_echo("coloque no mínimo do ar 16 graus")

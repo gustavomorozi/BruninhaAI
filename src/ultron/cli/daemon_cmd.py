@@ -152,12 +152,36 @@ def _legacy_linux_daemon(pid: int) -> bool | None:
     return bool(command) and command[0] == "serve"
 
 
+def _pid_reused(pid: int) -> bool:
+    """Whether *pid* now belongs to a program other than the registered server.
+
+    After a crash or a reboot the PID file stays behind and the system may give its
+    number to any program. Such a program started after the file was written and is
+    not running this server. One we can't inspect counts as the server.
+    """
+    import psutil
+
+    try:
+        process = psutil.Process(pid)
+        if process.create_time() <= _PID_FILE.stat().st_mtime + 2:
+            return False
+        command = [arg.lower() for arg in process.cmdline()]
+    except (psutil.Error, OSError):
+        return False
+    if not command:
+        return False
+    names = {"ultron.cli", "ultron", "ultron.exe"}
+    # The whole module or program name: other tools live in folders called "ultron".
+    ours = any(re.split(r"[\\/]", arg)[-1] in names for arg in command)
+    return not (ours and "serve" in command)
+
+
 def _registered_pid_alive(pid: int) -> bool:
-    """Reject reused Linux PIDs without comparing mutable wall-clock times."""
+    """Reject reused PIDs; on Linux, without comparing mutable wall-clock times."""
     if not _pid_alive(pid):
         return False
     if sys.platform != "linux":
-        return True
+        return not _pid_reused(pid)
     current = _linux_process_identity(pid)
     if current is None:
         # Restricted or unmounted procfs must not orphan a live daemon.
