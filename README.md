@@ -54,7 +54,7 @@ Você escolhe como ela se chama. Diga o nome, fale como falaria com uma pessoa e
 
 Como as peças se encaixam: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
-No celular há um aplicativo Android independente, em teste: **[docs/ANDROID.md](docs/ANDROID.md)**.
+No celular há um aplicativo Android independente, em teste, com repositório próprio: **[BruninhaAI-Android](https://github.com/gustavomorozi/BruninhaAI-Android)**.
 
 ## A ponte com o Home Assistant
 
