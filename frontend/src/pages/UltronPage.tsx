@@ -3059,13 +3059,14 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-sev-medium{color:#ffb13d}
 .jv-sev-low{color:#ffe14d}
 .jv-sev-info{color:#8fb9c9}
-.jv-core-wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
-.jv-core{position:relative;width:min(56vh,46vw,520px);aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+/* --meio: o espaço livre entre os dois painéis laterais; nada do centro passa por baixo deles */
+.jv-core-wrap{--meio:calc(100vw - 2*min(340px,27vw) - 80px);display:flex;flex-direction:column;align-items:center;gap:14px}
+.jv-core{position:relative;width:min(56vh,46vw,520px,var(--meio));aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 .jv-rings{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--acc);overflow:visible;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--acc) 55%,transparent))}
 .jv-rings g{transform-origin:200px 200px;will-change:transform}
 .jv-canvas{position:absolute;inset:0;width:100%;height:100%}
 .jv-humanoid{position:absolute;inset:0;z-index:0;pointer-events:none}
-.jv-mode-pills{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.jv-mode-pills{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:var(--meio)}
 .jv-vis-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;border:1px solid var(--acc);
   background:rgba(0,0,0,.45);color:#fff;font:600 13px/1 inherit;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .jv-vis-pill:hover,.jv-vis-pill.jv-on{background:var(--acc-fill);color:var(--acc-on);box-shadow:0 0 18px var(--acc)}
@@ -3171,7 +3172,7 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-idle .jv-rings{opacity:.12}
 .jv-rings{transition:opacity .4s;opacity:.22}
 .jv-status{display:flex;align-items:center;gap:10px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.35em;text-transform:uppercase;color:var(--acc)}
-.jv-live{min-height:1.6em;max-width:min(560px,80vw);margin:0;text-align:center;font-size:17px;color:var(--text);opacity:.9}
+.jv-live{min-height:1.6em;max-width:min(560px,var(--meio));margin:0;text-align:center;font-size:17px;color:var(--text);opacity:.9}
 .jv-dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
 .jv-listening .jv-dot,.jv-speaking .jv-dot{animation:jv-blink 1.2s ease-in-out infinite}
 .jv-bar{position:relative;display:flex;gap:10px;align-items:center;width:min(760px,calc(100% - 32px));margin:0 auto 22px;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(6px)}
@@ -3239,6 +3240,7 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 @keyframes jv-slide{from{transform:translateX(30px);opacity:0}}
 @media (max-width:1023px){
   .jv-stage{flex-direction:column;padding:0 16px;gap:8px}
+  .jv-core-wrap{--meio:100%}
   .jv-right{display:none}
   .jv-log{position:static;order:2;width:100%;max-height:28vh}
   .jv-core{width:min(70vw,46vh)}
