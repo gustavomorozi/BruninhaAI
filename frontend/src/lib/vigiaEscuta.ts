@@ -224,3 +224,46 @@ export class FimDaFala {
     this.prazo = 0;
   }
 }
+
+const RESERVA_KEY = 'bruninha.ouvidoReserva';
+
+/**
+ * O reconhecimento do navegador caiu por falta de internet e o servidor de voz assumiu. Guarda que
+ * foi queda, não escolha da pessoa, e quando tentar voltar: 1 min, depois 2, 4... até 15.
+ */
+export class Reserva {
+  private tentativas = 0;
+  private proxima = 0;
+
+  get ativa(): boolean {
+    try {
+      return localStorage.getItem(RESERVA_KEY) === '1';
+    } catch {
+      return this.proxima > 0;
+    }
+  }
+
+  entrou(agora: number) {
+    this.proxima = agora + Math.min(60000 * 2 ** this.tentativas++, 900000);
+    try {
+      localStorage.setItem(RESERVA_KEY, '1');
+    } catch {
+      /* private mode: vale até recarregar */
+    }
+  }
+
+  podeTentar(agora: number): boolean {
+    return this.ativa && agora >= this.proxima;
+  }
+
+  /** O navegador voltou a ouvir, ou a pessoa escolheu quem ouve. */
+  voltou() {
+    if (!this.tentativas && !this.ativa) return;
+    this.tentativas = this.proxima = 0;
+    try {
+      localStorage.removeItem(RESERVA_KEY);
+    } catch {
+      /* private mode */
+    }
+  }
+}

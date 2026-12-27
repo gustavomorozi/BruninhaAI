@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aindaFala, FimDaFala, nomeSolto, Freio, inventado, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
+import { aindaFala, FimDaFala, nomeSolto, Freio, inventado, Recuo, Reserva, Socorro, VigiaEscuta, volumeRecente, wav } from './vigiaEscuta';
 import { pedido } from './marca';
 
 const FALA = 0.05;
@@ -163,4 +163,21 @@ describe('fim da fala', () => {
     expect(aindaFala(som(64000), 64000, 16000)).toBe(true);
     expect(aindaFala(som(48000), 64000, 16000)).toBe(false);
   });
+});
+
+it('ouvido reserva: tenta voltar ao navegador, com esperas cada vez maiores', () => {
+  const r = new Reserva();
+  expect(r.podeTentar(1e9)).toBe(false); // a pessoa escolheu o servidor de voz: fica nele
+  r.entrou(0);
+  expect(r.podeTentar(59000)).toBe(false);
+  expect(r.podeTentar(60000)).toBe(true);
+  r.entrou(60000);
+  expect(r.podeTentar(179000)).toBe(false);
+  expect(r.podeTentar(180000)).toBe(true);
+  for (let i = 0; i < 9; i++) r.entrou(0);
+  expect(r.podeTentar(900000)).toBe(true);
+  r.voltou();
+  expect(r.podeTentar(1e9)).toBe(false);
+  r.entrou(0);
+  expect(r.podeTentar(60000)).toBe(true);
 });

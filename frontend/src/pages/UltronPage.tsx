@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { nomeStt, nomeTts, type ModelosDeVoz } from '../lib/modelos';
 import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
-import { aindaFala, FimDaFala, Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav } from '../lib/vigiaEscuta';
+import { aindaFala, FimDaFala, Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav, Reserva } from '../lib/vigiaEscuta';
 import { minhaVez, OUTRA_JANELA_MS } from '../lib/janelaUnica';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
@@ -526,6 +526,7 @@ export function UltronPage() {
     saidRef.current = [...saidRef.current.filter((x) => Date.now() - x.at < 20000), { at: Date.now(), text: comoEco(spokenRef.current) }];
   };
   const netErrRef = useRef(0); // consecutive "network" errors from the recognizer
+  const reservaRef = useRef(new Reserva()); // no servidor de voz só até a internet voltar
   const micErrRef = useRef(0); // consecutive "audio-capture" errors: wait longer each time
   const bargeRef = useRef<() => void>(() => {}); // stop speaking + listen (set below)
   const [awakeUntil, setAwakeUntil] = useState(0);
@@ -904,6 +905,7 @@ export function UltronPage() {
     r.onresult = (e: any) => {
       if (recogRef.current !== r) return; // sessão trocada pelo vigia
       ouviu = true;
+      reservaRef.current.voltou();
       vigiaRef.current.ouviu(Date.now());
       ouviuEmRef.current = Date.now();
       micErrRef.current = 0;
@@ -1002,7 +1004,9 @@ export function UltronPage() {
       }
       if (['not-allowed', 'service-not-allowed', 'network', 'language-not-supported'].includes(e.error)) {
         failed = true;
-        setLog((l) => [...l, { role: 'system', text: `Reconhecimento de voz do navegador indisponível (${e.error}); usando o servidor de voz.` }]);
+        const jaAvisou = reservaRef.current.ativa;
+        if (e.error === 'network') reservaRef.current.entrou(Date.now()); // queda de internet: tenta voltar depois
+        if (!jaAvisou) setLog((l) => [...l, { role: 'system', text: `Reconhecimento de voz do navegador indisponível (${e.error}); usando o servidor de voz.` }]);
         setSettings((s) => ({ ...s, ears: 'whisper' }));
         settingsRef.current = { ...settingsRef.current, ears: 'whisper' };
       }
@@ -1606,6 +1610,11 @@ export function UltronPage() {
       const said = semAviso((text || '').trim());
       // Sem a palavra: descarta calado, sem conferir a voz nem mostrar a frase.
       if (settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !chamou(said) && !STOP_WORDS.test(said) && !semNome(said)) return resume();
+      // O modelo conhece o nome de antemão e, no barulho, escreve só ele: nome sem pedido não é resposta.
+      if (settingsRef.current.wakeWord && chamou(said) && nomeSolto(pedido(said))) {
+        anotaEscuta({ evento: 'ignorada', motivo: 'só o nome, no ouvido reserva' });
+        return resume();
+      }
       const owner = await isOwnerBlob(blob);
       if (meu !== runIdRef.current) return;
       if (said && !owner.owner && !STOP_WORDS.test(said)) {
@@ -1860,7 +1869,23 @@ export function UltronPage() {
     if (streamRef.current && phaseRef.current === 'listening') resume();
   };
 
+  // Caiu no ouvido reserva por falta de internet: volta sozinha ao navegador, entre uma fala e outra.
+  const voltarRef = useRef(() => {});
+  voltarRef.current = () => {
+    if (settingsRef.current.ears !== 'whisper' || phaseRef.current !== 'listening' || vadRef.current.speech) return;
+    if (!navigator.onLine || !avisoAceito() || !reservaRef.current.podeTentar(Date.now())) return;
+    netErrRef.current = 2; // ainda sem rede: uma falha basta para ficar na reserva
+    anotaEscuta({ evento: 'voltando', motivo: 'tentando o reconhecimento do navegador' });
+    trocarOuvidos('browser');
+  };
+  useEffect(() => {
+    if (onPhone()) return;
+    const id = window.setInterval(() => voltarRef.current(), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const escolherOuvidos = (ears: Settings['ears']) => {
+    reservaRef.current.voltou(); // escolha da pessoa: não troca por conta própria
     if (precisaAviso(ears, avisoAceito())) setAviso(true);
     else trocarOuvidos(ears);
   };
