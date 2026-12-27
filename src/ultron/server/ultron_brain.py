@@ -2842,6 +2842,7 @@ def ultron_reply_stream(req: _ReplyRequest, request: Request) -> StreamingRespon
                     yield event_frame({"type": "tool", "name": "look", "label": tool_label("look"), "phase": "end"})
                 logger.info("Vision mode saw: %s", seen[:160])
                 messages = vision_mode.with_view(messages, seen)
+            from ultron import phone_link
             from ultron.server import brand
 
             for item in brand.spoken(
