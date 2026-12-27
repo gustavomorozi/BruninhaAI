@@ -55,3 +55,8 @@ site de documentação e o preparo do servidor de estatísticas.
   programas sem `Origin`, como a ponte; páginas abertas no navegador são recusadas.
 - `client.py`: a conversa não continua depois de uma resposta que cite portão, porta ou cadeado.
 - `wakeword_bridge/` (novo): ponte microWakeWord.
+
+## Aplicativo Android
+
+- Saiu daqui (pasta `android/`, com o histórico) para o repositório próprio
+  [BruninhaAI-Android](https://github.com/gustavomorozi/BruninhaAI-Android). Este fica só com o programa do PC.
