@@ -1349,9 +1349,10 @@ class Watch:
 _OPENING = threading.Lock()  # one window: a second click waits for the first
 
 
-def open_hud() -> None:
+def open_hud(starting: bool = False) -> None:
     """Open the HUD in its own app window (no tabs, no address bar) once the web server
-    is up, or bring the one already open to the front."""
+    is up, or bring the one already open to the front. *starting*: the program has just begun,
+    and a window left from before is maximized too."""
     if hwnd := _hud_window():
         user32 = ctypes.windll.user32
         if user32.IsIconic(hwnd):  # only then: it would also shrink a maximized window
@@ -1360,6 +1361,8 @@ def open_hud() -> None:
         user32.keybd_event(0x12, 0, 0, 0)  # Alt down
         user32.keybd_event(0x12, 0, 2, 0)  # Alt up
         user32.SetForegroundWindow(hwnd)
+        if starting and _on_off("ASSISTANT_WINDOW_MAX", True):
+            threading.Thread(target=_maximize, args=(hwnd,), daemon=True).start()
         return
 
     def go():
@@ -2215,7 +2218,7 @@ def main() -> None:
     except Exception:
         pass
     load_env()
-    open_hud()  # always show the window with the orb, also after a restart
+    open_hud(starting=True)  # always show the window with the orb, also after a restart
     try:
         UltronApp().run()
     except Exception:

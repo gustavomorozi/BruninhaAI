@@ -783,6 +783,16 @@ def test_trazer_para_a_frente_nao_encolhe(monkeypatch, minimizada):
     monkeypatch.setattr(d, "_hud_window", lambda: 7)
     d.open_hud()
     assert user32.ShowWindow.call_count == minimizada and user32.SetForegroundWindow.called
+    feitas = []
+    monkeypatch.setattr(d, "_maximize", feitas.append)
+    d.open_hud(starting=True)
+    for t in d.threading.enumerate():
+        if t is not d.threading.current_thread() and getattr(t, "_target", None) == feitas.append:
+            t.join(2)
+    assert feitas == [7]
+    monkeypatch.setenv("ASSISTANT_WINDOW_MAX", "0")
+    d.open_hud(starting=True)
+    assert feitas == [7]
 
 
 def test_cor_padrao_da_marca():
