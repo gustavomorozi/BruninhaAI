@@ -3439,9 +3439,12 @@ def ultron_listening(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     return {"desligada": mic_off()}
 
 
+_TELA: dict[str, Any] = {"acesa": True, "at": 0.0}  # o monitor, contado pelo programa da bandeja
+
+
 @ultron_router.get("/v1/ultron/events")
 def ultron_events(
-    request: Request, client: str = "hud", listening: bool = False
+    request: Request, client: str = "hud", listening: bool = False, tela: bool | None = None
 ) -> dict[str, Any]:
     """Reminders / morning brief waiting to be spoken. The HUD reports when it
     is listening so the background desktop app pauses its own mic (no double answers)."""
@@ -3452,6 +3455,8 @@ def ultron_events(
 
     if client == "hud" and listening:
         assistant_tools._HUD_LISTENING["at"] = _time.time()
+    if client == "desktop" and tela is not None:
+        _TELA.update(acesa=tela, at=_time.time())
     # A HUD tab that isn't listening leaves events for the desktop app to speak.
     take = client != "hud" or listening
     from ultron import owner_lock
@@ -3461,6 +3466,8 @@ def ultron_events(
         "events": assistant_tools.pop_events() if take else [],
         "hud_listening": _time.time() - assistant_tools._HUD_LISTENING["at"] < 8,
         "mic_off": mic_off(),
+        # aviso velho não vale: sem o programa da bandeja, a tela conta como acesa
+        "tela_apagada": not _TELA["acesa"] and _time.time() - _TELA["at"] < 15,
         "look": sentinel_mode.look(),
         "restart_at": _RESTART["at"],
         "voice_setup_at": _VOICE_SETUP["at"],

@@ -111,6 +111,7 @@ type Settings = {
   respostaS: number; // segundos para responder a uma pergunta dela sem o nome; 0: nunca
   bargeIn: boolean; // talking while Ultron speaks interrupts it
   palavraParar: string; // dita enquanto ela fala, ela se cala na hora
+  girarSempre: boolean; // esperando o nome, a figura segue girando (desligado: repousa e o PC esquenta menos)
   orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
 };
 
@@ -136,6 +137,7 @@ const DEFAULTS: Settings = {
   respostaS: RESPOSTA_MS / 1000,
   bargeIn: true,
   palavraParar: PALAVRA_PARAR,
+  girarSempre: true,
   orb: 'classic',
 };
 
@@ -483,6 +485,7 @@ export function UltronPage() {
   const logRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<Phase>('idle');
   const levelRef = useRef(0);
+  const telaApagadaRef = useRef(false); // o navegador não sabe do monitor: o servidor conta
   // What the orb reacts to beyond the phase: effort and tools from the brain's
   // status frames, and one-off beats (performance.now() times).
   const orbRef = useRef({ effort: 'easy' as Effort, tools: 0, wakeAt: -Infinity, doneAt: -Infinity, errorAt: -Infinity });
@@ -1522,6 +1525,7 @@ export function UltronPage() {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (d?.look === 'humanoid' || d?.look === 'orb') setLookState(d.look);
+          telaApagadaRef.current = !!d?.tela_apagada;
           if (typeof d?.mic_off === 'boolean') doServidorRef.current(d.mic_off);
           setPilot(d?.pilot_on ? d.pilot_status || 'ready' : '');
           // "learn my voice" said to the desktop app: open the voice setup here
@@ -2063,15 +2067,18 @@ export function UltronPage() {
     const frame = (t: number) => {
       cancelAnimationFrame(raf); // the background ticker may call this too
       window.clearTimeout(lento);
+      // monitor apagado: repousa já, mesmo devendo girar sempre
+      const apagada = telaApagadaRef.current;
+      const girar = settingsRef.current.girarSempre && !apagada;
       // parada: ~12 quadros por segundo e animações do CSS congeladas; com voz, volta ao normal
-      const parada = estaParada(phaseRef.current, t - (leve ? ultimaConversa : ultimaVoz));
+      const parada = estaParada(phaseRef.current, apagada ? Infinity : t - (leve ? ultimaConversa : ultimaVoz), girar);
       raiz?.toggleAttribute('data-parada', parada);
       raiz?.toggleAttribute('data-leve', leve);
       // com barulho no ambiente a escuta segue rápida, só que sem desenhar
       if (parada) lento = window.setTimeout(() => frame(performance.now()), t - ultimaVoz > 1500 ? QUADRO_PARADO_MS : 30);
       else raf = requestAnimationFrame(frame);
-      // PC fraco: 30 quadros estáveis; esperando o nome, metade disso
-      const calma = (phaseRef.current === 'idle' || phaseRef.current === 'listening') && t - ultimaVoz > 1500;
+      // PC fraco: 30 quadros estáveis; esperando o nome, metade disso, a não ser que deva girar sempre
+      const calma = !girar && (phaseRef.current === 'idle' || phaseRef.current === 'listening') && t - ultimaVoz > 1500;
       if (leve && !parada && t - ultimoQuadro < (calma ? 64 : 30)) return;
       ultimoQuadro = t;
       atualizarTitulo();
@@ -2112,7 +2119,7 @@ export function UltronPage() {
         const prazo = Math.max(awakeRef.current, confirmaRef.current, perguntaRef.current);
         if (contaComoConversa(p, settingsRef.current.wakeWord, chamadoRef.current || Date.now() < prazo)) ultimaConversa = t;
       }
-      if (document.hidden) return; // coberta ou tela apagada: nada a desenhar (a escuta segue acima)
+      if (document.hidden || (apagada && parada)) return; // coberta ou tela apagada: nada a desenhar (a escuta segue acima)
       // Home Assistant na frente: só a versão pequena
       if (casaRef.current) return desenharViva(t, p, lvl, vivaRef.current, ondaRef.current, corAtual());
 
@@ -2724,6 +2731,15 @@ export function UltronPage() {
                 }}
               />
               Modo leve (PC fraco: sem humanoide, orbe clássico, gestos desligados)
+            </label>
+
+            <label className="jv-check">
+              <input
+                type="checkbox"
+                checked={settings.girarSempre}
+                onChange={(e) => update({ girarSempre: e.target.checked })}
+              />
+              Animação sempre girando (desligue se o PC esquentar)
             </label>
 
             <label>

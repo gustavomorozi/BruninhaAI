@@ -1956,12 +1956,14 @@ class UltronApp:
     def _events(self) -> None:
         """Speak reminders / morning brief and pause while the HUD listens."""
         vision = False
+        display = Display()  # the window can't tell that the monitor is off: we do
         while True:
             self.mic_off = mic_off()  # the window's button writes it too
             try:
-                d = httpx.get(
-                    f"{API}/v1/ultron/events", params={"client": "desktop"}, timeout=5
-                ).json()
+                params: dict = {"client": "desktop"}
+                if display.on is not None:
+                    params["tela"] = display.on
+                d = httpx.get(f"{API}/v1/ultron/events", params=params, timeout=5).json()
                 self.hud_listening = bool(d.get("hud_listening"))
                 vision = bool(d.get("vision_on"))
                 float_hud(vision and bool(d.get("vision_mini")))
