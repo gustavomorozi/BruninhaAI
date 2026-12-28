@@ -1109,6 +1109,8 @@ export function UltronPage() {
             recogRef.current?.abort(); // houve fala e o navegador não deu nada: sessão nova
             if (nomeSolto(pedido(said))) return; // conversa da sala, ou o nome inventado no barulho: nem anota
           }
+          // já foi chamada e espera o pedido: o nome de novo é a mesma fala, e outro "Oi" cobriria o pedido
+          if (settingsRef.current.wakeWord && chamou(said) && nomeSolto(pedido(said))) return nota('ignorada', 'só o nome, e ela já esperava o pedido');
           comEla = true;
           const v = await checkOwnerPcm(pcm, Math.round(rate));
           if (vezRef.current !== vez || phaseRef.current !== 'listening') return;

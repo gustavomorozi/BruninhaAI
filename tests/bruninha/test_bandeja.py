@@ -747,12 +747,52 @@ def test_uma_janela_so_no_navegador_instalado(monkeypatch, tmp_path):
     monkeypatch.setattr(d, "_is_hud", lambda porta: porta == 5174)
     monkeypatch.setattr(d, "_hud_window", lambda: len(abertas))
     monkeypatch.setattr(d.subprocess, "Popen", lambda cmd, **kw: abertas.append((cmd, kw)))
+    maximizadas = []
+    monkeypatch.setattr(d, "_maximize", lambda hwnd: maximizadas.append(hwnd) or True)
     d._launch_hud()
     d._launch_hud()
-    assert len(abertas) == 1
+    assert len(abertas) == 1 and maximizadas == [1]
     cmd, kw = abertas[0]
     assert cmd[1] == "--app=http://localhost:5174/ultron?app=1" and kw["creationflags"] == d.NOWIN
     assert f"--user-data-dir={d.HOME_DIR / 'janela'}" in cmd
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a bandeja usa o ctypes.windll")
+def test_insiste_ate_a_janela_ficar_maximizada(monkeypatch):
+    """O Chrome devolve o tamanho antigo um instante depois de mostrar a janela."""
+    from unittest.mock import MagicMock
+
+    user32 = MagicMock()
+    user32.IsZoomed.side_effect = [0, 1, 0, 1, 1, 1]
+    monkeypatch.setattr(d.ctypes, "windll", NS(user32=user32))
+    monkeypatch.setattr(d.time, "sleep", lambda s: None)
+    assert d._maximize(7) and user32.ShowWindow.call_count == 2
+    user32.IsZoomed.side_effect = None
+    user32.IsZoomed.return_value = 0
+    assert not d._maximize(7)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a bandeja usa o ctypes.windll")
+@pytest.mark.parametrize("minimizada", [0, 1])
+def test_trazer_para_a_frente_nao_encolhe(monkeypatch, minimizada):
+    from unittest.mock import MagicMock
+
+    user32 = MagicMock()
+    user32.IsIconic.return_value = minimizada
+    monkeypatch.setattr(d.ctypes, "windll", NS(user32=user32))
+    monkeypatch.setattr(d, "_hud_window", lambda: 7)
+    d.open_hud()
+    assert user32.ShowWindow.call_count == minimizada and user32.SetForegroundWindow.called
+    feitas = []
+    monkeypatch.setattr(d, "_maximize", feitas.append)
+    d.open_hud(starting=True)
+    for t in d.threading.enumerate():
+        if t is not d.threading.current_thread() and getattr(t, "_target", None) == feitas.append:
+            t.join(2)
+    assert feitas == [7]
+    monkeypatch.setenv("ASSISTANT_WINDOW_MAX", "0")
+    d.open_hud(starting=True)
+    assert feitas == [7]
 
 
 def test_cor_padrao_da_marca():

@@ -1349,16 +1349,20 @@ class Watch:
 _OPENING = threading.Lock()  # one window: a second click waits for the first
 
 
-def open_hud() -> None:
+def open_hud(starting: bool = False) -> None:
     """Open the HUD in its own app window (no tabs, no address bar) once the web server
-    is up, or bring the one already open to the front."""
+    is up, or bring the one already open to the front. *starting*: the program has just begun,
+    and a window left from before is maximized too."""
     if hwnd := _hud_window():
         user32 = ctypes.windll.user32
-        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        if user32.IsIconic(hwnd):  # only then: it would also shrink a maximized window
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         # Windows only lets a background app raise a window right after a key press.
         user32.keybd_event(0x12, 0, 0, 0)  # Alt down
         user32.keybd_event(0x12, 0, 2, 0)  # Alt up
         user32.SetForegroundWindow(hwnd)
+        if starting and _on_off("ASSISTANT_WINDOW_MAX", True):
+            threading.Thread(target=_maximize, args=(hwnd,), daemon=True).start()
         return
 
     def go():
@@ -1372,6 +1376,22 @@ def open_hud() -> None:
             _OPENING.release()
 
     threading.Thread(target=go, daemon=True, name="ultron-open-hud").start()
+
+
+def _maximize(hwnd: int, tries: int = 12) -> bool:
+    """Chrome reopens an app window at its last size, --start-maximized or not, and may do it a
+    moment after showing it: insist until it has stayed maximized for a second."""
+    user32, held = ctypes.windll.user32, 0
+    for _ in range(tries):
+        if user32.IsZoomed(hwnd):
+            held += 1
+            if held == 3:
+                return True
+        else:
+            held = 0
+            user32.ShowWindow(hwnd, 3)  # SW_SHOWMAXIMIZED
+        time.sleep(0.5)
+    return False
 
 
 def _launch_hud() -> None:
@@ -1408,12 +1428,14 @@ def _launch_hud() -> None:
         creationflags=NOWIN,
     )
     for _ in range(40):  # hold the lock until it shows, so nobody opens a second one
-        if _hud_window():
+        if hwnd := _hud_window():
+            if _on_off("ASSISTANT_WINDOW_MAX", True) and not _maximize(hwnd):
+                log.warning("The window did not stay maximized")
             return
         time.sleep(0.5)
 
 
-_HUD_RECT: list[int] = []  # where the HUD window was before it floated
+_HUD_RECT: list[int] = []  # where the HUD window was before it floated, and if maximized
 
 
 def float_hud(on: bool) -> None:
@@ -1437,7 +1459,7 @@ def float_hud(on: bool) -> None:
     if on:
         r = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(r))
-        _HUD_RECT[:] = [r.left, r.top, r.right - r.left, r.bottom - r.top]
+        _HUD_RECT[:] = [r.left, r.top, r.right - r.left, r.bottom - r.top, bool(user32.IsZoomed(hwnd))]
         user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE: un-maximize first
         work = wintypes.RECT()
         user32.SystemParametersInfoW(0x30, 0, ctypes.byref(work), 0)  # SPI_GETWORKAREA
@@ -1446,7 +1468,9 @@ def float_hud(on: bool) -> None:
         x, y = work.right - w - round(16 * k), work.bottom - h - round(16 * k)
         pos(hwnd, -1, x, y, w, h, flags)  # HWND_TOPMOST
     else:
-        pos(hwnd, -2, *_HUD_RECT, flags)  # HWND_NOTOPMOST
+        pos(hwnd, -2, *_HUD_RECT[:4], flags)  # HWND_NOTOPMOST
+        if _HUD_RECT[4]:
+            user32.ShowWindow(hwnd, 3)  # SW_SHOWMAXIMIZED
         _HUD_RECT.clear()
 
 
@@ -1614,6 +1638,27 @@ class Display:
             raise OSError(error, "PowerSettingRegisterNotification")
 
 
+TALK_GAP_S = 1.5  # between hearing, thinking and speaking there are short silences
+
+
+class Conversation:
+    """Tells the house when a conversation begins and when it is over, whichever microphone
+    heard it (this program's or the window's), so it can pause the music meanwhile."""
+
+    def __init__(self) -> None:
+        self.on, self.last = False, 0.0
+
+    def update(self, talking: bool, now: float) -> None:
+        if talking:
+            self.last = now
+        if talking == self.on or (self.on and now - self.last < TALK_GAP_S):
+            return
+        self.on = talking
+        from ultron.server import home_assistant_brain
+
+        home_assistant_brain.notify_conversation(talking)
+
+
 class ScreenWake:
     """ASSISTANT_SCREEN_WAKE=1: turn a dark display on when called, and off again
     ASSISTANT_SCREEN_OFF_S (15) seconds after the conversation, only if it was dark before
@@ -1690,6 +1735,7 @@ class Widget:
         self.root = tk.Tk()
         self.root.withdraw()
         self.tick, self.wake, self.orb, self.place = 0, ScreenWake(), Orbe(), {}
+        self.conversation = Conversation()
         self.hud, self.heard, self.front, self.looked, self.checked = 0, "", False, 0.0, 0.0
         self._pill_init(tk, user32.GetSystemMetrics(0))
         self._frame()
@@ -1789,6 +1835,7 @@ class Widget:
         )
         talking = app.state in ("hearing", "thinking", "speaking", "follow") or bool(self.heard)
         self.wake.update(app.ready and talking, now)
+        self.conversation.update(app.ready and talking, now)
         if now < app.note[1]:
             look, words = "hearing" if look == "hide" else look, app.note[0]
         if look == "hide" or not app.orb_on():
@@ -2171,7 +2218,7 @@ def main() -> None:
     except Exception:
         pass
     load_env()
-    open_hud()  # always show the window with the orb, also after a restart
+    open_hud(starting=True)  # always show the window with the orb, also after a restart
     try:
         UltronApp().run()
     except Exception:

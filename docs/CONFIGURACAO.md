@@ -82,6 +82,8 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | `HOME_ASSISTANT_FALLBACK_AGENTS` | Assistentes reservas | Tentados em ordem quando o principal falha, separados por vírgula. | texto | vazio | - |
 | `HOME_ASSISTANT_EVENT_LISTENING` | Aviso ao começar a ouvir | Evento enviado ao Home Assistant, para acender luzes. Crie nele uma automação com este evento. | texto | `assistant_listening` | - |
 | `HOME_ASSISTANT_EVENT_DONE` | Aviso ao terminar | Evento enviado no fim da conversa. | texto | `assistant_done` | - |
+| `HOME_ASSISTANT_EVENT_CALLED` | Aviso de conversa começando | Evento enviado quando você chama, por qualquer microfone, para a casa pausar a música. | texto | `assistant_called` | - |
+| `HOME_ASSISTANT_EVENT_FREE` | Aviso de conversa encerrada | Evento enviado depois da resposta falada, para a música voltar. | texto | `assistant_free` | - |
 
 ### Assistente
 
@@ -110,6 +112,7 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | --- | --- | --- | --- | --- | --- |
 | `ASSISTANT_ORB` | Orbe ao chamar | Mostra o orbe flutuando quando você chama. | `0` ou `1` | ligado | - |
 | `ASSISTANT_ORB_POSITION` | Posição do orbe | Onde ele aparece na tela. | `centro`, `direita`, `esquerda` | `centro` | - |
+| `ASSISTANT_WINDOW_MAX` | Abrir maximizada | A janela dela ocupa a tela toda ao iniciar. | `0` ou `1` | ligado | - |
 | `ASSISTANT_WALLPAPER_DIR` | Pasta das imagens do papel de parede | Vazia, usa a pasta de configuração. | texto | vazio | só no arquivo |
 | `ASSISTANT_ORB_SIZE` | Tamanho do orbe | 100 é o tamanho normal. | 25 a 300 % | `100` | - |
 | `ASSISTANT_ORB_MONITOR` | Monitor do orbe | Para quem usa mais de uma tela. | vazio, `mouse`, `2`, `3` | vazio | - |

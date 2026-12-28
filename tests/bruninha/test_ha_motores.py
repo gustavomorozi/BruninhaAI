@@ -152,3 +152,59 @@ def test_stt_do_ha_e_reserva(ha, monkeypatch):
     assert "segredo" not in str(ha_assist.engines())
     monkeypatch.setenv("HOME_ASSISTANT_STT", "0")
     assert ha_assist.transcribe(_wav()) is None
+
+
+def test_aviso_de_conversa_tem_nomes_proprios(ha, monkeypatch):
+    ha.configurar()
+    cerebro.notify_conversation(True)
+    monkeypatch.setenv("HOME_ASSISTANT_EVENT_FREE", "pode_tocar")
+    cerebro.notify_conversation(False)
+    cerebro._EVENTS.join()
+    assert [(u.rsplit("/", 1)[1], k["json"]) for u, k in ha.chamadas] == [
+        ("assistant_called", {}), ("pode_tocar", {})]
+
+
+def test_conversa_avisa_uma_vez_no_comeco_e_uma_no_fim(monkeypatch):
+    from ultron.ultron_desktop import Conversation
+
+    avisos = []
+    monkeypatch.setattr(cerebro, "notify_conversation", avisos.append)
+    c = Conversation()
+    c.update(False, 0.0)
+    assert avisos == []
+    c.update(True, 1.0)
+    c.update(True, 1.2)
+    assert avisos == [True]
+    c.update(False, 1.4)  # o buraco entre ouvir, pensar e falar
+    c.update(True, 2.0)
+    c.update(False, 3.0)
+    assert avisos == [True]
+    c.update(False, 4.0)
+    c.update(False, 9.0)
+    assert avisos == [True, False]
+
+
+@pytest.mark.parametrize("frase", [
+    "pausar música", "Pausa a música.", "para o vídeo", "dar play", "dá play na música", "continuar a música",
+    "despausar o filme", "pausar o YouTube por favor"])
+def test_midia_sem_lugar_vai_primeiro_para_a_casa(frase):
+    assert cerebro.pick(frase, True) == frase
+
+
+@pytest.mark.parametrize("frase", ["pausar a música no computador", "play the next song", "para", "pausar o timer"])
+def test_o_que_nao_e_midia_sem_lugar_segue_como_antes(frase):
+    assert cerebro.pick(frase, True) is None
+
+
+def test_midia_que_a_casa_nao_achou_fica_com_o_pc(fila):
+    fila.respostas[:] = [fala("Pausado no quarto.")]
+    assert cerebro.ask("c", "pausar música") == "Pausado no quarto."
+    for nada in (fala("Não achei nada tocando."), NAO):
+        fila.respostas[:] = [nada]
+        assert cerebro.ask("c", "pausar música") is None
+    assert set(_agentes(fila)) == {LOCAL}  # nunca vai para a IA
+
+
+def test_midia_sem_resposta_da_casa_nao_mexe_no_pc(fila):
+    fila.respostas[:] = [httpx.ReadTimeout("x")]
+    assert cerebro.ask("c", "pausar música") == cerebro.NO_ANSWER

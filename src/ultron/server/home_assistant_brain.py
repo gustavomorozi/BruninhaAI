@@ -55,6 +55,13 @@ _PC_ONLY = re.compile(
     r"seu nome|quem [eé] voc[eê]|que modelo|qual(?:is)? (?:os )?modelos?)\b",
     re.I,
 )
+# "pausar musica", sem dizer onde: a casa tenta primeiro; nada tocando la, e com o PC.
+_MIDIA = re.compile(
+    r"\W*(?:(?:pausar|pausa|pause|parar|para|pare|continuar|continua|continue|despausar|despausa|despause|"
+    r"retomar|retoma|retome) (?:[ao] )?(?:musica|video|filme|youtube)|"
+    r"(?:dar|da|de) (?:um |o )?play(?: n[ao] (?:musica|video|filme|youtube))?)(?: por favor)?\W*"
+)
+_NADA_LA = re.compile(r"\bnada (?:tocando|pausado)\b|\bnao (?:achei|ha|tem) nada\b")
 # Regra da casa: IA nunca opera portao, porta nem cadeado (fixo, sem opcao de desligar).
 # -- regras da trava de voz (copiadas em satellite/lock_guard.py) --
 # Nomes da coisa. Tudo abaixo e testado no texto sem acento e em minusculas.
@@ -413,6 +420,8 @@ def pick(said: str, pc_task: bool) -> str | None:
         said = re.sub(r"\b([dn]o) projeto\b", r"\1 projetor", said, flags=re.I)
     if _CASA.search(said) and not re.search(r"\b(computador|notebook|pc|site|aba)\b", said, re.I):
         return said.strip()
+    if _MIDIA.fullmatch(_plain(said)):
+        return said.strip()
     if pc_task or _PC_ONLY.search(said):
         return None
     return said.strip() or None
@@ -442,23 +451,34 @@ _SENDER = threading.Lock()
 def notify_listening(active: bool, letters: int = 0) -> None:
     """Dispara um evento no HA ao comecar a ouvir (active) e ao terminar, com {"letras": n}.
     Volta na hora e nunca levanta erro; sem HA configurado nao faz nada."""
+    if active:
+        _notify("HOME_ASSISTANT_EVENT_LISTENING", "assistant_listening", {})
+    else:
+        _notify("HOME_ASSISTANT_EVENT_DONE", "assistant_done", {"letras": max(0, int(letters))})
+
+
+def notify_conversation(active: bool) -> None:
+    """Conversa comecou ou acabou (com a resposta ja falada), por qualquer microfone: serve para
+    a casa pausar a musica e depois voltar a tocar."""
+    if active:
+        _notify("HOME_ASSISTANT_EVENT_CALLED", "assistant_called", {})
+    else:
+        _notify("HOME_ASSISTANT_EVENT_FREE", "assistant_free", {})
+
+
+def _notify(key: str, default: str, data: dict) -> None:
     try:
         access = _access()
         if access is None:
             return
-        key, default = (
-            ("HOME_ASSISTANT_EVENT_LISTENING", "assistant_listening")
-            if active
-            else ("HOME_ASSISTANT_EVENT_DONE", "assistant_done")
-        )
         name = brand.setting(key) or default
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name):
             return
         with _SENDER:
             if not any(t.name == "ha-eventos" for t in threading.enumerate()):
                 threading.Thread(target=_send_events, daemon=True, name="ha-eventos").start()
-        _EVENTS.put_nowait((*access, name, {} if active else {"letras": max(0, int(letters))}))
-    except Exception as exc:  # noqa: BLE001 - um aviso de luz nunca atrapalha a voz
+        _EVENTS.put_nowait((*access, name, data))
+    except Exception as exc:  # noqa: BLE001 - um aviso nunca atrapalha a voz
         logger.warning("Aviso ao HA nao enviado (%s)", type(exc).__name__)
 
 
@@ -627,6 +647,11 @@ def ask(conv: str, question: str, asked: str = "", before: tuple[str | None, str
     body = {"text": _sem_cortesia(question), "language": language, "agent_id": LOCAL_AGENT}
     # varios pedidos numa frase: a casa faz um por vez e so responde no fim
     state, speech, _ = _talk(conv, host, token, body, 60 if _VARIOS.search(question) else 12)
+    if _MIDIA.fullmatch(_plain(question)):
+        if state == "fora":  # a casa pode ja ter pausado: a mesma tecla no PC poderia soltar a musica daqui
+            return NO_ANSWER
+        if state != "ok" or _NADA_LA.search(_plain(speech)):
+            return None  # nada tocando na casa: e com o PC
     if state == "ok":
         ANSWERED["agent"] = LOCAL_AGENT
         logger.warning("Frase fixa do HA atendida")

@@ -101,6 +101,9 @@ describe('privacidade do microfone', () => {
     expect(chance.indexOf("if (nomeSolto(pedido(text || ''))")).toBeLessThan(chance.indexOf('heardRef.current('));
     expect(chance).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
     expect(commit).not.toMatch(/setLog|say\(|respond\(|localStorage|fetch\(/);
+    // esperando o pedido, o nome repetido não vira outro "Oi" por cima dele
+    const socorro = trecho("nota('ignorada', 'o navegador não ouviu, nem o modelo local')", "nota('aceita', 'pelo modelo local')");
+    expect(socorro).toMatch(/wakeWord && chamou\(said\) && nomeSolto\(pedido\(said\)\)\) return nota\('ignorada'/);
     // caminho comum aos dois ouvidos
     const comum = trecho('const handleHeard = useCallback(', 'await respond(said)');
     const antes = comum.slice(0, comum.indexOf('!chamou(said)) return resume();'));
