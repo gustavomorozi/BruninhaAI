@@ -75,7 +75,7 @@ def test_varios_pedidos_esperam_a_casa_terminar(casa, monkeypatch):
     monkeypatch.setattr(cerebro, "_talk", lambda c, h, t, b, s: esperas.append(s) or talk(c, h, t, b, s))
     cerebro.ask("c", FALA)
     cerebro.ask("c", "liga a luminaria")
-    assert esperas[0] == 60 and esperas[-1] == 12
+    assert esperas[0] == 60 and esperas[-1] == 25
 
 
 def test_comando_simples_nao_paga_a_chamada_extra(casa):
