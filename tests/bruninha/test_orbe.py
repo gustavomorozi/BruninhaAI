@@ -97,3 +97,10 @@ def test_aparece_troca_de_estado_some_e_fecha(quadros):
     orbe.play(w, quadros, Vidro())
     assert feito[:3] == [64, "quadro", "mostra"] and feito[-1] == "some"
     assert feito.count("mostra") == 1 and feito.count(64) == 2  # a cor nova refaz a janela
+
+
+def test_iniciando_nao_ocupa_o_processador():
+    quadros_boot, prioridade_boot = orbe.pace("boot")
+    quadros_fala, prioridade_fala = orbe.pace("speaking")
+    assert quadros_boot * 4 <= quadros_fala
+    assert (prioridade_boot, prioridade_fala) == (0x4000, 0x8000)

@@ -25,6 +25,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 FPS, IN, OUT, MIX = 30, 0.55, 0.45, 0.30
+BOOT_FPS = 6  # starting up can take minutes and needs the processor more than the drawing does
 STATES = ("hearing", "thinking", "speaking")
 DRAWN = (47, 155, 255)
 HERE = Path(__file__).with_name("widget_orb")
@@ -193,10 +194,18 @@ class Glass:
             self.u.DispatchMessageW(ctypes.byref(msg))
 
 
+def pace(state: str) -> tuple[int, int]:
+    """(frames per second, Windows priority class) for *state*."""
+    if state == "boot":
+        return BOOT_FPS, 0x4000  # below normal
+    return FPS, 0x8000  # above normal: smooth while speech is being recognised
+
+
 def play(wishes: Wishes, frames: Frames, glass: Glass) -> None:
     look, before, changed, level, shown, text = "thinking", None, 0.0, 0.0, False, ""
-    size, colour, drawn, worst = 0, "", 0, 0.0
+    size, colour, drawn, worst, fps_now = 0, "", 0, 0.0, FPS
     last = start = time.perf_counter()
+    priority = 0
     while not wishes.closed:
         glass.pump()
         now = time.perf_counter()
@@ -204,6 +213,10 @@ def play(wishes: Wishes, frames: Frames, glass: Glass) -> None:
         ask = wishes.now
         on = ask["state"] != "hide"
         if on:
+            fps_now, wanted = pace(ask["state"])
+            if wanted != priority and sys.platform == "win32":
+                priority = wanted
+                ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), priority)
             new = "thinking" if ask["state"] == "boot" else ask["state"]
             text = ask["text"]
             if text and ask["state"] == "boot":
@@ -244,7 +257,7 @@ def play(wishes: Wishes, frames: Frames, glass: Glass) -> None:
         drawn += 1
         spent = time.perf_counter() - now
         worst = max(worst, spent)
-        time.sleep(max(0.001, 1 / FPS - spent))
+        time.sleep(max(0.001, 1 / fps_now - spent))
 
 
 def main() -> None:
@@ -256,8 +269,6 @@ def main() -> None:
     lines = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8")
     threading.Thread(target=wishes.listen, args=(lines,), daemon=True).start()
     ctypes.windll.winmm.timeBeginPeriod(1)
-    kernel = ctypes.windll.kernel32  # above normal: smooth while speech is being recognised
-    kernel.SetPriorityClass(ctypes.c_void_p(-1), 0x8000)
     play(wishes, Frames(), Glass())
 
 
