@@ -14,6 +14,14 @@ describe('tela parada', () => {
   });
 });
 
+describe('girar sempre', () => {
+  it('ligado, nunca repousa', () => {
+    expect(estaParada('listening', 60_000, true)).toBe(false);
+    expect(estaParada('idle', 60_000, true)).toBe(false);
+    expect(estaParada('idle', 60_000, false)).toBe(true);
+  });
+});
+
 describe('barulho no ambiente', () => {
   it('esperando o nome, música ou TV não seguram a tela acordada', () => {
     expect(contaComoConversa('listening', true, false)).toBe(false);

@@ -40,6 +40,24 @@ def test_interruptor_de_escuta_fica_em_disco(isolado):
         assert fora.status_code == 403 and ultron_brain.mic_off()
 
 
+def test_tela_apagada_so_vale_do_programa_da_bandeja_e_fresca(isolado, monkeypatch):
+    monkeypatch.setattr(ultron_brain, "_TELA", {"acesa": True, "at": 0.0})
+    app = FastAPI()
+    app.include_router(ultron_brain.ultron_router)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+
+        def apagada(**params):
+            return c.get("/v1/ultron/events", params=params).json()["tela_apagada"]
+
+        assert apagada() is False
+        assert apagada(client="hud", tela=False) is False
+        assert apagada(client="desktop", tela=False) is True and apagada() is True
+        assert apagada(client="desktop", tela=True) is False
+        apagada(client="desktop", tela=False)
+        ultron_brain._TELA["at"] -= 20  # a bandeja fechou
+        assert apagada() is False
+
+
 def test_religar_so_da_tela_deste_pc_e_com_a_trava(isolado, monkeypatch):
     from ultron import owner_lock, phone_link
 
