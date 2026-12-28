@@ -1,9 +1,10 @@
 import path from 'path';
-import { defineConfig } from 'vite';
+import { createLogger, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { guard } from './vite-guard';
+import { semRepetir } from './vite-log';
 // @ts-expect-error módulo sem tipos: o projeto não instala os tipos do Node
 import { haPontePlugin } from './ha-ponte.mjs';
 
@@ -20,7 +21,11 @@ const omniTarget = (process.env.OMNIROUTE_URL || 'http://127.0.0.1:20128')
   .replace(/\/+$/, '');
 const omniKey = (process.env.OMNIROUTE_API_KEY || '').trim();
 
+const customLogger = createLogger();
+customLogger.error = semRepetir(customLogger.error.bind(customLogger));
+
 export default defineConfig({
+  customLogger,
   define: {
     'import.meta.env.VITE_ULTRON_CLOUD_MODEL': JSON.stringify(
       process.env.ULTRON_CLOUD_MODEL || process.env.OMNIROUTE_MODEL || 'ultron-free',

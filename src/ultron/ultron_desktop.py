@@ -268,10 +268,32 @@ def _stt_language() -> str:
     return os.environ.get("ULTRON_STT_LANGUAGE", "").strip().lower() or "en"
 
 
+SERVICES_LOG_MAX = 5_000_000
+_SERVER: subprocess.Popen | None = None  # the server this app started last
+
+
+def _services_log():  # noqa: ANN202
+    """The children's log, open to append. A big one becomes .old first: errors repeated
+    for hours once made it 65 MB, and every write to it cost disk and antivirus time."""
+    path = HOME_DIR / "desktop-services.log"
+    try:
+        if path.stat().st_size > SERVICES_LOG_MAX:
+            path.replace(path.with_suffix(".old.log"))
+    except OSError:
+        pass  # not there yet, or a running child still holds it
+    return open(path, "ab")
+
+
+def retry_wait(failures: int) -> int:
+    """Seconds before trying to start again: each try loads the whole server, and trying
+    without a pause for hours heats a small computer up."""
+    return min(300, 15 * 2 ** (failures - 1))
+
+
 def ensure_services() -> bool:
     """Start OmniRoute and the Ultron server (hidden) unless already running. True when up."""
-    global API, HUD, HUD_PORT
-    out = open(HOME_DIR / "desktop-services.log", "ab")  # noqa: SIM115 -- lives as long as the children
+    global API, HUD, HUD_PORT, _SERVER
+    out = _services_log()  # lives as long as the children
     omni = Path(os.environ.get("APPDATA", "")) / "npm" / "omniroute.cmd"
     _guard_omniroute_key()
     # Sem o omniroute.cmd, quem o liga e outra tarefa do Windows: so espera a porta abaixo.
@@ -299,18 +321,18 @@ def ensure_services() -> bool:
     # The server runs straight from Ultron's own Python: `ultron gui` would start it
     # through `uv`, which isn't installed everywhere ("uv is required"), so the HUD
     # alone goes through `ultron gui --no-server`.
-    if not _port_open(port):
+    # One that is still loading (a slow computer) gets more time, not a second one beside it.
+    if not _port_open(port) and (_SERVER is None or _SERVER.poll() is not None):
         log.info("Starting the server")
-        _CHILDREN.append(
-            subprocess.Popen(
-                [str(ROOT / ".venv" / "Scripts" / "python.exe"), "-m", "ultron.cli"]
-                + ["serve", "--port", str(port)],
-                cwd=ROOT,
-                stdout=out,
-                stderr=out,
-                creationflags=NOWIN,
-            )
+        _SERVER = subprocess.Popen(
+            [str(ROOT / ".venv" / "Scripts" / "python.exe"), "-m", "ultron.cli"]
+            + ["serve", "--port", str(port)],
+            cwd=ROOT,
+            stdout=out,
+            stderr=out,
+            creationflags=NOWIN,
         )
+        _CHILDREN.append(_SERVER)
     if not _is_hud(HUD_PORT):
         log.info("Starting the HUD")
         _CHILDREN.append(
@@ -336,6 +358,9 @@ def ensure_services() -> bool:
     for _ in range(180):
         if (not _uses_local_omniroute() or _port_open(20128)) and _port_open(port):
             return True
+        if _SERVER is not None and _SERVER.poll() is not None and not _port_open(port):
+            log.warning("The server closed by itself (code %s)", _SERVER.returncode)
+            return False
         time.sleep(1)
     log.warning("Services did not come up in time")
     return _port_open(port)
@@ -2063,11 +2088,14 @@ class UltronApp:
 
         self.set_state("starting")
         BOOT["step"] = _tr("ligando o servidor", "starting the server")
+        failures = 0
         while not ensure_services():
             self.boot_failed(_tr(
                 "Não consegui ligar o servidor. Continuo tentando.",
                 "I couldn't start the server. Still trying.",
             ))
+            failures += 1
+            time.sleep(retry_wait(failures))
         BOOT["error"] = ""
         threading.Thread(target=self._events, daemon=True, name="ultron-events").start()
         threading.Thread(target=self.ears.run, daemon=True, name="ultron-ears").start()

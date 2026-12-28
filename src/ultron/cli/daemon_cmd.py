@@ -157,7 +157,8 @@ def _pid_reused(pid: int) -> bool:
 
     After a crash or a reboot the PID file stays behind and the system may give its
     number to any program. Such a program started after the file was written and is
-    not running this server. One we can't inspect counts as the server.
+    not running this server. Windows hides the command of its own services, so their
+    name decides. Only a program that hides both counts as the server.
     """
     import psutil
 
@@ -165,6 +166,8 @@ def _pid_reused(pid: int) -> bool:
         process = psutil.Process(pid)
         if process.create_time() <= _PID_FILE.stat().st_mtime + 2:
             return False
+        if not re.match(r"python|pypy|ultron", process.name().lower()):
+            return True
         command = [arg.lower() for arg in process.cmdline()]
     except (psutil.Error, OSError):
         return False
