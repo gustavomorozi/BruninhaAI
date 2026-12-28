@@ -672,6 +672,7 @@ def test_saudacao_so_quando_ouve(monkeypatch):
     app.state, app.failed_at, app.mic_off, app.s = "", 0.0, False, dict(d._DEFAULTS)
     subiu = iter([False, True])
     monkeypatch.setattr(d, "ensure_services", lambda: next(subiu))
+    monkeypatch.setattr(d, "retry_wait", lambda _n: 0)
     app._events = lambda: None
 
     def ouvido():
