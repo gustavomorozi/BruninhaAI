@@ -9,6 +9,7 @@ As travas de portão, porta e cadeado (home_assistant_brain.blocked) vêm sempre
 
 from __future__ import annotations
 
+import os
 import random
 import re
 import threading
@@ -261,9 +262,15 @@ _E_IA = re.compile(
 )
 
 
-def resposta_direta(texto: str) -> str | None:
-    """Fala que não pode depender do modelo: acolhimento em crise e "você é humana?".
+_SO_OI = re.compile(r"\W*(?:oi|ola|opa|ei|hey|hi|hello)\W*")
+
+
+def resposta_direta(texto: str, desde: float | None = None) -> str | None:
+    """Fala que não pode depender do modelo: acolhimento em crise, "você é humana?" e o "Oi" de quando
+    só a chamaram pelo nome (o Home Assistant responderia "Olá do Home Assistant").
     None em todo o resto. Não aciona nada; chamar depois da trava do portão."""
     if perceber_tom(texto) == "crise":
         return ACOLHIMENTO
+    if _SO_OI.fullmatch(_simples(texto)) and "portugu" in os.environ.get("ULTRON_REPLY_LANGUAGE", "").lower():
+        return saudacao(desde=desde)
     return reacao("ia") if _E_IA.search(_simples(texto)) else None

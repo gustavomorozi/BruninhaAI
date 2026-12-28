@@ -2209,7 +2209,7 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
     from ultron.server import personalidade
 
     desde = personalidade.marcar_conversa()
-    direct = personalidade.resposta_direta(last)  # crisis, "are you human?": not the model's
+    direct = personalidade.resposta_direta(last, desde)  # crisis, "are you human?", only her name
     if direct is not None:
         yield direct
         return

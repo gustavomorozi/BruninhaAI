@@ -182,3 +182,29 @@ def test_conversa_avisa_uma_vez_no_comeco_e_uma_no_fim(monkeypatch):
     c.update(False, 4.0)
     c.update(False, 9.0)
     assert avisos == [True, False]
+
+
+@pytest.mark.parametrize("frase", [
+    "pausar música", "Pausa a música.", "para o vídeo", "dar play", "dá play na música", "continuar a música",
+    "despausar o filme", "pausar o YouTube por favor"])
+def test_midia_sem_lugar_vai_primeiro_para_a_casa(frase):
+    assert cerebro.pick(frase, True) == frase
+
+
+@pytest.mark.parametrize("frase", ["pausar a música no computador", "play the next song", "para", "pausar o timer"])
+def test_o_que_nao_e_midia_sem_lugar_segue_como_antes(frase):
+    assert cerebro.pick(frase, True) is None
+
+
+def test_midia_que_a_casa_nao_achou_fica_com_o_pc(fila):
+    fila.respostas[:] = [fala("Pausado no quarto.")]
+    assert cerebro.ask("c", "pausar música") == "Pausado no quarto."
+    for nada in (fala("Não achei nada tocando."), NAO):
+        fila.respostas[:] = [nada]
+        assert cerebro.ask("c", "pausar música") is None
+    assert set(_agentes(fila)) == {LOCAL}  # nunca vai para a IA
+
+
+def test_midia_sem_resposta_da_casa_nao_mexe_no_pc(fila):
+    fila.respostas[:] = [httpx.ReadTimeout("x")]
+    assert cerebro.ask("c", "pausar música") == cerebro.NO_ANSWER

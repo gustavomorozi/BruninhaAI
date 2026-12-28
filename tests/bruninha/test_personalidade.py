@@ -180,3 +180,13 @@ def test_nada_vai_para_log(caplog):
     p.marcar_conversa()
     assert not caplog.records
     assert "triste" not in str((p._RECENTES, p._ULTIMA))
+
+
+@pytest.mark.parametrize("frase", ["Oi", "oi!", "Olá."])
+def test_so_o_nome_ela_mesma_responde(frase, monkeypatch):
+    monkeypatch.setenv("ULTRON_REPLY_LANGUAGE", "Brazilian Portuguese")
+    fala = p.resposta_direta(frase, 5.0)
+    assert fala in p._SAUDACOES["agora"]
+    assert p.resposta_direta("oi, liga a luz") is None
+    monkeypatch.setenv("ULTRON_REPLY_LANGUAGE", "")
+    assert p.resposta_direta(frase) is None  # em inglês segue com o modelo
