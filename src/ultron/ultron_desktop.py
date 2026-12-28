@@ -1354,7 +1354,8 @@ def open_hud() -> None:
     is up, or bring the one already open to the front."""
     if hwnd := _hud_window():
         user32 = ctypes.windll.user32
-        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        if user32.IsIconic(hwnd):  # only then: it would also shrink a maximized window
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         # Windows only lets a background app raise a window right after a key press.
         user32.keybd_event(0x12, 0, 0, 0)  # Alt down
         user32.keybd_event(0x12, 0, 2, 0)  # Alt up
@@ -1372,6 +1373,22 @@ def open_hud() -> None:
             _OPENING.release()
 
     threading.Thread(target=go, daemon=True, name="ultron-open-hud").start()
+
+
+def _maximize(hwnd: int, tries: int = 12) -> bool:
+    """Chrome reopens an app window at its last size, --start-maximized or not, and may do it a
+    moment after showing it: insist until it has stayed maximized for a second."""
+    user32, held = ctypes.windll.user32, 0
+    for _ in range(tries):
+        if user32.IsZoomed(hwnd):
+            held += 1
+            if held == 3:
+                return True
+        else:
+            held = 0
+            user32.ShowWindow(hwnd, 3)  # SW_SHOWMAXIMIZED
+        time.sleep(0.5)
+    return False
 
 
 def _launch_hud() -> None:
@@ -1408,12 +1425,14 @@ def _launch_hud() -> None:
         creationflags=NOWIN,
     )
     for _ in range(40):  # hold the lock until it shows, so nobody opens a second one
-        if _hud_window():
+        if hwnd := _hud_window():
+            if _on_off("ASSISTANT_WINDOW_MAX", True) and not _maximize(hwnd):
+                log.warning("The window did not stay maximized")
             return
         time.sleep(0.5)
 
 
-_HUD_RECT: list[int] = []  # where the HUD window was before it floated
+_HUD_RECT: list[int] = []  # where the HUD window was before it floated, and if maximized
 
 
 def float_hud(on: bool) -> None:
@@ -1437,7 +1456,7 @@ def float_hud(on: bool) -> None:
     if on:
         r = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(r))
-        _HUD_RECT[:] = [r.left, r.top, r.right - r.left, r.bottom - r.top]
+        _HUD_RECT[:] = [r.left, r.top, r.right - r.left, r.bottom - r.top, bool(user32.IsZoomed(hwnd))]
         user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE: un-maximize first
         work = wintypes.RECT()
         user32.SystemParametersInfoW(0x30, 0, ctypes.byref(work), 0)  # SPI_GETWORKAREA
@@ -1446,7 +1465,9 @@ def float_hud(on: bool) -> None:
         x, y = work.right - w - round(16 * k), work.bottom - h - round(16 * k)
         pos(hwnd, -1, x, y, w, h, flags)  # HWND_TOPMOST
     else:
-        pos(hwnd, -2, *_HUD_RECT, flags)  # HWND_NOTOPMOST
+        pos(hwnd, -2, *_HUD_RECT[:4], flags)  # HWND_NOTOPMOST
+        if _HUD_RECT[4]:
+            user32.ShowWindow(hwnd, 3)  # SW_SHOWMAXIMIZED
         _HUD_RECT.clear()
 
 

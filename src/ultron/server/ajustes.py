@@ -154,6 +154,8 @@ CATALOGO: tuple[Opcao, ...] = (
     Opcao("ASSISTANT_ORB_POSITION", "Posição do orbe", "Onde ele aparece na tela.", "escolha", "aparencia",
           "centro", escolhas=(("centro", "Centro"), ("direita", "Canto inferior direito"),
                               ("esquerda", "Canto inferior esquerdo"))),
+    Opcao("ASSISTANT_WINDOW_MAX", "Abrir maximizada", "A janela dela ocupa a tela toda ao iniciar.", "liga",
+          "aparencia", "1"),
     Opcao("ASSISTANT_WALLPAPER_DIR", "Pasta das imagens do papel de parede", "Vazia, usa a pasta de configuração.",
           "texto", "aparencia", maximo=300, so_arquivo=True, exemplo=""),
     Opcao("ASSISTANT_ORB_SIZE", "Tamanho do orbe", "100 é o tamanho normal.", "numero", "aparencia", "100",

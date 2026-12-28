@@ -112,6 +112,7 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | --- | --- | --- | --- | --- | --- |
 | `ASSISTANT_ORB` | Orbe ao chamar | Mostra o orbe flutuando quando você chama. | `0` ou `1` | ligado | - |
 | `ASSISTANT_ORB_POSITION` | Posição do orbe | Onde ele aparece na tela. | `centro`, `direita`, `esquerda` | `centro` | - |
+| `ASSISTANT_WINDOW_MAX` | Abrir maximizada | A janela dela ocupa a tela toda ao iniciar. | `0` ou `1` | ligado | - |
 | `ASSISTANT_WALLPAPER_DIR` | Pasta das imagens do papel de parede | Vazia, usa a pasta de configuração. | texto | vazio | só no arquivo |
 | `ASSISTANT_ORB_SIZE` | Tamanho do orbe | 100 é o tamanho normal. | 25 a 300 % | `100` | - |
 | `ASSISTANT_ORB_MONITOR` | Monitor do orbe | Para quem usa mais de uma tela. | vazio, `mouse`, `2`, `3` | vazio | - |
