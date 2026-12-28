@@ -645,8 +645,9 @@ def ask(conv: str, question: str, asked: str = "", before: tuple[str | None, str
     host, token = access
     language = _language()
     body = {"text": _sem_cortesia(question), "language": language, "agent_id": LOCAL_AGENT}
-    # varios pedidos numa frase: a casa faz um por vez e so responde no fim
-    state, speech, _ = _talk(conv, host, token, body, 60 if _VARIOS.search(question) else 12)
+    # a casa responde depois de fazer (a TV leva uns 15 s para ligar e trocar de entrada);
+    # varios pedidos numa frase: um por vez, e so responde no fim
+    state, speech, _ = _talk(conv, host, token, body, 60 if _VARIOS.search(question) else 25)
     if _MIDIA.fullmatch(_plain(question)):
         if state == "fora":  # a casa pode ja ter pausado: a mesma tecla no PC poderia soltar a musica daqui
             return NO_ANSWER
