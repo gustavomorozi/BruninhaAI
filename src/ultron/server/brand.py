@@ -11,6 +11,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import unicodedata
 from typing import Any
 
@@ -30,11 +31,29 @@ def setting(key: str) -> str:
     return value or _from_file(key)
 
 
+_READ: tuple = (None, "")  # the settings file as last read: what it was, and its text
+
+
+def _file_text() -> str:
+    """cloud-keys.env. The tray asks for names and options many times a second, so the file
+    is read again only when it changed (or did a moment ago: two writes can share a clock tick)."""
+    global _READ
+    from ultron.core.paths import get_config_dir
+
+    path = get_config_dir() / "cloud-keys.env"
+    info = path.stat()
+    mark = (str(path), info.st_mtime_ns, info.st_size)
+    if _READ[0] != mark:
+        text = path.read_text(encoding="utf-8-sig")
+        if abs(time.time() - info.st_mtime) < 2:
+            return text
+        _READ = (mark, text)
+    return _READ[1]
+
+
 def _erased(key: str) -> bool:
     try:
-        from ultron.core.paths import get_config_dir
-
-        text = (get_config_dir() / "cloud-keys.env").read_text(encoding="utf-8-sig")
+        text = _file_text()
     except Exception:  # noqa: BLE001 - no file: nothing was erased
         return False
     found = [v.strip().strip("\"'") for k, s, v in (x.partition("=") for x in text.splitlines()) if s and k.strip() == key]
@@ -44,9 +63,7 @@ def _erased(key: str) -> bool:
 def _from_file(key: str) -> str:
     value = ""
     try:
-        from ultron.core.paths import get_config_dir
-
-        text = (get_config_dir() / "cloud-keys.env").read_text(encoding="utf-8-sig")
+        text = _file_text()
     except Exception:  # noqa: BLE001 - a bad settings folder must not hide its own error
         return ""
     for line in text.splitlines():
