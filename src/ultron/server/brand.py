@@ -41,7 +41,7 @@ _LOOKED: list = [-1e9, ""]
 def _file_text() -> str:
     """The settings file's text, looked at again at most every CALM_S seconds."""
     now = time.monotonic()
-    if now - _LOOKED[0] < CALM_S:
+    if CALM_S and 0 <= now - _LOOKED[0] < CALM_S:
         return _LOOKED[1]
     try:
         text = _fresh_text()

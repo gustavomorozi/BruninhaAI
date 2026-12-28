@@ -6,6 +6,8 @@ import os
 import time
 from pathlib import Path
 
+import pytest
+
 from ultron.server import brand
 
 
@@ -52,5 +54,10 @@ def test_a_bandeja_olha_uma_vez_por_segundo(isolado, monkeypatch):
     assert {brand._from_file("ASSISTANT_COLOR") for _ in range(70)} == {"#111111"} and len(olhadas) == 2
 
 
-def test_quem_grava_ve_na_hora():
+@pytest.mark.parametrize("calma", [0.0, 1.0])
+def test_relogio_que_volta_nao_congela_o_texto(isolado, monkeypatch, calma):
     assert brand.CALM_S == 0  # o servidor grava e lê em seguida
+    monkeypatch.setattr(brand, "CALM_S", calma)
+    monkeypatch.setattr(brand, "_LOOKED", [time.monotonic() + 9999, "ASSISTANT_COLOR=#111111"])
+    _grava(isolado / "cloud-keys.env", "#222222", 60)
+    assert brand._from_file("ASSISTANT_COLOR") == "#222222"

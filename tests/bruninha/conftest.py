@@ -26,9 +26,7 @@ def isolado(monkeypatch, tmp_path):
     rede_proibida.instalar(monkeypatch.setattr)
     from ultron.server import home_assistant_brain as cerebro
 
-    from ultron.server import brand, scripts_temporarios
-
-    monkeypatch.setattr(brand, "CALM_S", 0.0)  # a bandeja aberta num teste não vale no seguinte
+    from ultron.server import scripts_temporarios
 
     monkeypatch.setitem(scripts_temporarios._MAPA, "itens", {})  # sem mapa da casa: quem quiser um, troca
     monkeypatch.setitem(scripts_temporarios._MAPA, "ate", float("inf"))
