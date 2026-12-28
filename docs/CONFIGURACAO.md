@@ -82,6 +82,8 @@ Tabela gerada do catálogo em `src/ultron/server/ajustes.py`. Para atualizar:
 | `HOME_ASSISTANT_FALLBACK_AGENTS` | Assistentes reservas | Tentados em ordem quando o principal falha, separados por vírgula. | texto | vazio | - |
 | `HOME_ASSISTANT_EVENT_LISTENING` | Aviso ao começar a ouvir | Evento enviado ao Home Assistant, para acender luzes. Crie nele uma automação com este evento. | texto | `assistant_listening` | - |
 | `HOME_ASSISTANT_EVENT_DONE` | Aviso ao terminar | Evento enviado no fim da conversa. | texto | `assistant_done` | - |
+| `HOME_ASSISTANT_EVENT_CALLED` | Aviso de conversa começando | Evento enviado quando você chama, por qualquer microfone, para a casa pausar a música. | texto | `assistant_called` | - |
+| `HOME_ASSISTANT_EVENT_FREE` | Aviso de conversa encerrada | Evento enviado depois da resposta falada, para a música voltar. | texto | `assistant_free` | - |
 
 ### Assistente
 

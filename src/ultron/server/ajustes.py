@@ -142,6 +142,12 @@ CATALOGO: tuple[Opcao, ...] = (
           "evento", "casa", "assistant_listening", detalhe=True),
     Opcao("HOME_ASSISTANT_EVENT_DONE", "Aviso ao terminar", "Evento enviado no fim da conversa.",
           "evento", "casa", "assistant_done", detalhe=True),
+    Opcao("HOME_ASSISTANT_EVENT_CALLED", "Aviso de conversa começando",
+          "Evento enviado quando você chama, por qualquer microfone, para a casa pausar a música.",
+          "evento", "casa", "assistant_called", detalhe=True),
+    Opcao("HOME_ASSISTANT_EVENT_FREE", "Aviso de conversa encerrada",
+          "Evento enviado depois da resposta falada, para a música voltar.",
+          "evento", "casa", "assistant_free", detalhe=True),
     # Aparência
     Opcao("ASSISTANT_ORB", "Orbe ao chamar", "Mostra o orbe flutuando quando você chama.", "liga",
           "aparencia", "1"),

@@ -1614,6 +1614,27 @@ class Display:
             raise OSError(error, "PowerSettingRegisterNotification")
 
 
+TALK_GAP_S = 1.5  # between hearing, thinking and speaking there are short silences
+
+
+class Conversation:
+    """Tells the house when a conversation begins and when it is over, whichever microphone
+    heard it (this program's or the window's), so it can pause the music meanwhile."""
+
+    def __init__(self) -> None:
+        self.on, self.last = False, 0.0
+
+    def update(self, talking: bool, now: float) -> None:
+        if talking:
+            self.last = now
+        if talking == self.on or (self.on and now - self.last < TALK_GAP_S):
+            return
+        self.on = talking
+        from ultron.server import home_assistant_brain
+
+        home_assistant_brain.notify_conversation(talking)
+
+
 class ScreenWake:
     """ASSISTANT_SCREEN_WAKE=1: turn a dark display on when called, and off again
     ASSISTANT_SCREEN_OFF_S (15) seconds after the conversation, only if it was dark before
@@ -1690,6 +1711,7 @@ class Widget:
         self.root = tk.Tk()
         self.root.withdraw()
         self.tick, self.wake, self.orb, self.place = 0, ScreenWake(), Orbe(), {}
+        self.conversation = Conversation()
         self.hud, self.heard, self.front, self.looked, self.checked = 0, "", False, 0.0, 0.0
         self._pill_init(tk, user32.GetSystemMetrics(0))
         self._frame()
@@ -1789,6 +1811,7 @@ class Widget:
         )
         talking = app.state in ("hearing", "thinking", "speaking", "follow") or bool(self.heard)
         self.wake.update(app.ready and talking, now)
+        self.conversation.update(app.ready and talking, now)
         if now < app.note[1]:
             look, words = "hearing" if look == "hide" else look, app.note[0]
         if look == "hide" or not app.orb_on():

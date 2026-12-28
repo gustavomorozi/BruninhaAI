@@ -442,23 +442,34 @@ _SENDER = threading.Lock()
 def notify_listening(active: bool, letters: int = 0) -> None:
     """Dispara um evento no HA ao comecar a ouvir (active) e ao terminar, com {"letras": n}.
     Volta na hora e nunca levanta erro; sem HA configurado nao faz nada."""
+    if active:
+        _notify("HOME_ASSISTANT_EVENT_LISTENING", "assistant_listening", {})
+    else:
+        _notify("HOME_ASSISTANT_EVENT_DONE", "assistant_done", {"letras": max(0, int(letters))})
+
+
+def notify_conversation(active: bool) -> None:
+    """Conversa comecou ou acabou (com a resposta ja falada), por qualquer microfone: serve para
+    a casa pausar a musica e depois voltar a tocar."""
+    if active:
+        _notify("HOME_ASSISTANT_EVENT_CALLED", "assistant_called", {})
+    else:
+        _notify("HOME_ASSISTANT_EVENT_FREE", "assistant_free", {})
+
+
+def _notify(key: str, default: str, data: dict) -> None:
     try:
         access = _access()
         if access is None:
             return
-        key, default = (
-            ("HOME_ASSISTANT_EVENT_LISTENING", "assistant_listening")
-            if active
-            else ("HOME_ASSISTANT_EVENT_DONE", "assistant_done")
-        )
         name = brand.setting(key) or default
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name):
             return
         with _SENDER:
             if not any(t.name == "ha-eventos" for t in threading.enumerate()):
                 threading.Thread(target=_send_events, daemon=True, name="ha-eventos").start()
-        _EVENTS.put_nowait((*access, name, {} if active else {"letras": max(0, int(letters))}))
-    except Exception as exc:  # noqa: BLE001 - um aviso de luz nunca atrapalha a voz
+        _EVENTS.put_nowait((*access, name, data))
+    except Exception as exc:  # noqa: BLE001 - um aviso nunca atrapalha a voz
         logger.warning("Aviso ao HA nao enviado (%s)", type(exc).__name__)
 
 

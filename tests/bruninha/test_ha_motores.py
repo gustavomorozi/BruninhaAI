@@ -152,3 +152,33 @@ def test_stt_do_ha_e_reserva(ha, monkeypatch):
     assert "segredo" not in str(ha_assist.engines())
     monkeypatch.setenv("HOME_ASSISTANT_STT", "0")
     assert ha_assist.transcribe(_wav()) is None
+
+
+def test_aviso_de_conversa_tem_nomes_proprios(ha, monkeypatch):
+    ha.configurar()
+    cerebro.notify_conversation(True)
+    monkeypatch.setenv("HOME_ASSISTANT_EVENT_FREE", "pode_tocar")
+    cerebro.notify_conversation(False)
+    cerebro._EVENTS.join()
+    assert [(u.rsplit("/", 1)[1], k["json"]) for u, k in ha.chamadas] == [
+        ("assistant_called", {}), ("pode_tocar", {})]
+
+
+def test_conversa_avisa_uma_vez_no_comeco_e_uma_no_fim(monkeypatch):
+    from ultron.ultron_desktop import Conversation
+
+    avisos = []
+    monkeypatch.setattr(cerebro, "notify_conversation", avisos.append)
+    c = Conversation()
+    c.update(False, 0.0)
+    assert avisos == []
+    c.update(True, 1.0)
+    c.update(True, 1.2)
+    assert avisos == [True]
+    c.update(False, 1.4)  # o buraco entre ouvir, pensar e falar
+    c.update(True, 2.0)
+    c.update(False, 3.0)
+    assert avisos == [True]
+    c.update(False, 4.0)
+    c.update(False, 9.0)
+    assert avisos == [True, False]
