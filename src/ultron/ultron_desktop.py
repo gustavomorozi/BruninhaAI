@@ -2165,6 +2165,7 @@ def main() -> None:
             open_hud()
             time.sleep(3)
         return
+    brand.CALM_S = 1.0  # this process only reads the settings, many times a second
     try:  # draw the orb at real pixels (sharp) instead of letting Windows stretch it
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:

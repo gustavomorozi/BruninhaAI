@@ -32,9 +32,26 @@ def setting(key: str) -> str:
 
 
 _READ: tuple = (None, "")  # the settings file as last read: what it was, and its text
+# Seconds a process may go without looking at the file at all. 0 where it is also written (the
+# server); the tray, that only reads it, sets 1: even asking "did it change?" costs the disk.
+CALM_S = 0.0
+_LOOKED: list = [-1e9, ""]
 
 
 def _file_text() -> str:
+    """The settings file's text, looked at again at most every CALM_S seconds."""
+    now = time.monotonic()
+    if now - _LOOKED[0] < CALM_S:
+        return _LOOKED[1]
+    try:
+        text = _fresh_text()
+    except OSError:  # no file yet: the same as an empty one
+        text = ""
+    _LOOKED[:] = [now, text]
+    return text
+
+
+def _fresh_text() -> str:
     """cloud-keys.env. The tray asks for names and options many times a second, so the file
     is read again only when it changed (or did a moment ago: two writes can share a clock tick)."""
     global _READ
