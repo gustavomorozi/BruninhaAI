@@ -568,12 +568,13 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
                     handlers[signum] = previous
         owner.register()
         if not _wait_for_port(
-            # Cold vite at login (next to OmniRoute + server start) can need >20 s.
+            # Cold vite at login (next to OmniRoute + server start) can need >20 s; minutes on a
+            # weak PC while the antivirus scans. Giving up leaves no window until a restart.
             process,
             "127.0.0.1",
             frontend_port,
             on_poll=owner.refresh,
-            timeout=90,
+            timeout=600,
         ):
             raise click.ClickException(
                 "The graphical frontend did not start on the requested port."
