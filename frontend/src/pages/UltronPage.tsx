@@ -2057,6 +2057,7 @@ export function UltronPage() {
     let lento: number | undefined;
     let ultimaVoz = performance.now();
     let ultimoQuadro = 0;
+    let figuraParada = '';
     const raiz = canvas.closest('.jv');
     const frame = (t: number) => {
       cancelAnimationFrame(raf); // the background ticker may call this too
@@ -2111,6 +2112,11 @@ export function UltronPage() {
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const size = canvas.clientWidth;
+      // PC fraco sem ninguém falando: a figura fica como está. A escuta segue acima, e
+      // qualquer voz, cor ou tamanho novo volta a desenhar.
+      const figura = `${corAtual()} ${size} ${dpr} ${lookRef.current}`;
+      if (leve && parada && figura === figuraParada) return;
+      figuraParada = parada ? figura : '';
       if (canvas.width !== Math.round(size * dpr)) {
         canvas.width = canvas.height = Math.round(size * dpr);
       }
