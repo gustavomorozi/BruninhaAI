@@ -56,7 +56,7 @@ import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMar
 import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, SO_NOME_DEPOIS_MS, tocarSomDoNome } from '../lib/somNome';
 import { anotaEscuta, gravaVoz, recorta, type Trecho } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
-import { definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
+import { contaComoConversa, definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
 import { aoMudarCasa, permitido } from '../lib/ajustes';
 
@@ -2056,6 +2056,7 @@ export function UltronPage() {
     const desenharViva = criarViva();
     let lento: number | undefined;
     let ultimaVoz = performance.now();
+    let ultimaConversa = ultimaVoz;
     let ultimoQuadro = 0;
     let figuraParada = '';
     const raiz = canvas.closest('.jv');
@@ -2063,10 +2064,11 @@ export function UltronPage() {
       cancelAnimationFrame(raf); // the background ticker may call this too
       window.clearTimeout(lento);
       // parada: ~12 quadros por segundo e animações do CSS congeladas; com voz, volta ao normal
-      const parada = estaParada(phaseRef.current, t - ultimaVoz);
+      const parada = estaParada(phaseRef.current, t - (leve ? ultimaConversa : ultimaVoz));
       raiz?.toggleAttribute('data-parada', parada);
       raiz?.toggleAttribute('data-leve', leve);
-      if (parada) lento = window.setTimeout(() => frame(performance.now()), QUADRO_PARADO_MS);
+      // com barulho no ambiente a escuta segue rápida, só que sem desenhar
+      if (parada) lento = window.setTimeout(() => frame(performance.now()), t - ultimaVoz > 1500 ? QUADRO_PARADO_MS : 30);
       else raf = requestAnimationFrame(frame);
       // PC fraco: 30 quadros estáveis; esperando o nome, metade disso
       const calma = (phaseRef.current === 'idle' || phaseRef.current === 'listening') && t - ultimaVoz > 1500;
@@ -2105,7 +2107,11 @@ export function UltronPage() {
       const target = p === 'speaking' ? speakingLevel : p === 'listening' ? micLevel * 6 : 0;
       levelRef.current += (Math.min(target, 1) - levelRef.current) * 0.25;
       const lvl = levelRef.current;
-      if (p === 'thinking' || p === 'speaking' || micLevel > (THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018)) ultimaVoz = t;
+      if (p === 'thinking' || p === 'speaking' || micLevel > (THRESHOLDS[settingsRef.current.sensitivity - 1] ?? 0.018)) {
+        ultimaVoz = t;
+        const prazo = Math.max(awakeRef.current, confirmaRef.current, perguntaRef.current);
+        if (contaComoConversa(p, settingsRef.current.wakeWord, chamadoRef.current || Date.now() < prazo)) ultimaConversa = t;
+      }
       if (document.hidden) return; // coberta ou tela apagada: nada a desenhar (a escuta segue acima)
       // Home Assistant na frente: só a versão pequena
       if (casaRef.current) return desenharViva(t, p, lvl, vivaRef.current, ondaRef.current, corAtual());

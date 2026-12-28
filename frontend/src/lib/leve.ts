@@ -37,3 +37,8 @@ export const QUADRO_PARADO_MS = 80; // ~12 quadros por segundo
 
 export const estaParada = (fase: string, semVozMs: number): boolean =>
   (fase === 'idle' || fase === 'listening') && semVozMs >= PARADA_APOS_MS;
+
+/** Esperando o nome, som no microfone é música, TV ou conversa dos outros: não conta. Contando,
+ *  a tela nunca repousava num cômodo com barulho e mantinha o PC fraco quente. */
+export const contaComoConversa = (fase: string, pedeNome: boolean, chamada: boolean): boolean =>
+  fase === 'thinking' || fase === 'speaking' || !pedeNome || chamada;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { estaParada } from './leve';
+import { contaComoConversa, estaParada } from './leve';
 
 describe('tela parada', () => {
   it('20 s sem voz, ouvindo ou em espera', () => {
@@ -11,5 +11,17 @@ describe('tela parada', () => {
   it('pensando e falando seguem fluidos', () => {
     expect(estaParada('thinking', 60_000)).toBe(false);
     expect(estaParada('speaking', 60_000)).toBe(false);
+  });
+});
+
+describe('barulho no ambiente', () => {
+  it('esperando o nome, música ou TV não seguram a tela acordada', () => {
+    expect(contaComoConversa('listening', true, false)).toBe(false);
+  });
+  it('chamada, falando, pensando ou sem palavra de chamada, conta', () => {
+    expect(contaComoConversa('listening', true, true)).toBe(true);
+    expect(contaComoConversa('listening', false, false)).toBe(true);
+    expect(contaComoConversa('thinking', true, false)).toBe(true);
+    expect(contaComoConversa('speaking', true, false)).toBe(true);
   });
 });
