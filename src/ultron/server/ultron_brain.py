@@ -3439,6 +3439,35 @@ def ultron_listening(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     return {"desligada": mic_off()}
 
 
+_CHAMADA: dict[str, int] = {"n": 0}  # quantas vezes um botão de fora chamou
+_CHAMADA_ESPERA = 20.0
+
+
+@ultron_router.post("/v1/ultron/chamar")
+def ultron_call(request: Request) -> dict[str, Any]:
+    """Um botão deste PC (controle remoto, atalho) faz o papel do nome. Não liga o microfone desligado."""
+    _check(request)
+    _local_only(request)
+    if mic_off():
+        return {"ok": False, "motivo": "escuta desligada"}
+    _CHAMADA["n"] += 1
+    _acorda_tela()
+    return {"ok": True}
+
+
+@ultron_router.get("/v1/ultron/chamada")
+async def ultron_wait_call(request: Request, visto: int = -1) -> dict[str, int]:
+    """A tela espera aqui até chamarem: responde na hora, sem ficar perguntando."""
+    _check(request)
+    _local_only(request)
+    fim = time.monotonic() + _CHAMADA_ESPERA
+    while visto == _CHAMADA["n"] and time.monotonic() < fim:
+        if await request.is_disconnected():
+            break
+        await asyncio.sleep(0.1)
+    return {"n": _CHAMADA["n"]}
+
+
 _TELA: dict[str, Any] = {"acesa": True, "at": 0.0}  # o monitor, contado pelo programa da bandeja
 
 

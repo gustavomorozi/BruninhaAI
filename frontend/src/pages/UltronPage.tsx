@@ -53,6 +53,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
+import { esperaChamadas } from '../lib/chamada';
 import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, SO_NOME_DEPOIS_MS, tocarSomDoNome } from '../lib/somNome';
 import { anotaEscuta, gravaVoz, recorta, type Trecho } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
@@ -1821,6 +1822,25 @@ export function UltronPage() {
     orbBeat('wakeAt');
     if (phaseRef.current === 'idle') resume();
   };
+
+  // Botão de fora (controle remoto, atalho): vale como dizer o nome. Escuta desligada continua desligada.
+  const chamadaRef = useRef<() => void>(() => undefined);
+  chamadaRef.current = () => {
+    if (onPhone() || surdaRef.current || !streamRef.current || tourRef.current !== null) return;
+    if (phaseRef.current === 'thinking' || phaseRef.current === 'speaking') interrupt();
+    awakeRef.current = Date.now() + SO_NOME_DEPOIS_MS;
+    setAwakeUntil(awakeRef.current);
+    avisaQueOuviu();
+    orbBeat('wakeAt');
+    if (phaseRef.current !== 'listening') resume();
+  };
+  useEffect(() => {
+    if (onPhone()) return;
+    return esperaChamadas(
+      (visto, signal) => fetch(`${hub()}/v1/ultron/chamada?visto=${visto}`, { headers: authHeaders(), signal }),
+      () => chamadaRef.current(),
+    );
+  }, []);
 
   // Nunca fica presa num pedido: sem progresso (resposta ou áudio que não termina), volta a ouvir.
   useEffect(() => {

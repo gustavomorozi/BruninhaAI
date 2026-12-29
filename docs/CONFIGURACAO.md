@@ -52,6 +52,17 @@ Trocar de casa: o endereço novo pede uma chave nova, porque a antiga nunca é m
 A tela, a voz e os comandos passam a usar o endereço novo na hora. O satélite, que é um programa à parte,
 lê o endereço ao abrir.
 
+## Chamar por um botão
+
+Um botão de fora (controle remoto, tecla de atalho, outro programa deste PC) pode fazer o papel do nome:
+
+```
+curl -X POST http://127.0.0.1:8000/v1/ultron/chamar
+```
+
+Ela dá o toque de "entendi" e ouve o pedido por alguns segundos, sem precisar do nome. Se estiver falando, para e ouve.
+Só funciona a partir deste PC e com a escuta ligada: o botão não religa um microfone desligado.
+
 ## Pronúncia
 
 Quando a voz lê uma palavra errado, escreva como ela deve soar em **Voz e ouvido > Pronúncia**. Cada linha tem
