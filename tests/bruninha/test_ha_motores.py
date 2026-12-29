@@ -208,3 +208,10 @@ def test_midia_que_a_casa_nao_achou_fica_com_o_pc(fila):
 def test_midia_sem_resposta_da_casa_nao_mexe_no_pc(fila):
     fila.respostas[:] = [httpx.ReadTimeout("x")]
     assert cerebro.ask("c", "pausar música") == cerebro.NO_ANSWER
+
+
+def test_espera_a_casa_terminar_antes_de_desistir(fila):
+    """Ligar a TV e trocar a entrada leva uns 15 s, e a casa só confirma depois de feito."""
+    fila.respostas[:] = [fala("Troquei a TV para a Android TV.")]
+    assert cerebro.ask("c", "trocar a entrada da TV para Android TV") == "Troquei a TV para a Android TV."
+    assert fila.chamadas[0][1]["timeout"].read >= 20 and fila.chamadas[0][1]["timeout"].connect <= 3
