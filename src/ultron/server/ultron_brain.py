@@ -3439,6 +3439,97 @@ def ultron_listening(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     return {"desligada": mic_off()}
 
 
+# n: quantas vezes um botão de fora chamou; fora: a fala vem do microfone dele; som: qual a última fala entregue
+# resposta: quantas falas dele já foram respondidas; segundos: por quanto tempo ela espera a continuação
+_CHAMADA: dict[str, Any] = {"n": 0, "fora": False, "som": 0, "wav": b"", "resposta": 0, "segundos": 0.0}
+_CHAMADA_ESPERA = 20.0
+
+
+@ultron_router.post("/v1/ultron/chamar")
+def ultron_call(request: Request, microfone: bool = False) -> dict[str, Any]:
+    """Um botão deste PC (controle remoto, atalho) faz o papel do nome. Não liga o microfone desligado.
+
+    microfone=true: quem aperta fala no microfone do próprio controle, e o som chega em /chamar/som."""
+    _check(request)
+    _local_only(request)
+    if mic_off():
+        return {"ok": False, "motivo": "escuta desligada"}
+    _CHAMADA.update(n=_CHAMADA["n"] + 1, fora=microfone, wav=b"")
+    _acorda_tela()
+    return {"ok": True}
+
+
+@ultron_router.post("/v1/ultron/chamar/som")
+async def ultron_call_audio(request: Request, rate: int = 16000) -> dict[str, Any]:
+    """A fala gravada pelo controle que chamou: PCM 16 bits mono. Vazio quer dizer que ninguém falou."""
+    _check(request)
+    _local_only(request)
+    if not 8000 <= rate <= 48000:
+        raise HTTPException(status_code=400, detail="bad rate")
+    som = bytearray()
+    async for parte in request.stream():
+        som += parte
+        if len(som) > rate * 2 * 25:
+            raise HTTPException(status_code=413, detail="Clip too long")
+    if mic_off() or not _CHAMADA["fora"]:
+        return {"ok": False, "motivo": "ninguém chamou"}
+    import io
+    import wave
+
+    saida = io.BytesIO()
+    with wave.open(saida, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(bytes(som[: len(som) // 2 * 2]))
+    _CHAMADA.update(som=_CHAMADA["som"] + 1, fora=False, wav=saida.getvalue() if som else b"")
+    return {"ok": True, "resposta": _CHAMADA["resposta"]}
+
+
+@ultron_router.post("/v1/ultron/chamada/continua")
+def ultron_call_answered(request: Request, segundos: float = 0) -> dict[str, Any]:
+    """A tela respondeu a fala do controle; segundos > 0: ela perguntou algo e espera a continuação."""
+    _check(request)
+    _local_only(request)
+    _CHAMADA.update(resposta=_CHAMADA["resposta"] + 1, segundos=min(max(segundos, 0.0), 60.0))
+    return {"ok": True}
+
+
+@ultron_router.get("/v1/ultron/chamar/continua")
+async def ultron_wait_answer(request: Request, visto: int) -> dict[str, Any]:
+    """O controle espera aqui a resposta, para ouvir a continuação pelo microfone dele também."""
+    _check(request)
+    _local_only(request)
+    fim = time.monotonic() + _CHAMADA_ESPERA
+    while visto == _CHAMADA["resposta"] and time.monotonic() < fim:
+        if await request.is_disconnected():
+            break
+        await asyncio.sleep(0.1)
+    return {k: _CHAMADA[k] for k in ("resposta", "segundos")}
+
+
+@ultron_router.get("/v1/ultron/chamada/som")
+def ultron_get_call_audio(request: Request) -> Response:
+    """A tela busca a fala uma vez só; ela não fica guardada."""
+    _check(request)
+    _local_only(request)
+    wav, _CHAMADA["wav"] = _CHAMADA["wav"], b""
+    return Response(content=wav, media_type="audio/wav")
+
+
+@ultron_router.get("/v1/ultron/chamada")
+async def ultron_wait_call(request: Request, visto: int = -1, som: int = -1) -> dict[str, Any]:
+    """A tela espera aqui até chamarem: responde na hora, sem ficar perguntando."""
+    _check(request)
+    _local_only(request)
+    fim = time.monotonic() + _CHAMADA_ESPERA
+    while visto == _CHAMADA["n"] and som in (-1, _CHAMADA["som"]) and time.monotonic() < fim:
+        if await request.is_disconnected():
+            break
+        await asyncio.sleep(0.1)
+    return {k: _CHAMADA[k] for k in ("n", "fora", "som")}
+
+
 _TELA: dict[str, Any] = {"acesa": True, "at": 0.0}  # o monitor, contado pelo programa da bandeja
 
 

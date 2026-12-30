@@ -52,6 +52,32 @@ Trocar de casa: o endereço novo pede uma chave nova, porque a antiga nunca é m
 A tela, a voz e os comandos passam a usar o endereço novo na hora. O satélite, que é um programa à parte,
 lê o endereço ao abrir.
 
+## Chamar por um botão
+
+Um botão de fora (controle remoto, tecla de atalho, outro programa deste PC) pode fazer o papel do nome:
+
+```
+curl -X POST http://127.0.0.1:8000/v1/ultron/chamar
+```
+
+Ela dá o toque de "entendi" e ouve o pedido por alguns segundos, sem precisar do nome. Se estiver falando, para e ouve.
+Só funciona a partir deste PC e com a escuta ligada: o botão não religa um microfone desligado.
+
+Se o controle tem microfone próprio, o programa dele chama com `?microfone=true` e depois entrega a fala. Enquanto
+espera (até 20 segundos), ela não ouve pelo microfone da tela:
+
+```
+curl -X POST "http://127.0.0.1:8000/v1/ultron/chamar?microfone=true"
+curl -X POST "http://127.0.0.1:8000/v1/ultron/chamar/som?rate=16000" --data-binary @fala.pcm
+```
+
+O som é PCM de 16 bits, mono, com até 25 segundos. Mandar vazio quer dizer que ninguém falou. A tela busca a fala uma
+vez e ela não fica guardada. A conferência da sua voz, se ligada, vale também para ela.
+
+A continuação também pode vir do controle. `/chamar/som` devolve um número em `resposta`; peça
+`GET /v1/ultron/chamar/continua?visto=<número>` (espera até 20 segundos; repita se o número não mudou). Se vier
+`segundos` maior que zero, ela perguntou algo: chame de novo com `?microfone=true` e mande a fala.
+
 ## Pronúncia
 
 Quando a voz lê uma palavra errado, escreva como ela deve soar em **Voz e ouvido > Pronúncia**. Cada linha tem
