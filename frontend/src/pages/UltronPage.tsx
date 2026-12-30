@@ -147,6 +147,7 @@ const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
 const HISTORY_LIMIT = 12;
+const FORA_MS = 20000; // quanto a tela espera a fala que vem do microfone de um controle
 const LIMPO_KEY = 'bruninha.transcricaoLimpa'; // hora (s) do último Limpar
 const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
 /** Regex que cita o nome do assistente: refeita quando a marca muda. Compara com e sem acento. */
@@ -1598,7 +1599,9 @@ export function UltronPage() {
     },
     [interrupt, orbBeat, respond, resume],
   );
-  heardRef.current = (said) => void handleHeard(said);
+  // enquanto a fala vem do microfone de um controle, o desta tela não responde junto
+  const foraRef = useRef(0);
+  heardRef.current = (said) => void (Date.now() < foraRef.current ? resume() : handleHeard(said));
   bargeRef.current = () => {
     interrupt();
     resume();
@@ -1610,7 +1613,7 @@ export function UltronPage() {
     const meu = runIdRef.current; // se for interrompido no meio, esta fala é descartada
     const blob = await stopRecorder();
     console.info('[ultron] utterance recorded:', blob?.size ?? 0, 'bytes');
-    if (!blob || blob.size < 2000) return resume();
+    if (!blob || blob.size < 2000 || Date.now() < foraRef.current) return resume();
     try {
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
       const { text } = await transcribeAudio(blob, 'utterance.webm');
@@ -1824,21 +1827,51 @@ export function UltronPage() {
   };
 
   // Botão de fora (controle remoto, atalho): vale como dizer o nome. Escuta desligada continua desligada.
-  const chamadaRef = useRef<() => void>(() => undefined);
-  chamadaRef.current = () => {
+  const chamadaRef = useRef<(fora: boolean) => void>(() => undefined);
+  chamadaRef.current = (fora) => {
     if (onPhone() || surdaRef.current || !streamRef.current || tourRef.current !== null) return;
     if (phaseRef.current === 'thinking' || phaseRef.current === 'speaking') interrupt();
     awakeRef.current = Date.now() + SO_NOME_DEPOIS_MS;
     setAwakeUntil(awakeRef.current);
     avisaQueOuviu();
     orbBeat('wakeAt');
+    foraRef.current = fora ? Date.now() + FORA_MS : 0;
     if (phaseRef.current !== 'listening') resume();
+  };
+  const falaDeForaRef = useRef<() => Promise<void>>(async () => undefined);
+  falaDeForaRef.current = async () => {
+    if (Date.now() >= foraRef.current || surdaRef.current) return; // a tela não aceitou esta chamada
+    let entrou = false;
+    try {
+      const r = await fetch(`${hub()}/v1/ultron/chamada/som`, { headers: authHeaders() });
+      const blob = await r.blob();
+      if (!r.ok || blob.size < 2000) return; // ninguém falou
+      go('thinking');
+      const meu = runIdRef.current;
+      const { text } = await transcribeAudio(blob, 'controle.wav', settingsRef.current.lang.slice(0, 2));
+      const said = semAviso((text || '').trim());
+      const owner = await isOwnerBlob(blob);
+      if (meu !== runIdRef.current) return;
+      if (said && !owner.owner && !STOP_WORDS.test(said)) return say({ role: 'system', text: ignoredNote(said, owner) });
+      awakeRef.current = Date.now() + SO_NOME_DEPOIS_MS; // o botão já fez o papel do nome
+      entrou = true;
+      foraRef.current = 0;
+      go('listening'); // a fala entra como qualquer outra
+      await handleHeard(said);
+    } catch (e) {
+      orbBeat('errorAt');
+      say({ role: 'system', text: `Não entendi: ${(e as Error).message}` });
+    } finally {
+      foraRef.current = 0;
+      if (!entrou) resume();
+    }
   };
   useEffect(() => {
     if (onPhone()) return;
     return esperaChamadas(
-      (visto, signal) => fetch(`${hub()}/v1/ultron/chamada?visto=${visto}`, { headers: authHeaders(), signal }),
-      () => chamadaRef.current(),
+      (visto, som, signal) => fetch(`${hub()}/v1/ultron/chamada?visto=${visto}&som=${som}`, { headers: authHeaders(), signal }),
+      (fora) => chamadaRef.current(fora),
+      () => void falaDeForaRef.current(),
     );
   }, []);
 

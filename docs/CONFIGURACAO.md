@@ -63,6 +63,17 @@ curl -X POST http://127.0.0.1:8000/v1/ultron/chamar
 Ela dá o toque de "entendi" e ouve o pedido por alguns segundos, sem precisar do nome. Se estiver falando, para e ouve.
 Só funciona a partir deste PC e com a escuta ligada: o botão não religa um microfone desligado.
 
+Se o controle tem microfone próprio, o programa dele chama com `?microfone=true` e depois entrega a fala. Enquanto
+espera (até 20 segundos), ela não ouve pelo microfone da tela:
+
+```
+curl -X POST "http://127.0.0.1:8000/v1/ultron/chamar?microfone=true"
+curl -X POST "http://127.0.0.1:8000/v1/ultron/chamar/som?rate=16000" --data-binary @fala.pcm
+```
+
+O som é PCM de 16 bits, mono, com até 25 segundos. Mandar vazio quer dizer que ninguém falou. A tela busca a fala uma
+vez e ela não fica guardada. A conferência da sua voz, se ligada, vale também para ela.
+
 ## Pronúncia
 
 Quando a voz lê uma palavra errado, escreva como ela deve soar em **Voz e ouvido > Pronúncia**. Cada linha tem
