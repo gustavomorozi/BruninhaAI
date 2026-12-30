@@ -74,6 +74,10 @@ curl -X POST "http://127.0.0.1:8000/v1/ultron/chamar/som?rate=16000" --data-bina
 O som é PCM de 16 bits, mono, com até 25 segundos. Mandar vazio quer dizer que ninguém falou. A tela busca a fala uma
 vez e ela não fica guardada. A conferência da sua voz, se ligada, vale também para ela.
 
+A continuação também pode vir do controle. `/chamar/som` devolve um número em `resposta`; peça
+`GET /v1/ultron/chamar/continua?visto=<número>` (espera até 20 segundos; repita se o número não mudou). Se vier
+`segundos` maior que zero, ela perguntou algo: chame de novo com `?microfone=true` e mande a fala.
+
 ## Pronúncia
 
 Quando a voz lê uma palavra errado, escreva como ela deve soar em **Voz e ouvido > Pronúncia**. Cada linha tem

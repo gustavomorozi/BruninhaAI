@@ -3440,7 +3440,8 @@ def ultron_listening(request: Request, body: dict[str, Any]) -> dict[str, Any]:
 
 
 # n: quantas vezes um botão de fora chamou; fora: a fala vem do microfone dele; som: qual a última fala entregue
-_CHAMADA: dict[str, Any] = {"n": 0, "fora": False, "som": 0, "wav": b""}
+# resposta: quantas falas dele já foram respondidas; segundos: por quanto tempo ela espera a continuação
+_CHAMADA: dict[str, Any] = {"n": 0, "fora": False, "som": 0, "wav": b"", "resposta": 0, "segundos": 0.0}
 _CHAMADA_ESPERA = 20.0
 
 
@@ -3482,7 +3483,29 @@ async def ultron_call_audio(request: Request, rate: int = 16000) -> dict[str, An
         w.setframerate(rate)
         w.writeframes(bytes(som[: len(som) // 2 * 2]))
     _CHAMADA.update(som=_CHAMADA["som"] + 1, fora=False, wav=saida.getvalue() if som else b"")
+    return {"ok": True, "resposta": _CHAMADA["resposta"]}
+
+
+@ultron_router.post("/v1/ultron/chamada/continua")
+def ultron_call_answered(request: Request, segundos: float = 0) -> dict[str, Any]:
+    """A tela respondeu a fala do controle; segundos > 0: ela perguntou algo e espera a continuação."""
+    _check(request)
+    _local_only(request)
+    _CHAMADA.update(resposta=_CHAMADA["resposta"] + 1, segundos=min(max(segundos, 0.0), 60.0))
     return {"ok": True}
+
+
+@ultron_router.get("/v1/ultron/chamar/continua")
+async def ultron_wait_answer(request: Request, visto: int) -> dict[str, Any]:
+    """O controle espera aqui a resposta, para ouvir a continuação pelo microfone dele também."""
+    _check(request)
+    _local_only(request)
+    fim = time.monotonic() + _CHAMADA_ESPERA
+    while visto == _CHAMADA["resposta"] and time.monotonic() < fim:
+        if await request.is_disconnected():
+            break
+        await asyncio.sleep(0.1)
+    return {k: _CHAMADA[k] for k in ("resposta", "segundos")}
 
 
 @ultron_router.get("/v1/ultron/chamada/som")

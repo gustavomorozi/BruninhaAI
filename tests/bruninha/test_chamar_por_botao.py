@@ -14,7 +14,7 @@ from ultron.server import ultron_brain
 
 @pytest.fixture
 def cliente(isolado, monkeypatch):
-    monkeypatch.setattr(ultron_brain, "_CHAMADA", {"n": 0, "fora": False, "som": 0, "wav": b""})
+    monkeypatch.setattr(ultron_brain, "_CHAMADA", {"n": 0, "fora": False, "som": 0, "wav": b"", "resposta": 0, "segundos": 0.0})
     monkeypatch.setattr(ultron_brain, "_CHAMADA_ESPERA", 0.3)
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
@@ -45,6 +45,8 @@ def test_pagina_de_fora_nao_chama(cliente, extra):
     assert ultron_brain._CHAMADA["n"] == 0
     assert cliente.post("/v1/ultron/chamar/som", headers=extra, content=b"x").status_code == 403
     assert cliente.get("/v1/ultron/chamada/som", headers=extra).status_code == 403
+    assert cliente.post("/v1/ultron/chamada/continua?segundos=9", headers=extra).status_code == 403
+    assert cliente.get("/v1/ultron/chamar/continua?visto=0", headers=extra).status_code == 403
 
 
 def test_fala_do_microfone_do_controle_chega_uma_vez(cliente):
@@ -68,3 +70,15 @@ def test_escuta_desligada_tambem_recusa_a_fala(cliente):
     cliente.post("/v1/ultron/chamar?microfone=true")
     cliente.post("/v1/ultron/escuta", json={"desligada": True})
     assert cliente.post("/v1/ultron/chamar/som", content=bytes(3200)).json()["ok"] is False
+
+
+def test_controle_sabe_se_ela_espera_a_continuacao(cliente, monkeypatch):
+    cliente.post("/v1/ultron/chamar?microfone=true")
+    visto = cliente.post("/v1/ultron/chamar/som", content=bytes(3200)).json()["resposta"]
+    espera = f"/v1/ultron/chamar/continua?visto={visto}"
+    assert cliente.get(espera).json()["resposta"] == visto  # ainda sem resposta
+    monkeypatch.setattr(ultron_brain, "_CHAMADA_ESPERA", 10)
+    threading.Timer(0.3, lambda: cliente.post("/v1/ultron/chamada/continua?segundos=20")).start()
+    assert cliente.get(espera).json() == {"resposta": visto + 1, "segundos": 20.0}
+    cliente.post("/v1/ultron/chamada/continua")
+    assert cliente.get(espera).json() == {"resposta": visto + 2, "segundos": 0.0}

@@ -31,3 +31,9 @@ export function esperaChamadas(
   })();
   return () => fim.abort();
 }
+
+/** Por quantos segundos ela ainda espera a continuação, para o controle ouvir de novo; 0 = conversa encerrada. */
+export function segundosDeContinuacao(fase: string, ate: number, agora: number): number {
+  const s = (ate - agora) / 1000;
+  return fase === 'listening' && s >= 1.5 ? Math.round(s) : 0;
+}

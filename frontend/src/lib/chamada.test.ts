@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { esperaChamadas } from './chamada';
+import { esperaChamadas, segundosDeContinuacao } from './chamada';
 
 const roda = async (respostas: (number | 'erro')[]) => {
   const chamou = vi.fn();
@@ -60,4 +60,11 @@ it('avisa quando a fala do microfone do controle chega, uma vez por fala', async
   });
   parar();
   expect(passos).toEqual(['chamou de fora', 'falou', 'chamou']);
+});
+
+it('só pede continuação ao controle se ela ainda estiver esperando', () => {
+  expect(segundosDeContinuacao('listening', 21000, 1000)).toBe(20);
+  expect(segundosDeContinuacao('listening', 2000, 1000)).toBe(0);
+  expect(segundosDeContinuacao('listening', 0, 1000)).toBe(0);
+  expect(segundosDeContinuacao('speaking', 21000, 1000)).toBe(0);
 });

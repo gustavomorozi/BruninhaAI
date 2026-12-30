@@ -53,7 +53,7 @@ import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { chamou, falarNome, getMarca, nomesDeAtivacao, pedido, semAcento, useMarca } from '../lib/marca';
-import { esperaChamadas } from '../lib/chamada';
+import { esperaChamadas, segundosDeContinuacao } from '../lib/chamada';
 import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, SO_NOME_DEPOIS_MS, tocarSomDoNome } from '../lib/somNome';
 import { anotaEscuta, gravaVoz, recorta, type Trecho } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
@@ -1858,6 +1858,10 @@ export function UltronPage() {
       foraRef.current = 0;
       go('listening'); // a fala entra como qualquer outra
       await handleHeard(said);
+      // O pedido veio do controle: se ela espera uma continuação, ela também vem de lá.
+      const ate = Math.max(awakeRef.current, confirmaRef.current, perguntaRef.current);
+      const segundos = segundosDeContinuacao(phaseRef.current, ate, Date.now());
+      void fetch(`${hub()}/v1/ultron/chamada/continua?segundos=${segundos}`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
     } catch (e) {
       orbBeat('errorAt');
       say({ role: 'system', text: `Não entendi: ${(e as Error).message}` });
