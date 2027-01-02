@@ -671,6 +671,17 @@ def _skip_dead_omniroute(url: str, headers: dict[str, str]) -> bool:
     )
 
 
+class _EmptyAnswer(Exception):
+    """The model ended without text or a tool call (e.g. it spent every token
+    thinking): the next model or the local one takes over."""
+
+
+def _takes_effort(url: str, headers: dict[str, str]) -> bool:
+    """OmniRoute takes reasoning_effort. Of the providers, only NVIDIA gets it: without
+    "none" its Nemotron thinks through the whole token limit and says nothing."""
+    return not headers or "integrate.api.nvidia.com" in url
+
+
 def _no_model() -> str:
     """Said when neither the cloud nor this PC's model answered."""
     return _pt(
@@ -767,7 +778,7 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
     if _skip_dead_omniroute(url, headers):
         return _local(messages)
     body: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": 700}
-    if not headers:  # OmniRoute; providers differ on reasoning_effort, so only there
+    if _takes_effort(url, headers):
         body["reasoning_effort"] = "none"
     if tools:
         body["tools"] = _tools()
@@ -787,7 +798,10 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
             _OMNIROUTE_DOWN_UNTIL = 0.0
         data = r.json()
         _BRAIN.update(model=data.get("model", ""), ms=int((time.time() - t) * 1000))
-        return data["choices"][0]["message"]
+        message = data["choices"][0]["message"]
+        if not (message.get("content") or "").strip() and not message.get("tool_calls"):
+            raise _EmptyAnswer(model)
+        return message
     except Exception as exc:
         if (
             not headers
@@ -833,7 +847,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
         "stream": True,
         "tools": _tools(own_browser),
     }
-    if headers:  # a provider directly: some reject reasoning_effort
+    if not _takes_effort(url, headers):  # a provider directly: some reject it
         body.pop("reasoning_effort")
         if "api.openai.com" in url:  # OpenAI's GPT-6 models refuse a temperature
             body.pop("temperature")
@@ -887,9 +901,11 @@ def _chat_stream(  # -> Generator[str, None, dict]
                     )
                     slot["function"]["arguments"] += fn.get("arguments") or ""
         guard.ok()
+        if not content.strip() and not calls:
+            raise _EmptyAnswer(model_id)  # nothing was sent: another model may answer
     except Exception as exc:
         caminho.fecha(step, "erro")
-        if guard is not None:
+        if guard is not None and not isinstance(exc, _EmptyAnswer):  # the provider is up
             guard.fail(exc)
         if content or calls:
             raise
