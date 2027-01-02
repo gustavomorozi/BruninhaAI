@@ -2284,7 +2284,7 @@ export function UltronPage() {
         palco.render({
           t: t / 1000, dt, abre: cena.abre, nivel: p === 'idle' ? 0 : lvl, atividade: p === 'thinking' ? 1 : p === 'speaking' ? 0.45 : 0.05,
           pan: -0.5 + cena.desenho * 0.8, desenho: cena.desenho, aceso: cena.aceso, erro: cena.erro, impacto, jato: ini?.jato, bola: ini?.bola,
-          casa: { x: (cx.left + cx.width / 2 - fundo.left) / fundo.width, y: (cx.top + cx.height / 2 - fundo.top) / fundo.height, raio: (cx.height * 0.345) / fundo.height },
+          casa: { x: (cx.left + cx.width / 2 - fundo.left) / fundo.width, y: (cx.top + cx.height / 2 - fundo.top) / fundo.height, raio: (cx.height * 0.3095) / fundo.height },
         });
         raiz?.toggleAttribute('data-palco-aberto', cena.abre > 0.15);
         return;
@@ -2900,7 +2900,7 @@ export function UltronPage() {
             <label>
               Núcleo
               <select value={settings.orb} onChange={(e) => update({ orb: e.target.value as Settings['orb'] })}>
-                <option value="cinema">Cinema (bola com luz e profundidade)</option>
+                <option value="cinema">Cinema (neurônios com luz de cinema e abertura)</option>
                 <option value="neural">Orbe neural (nuvem de poeira, reage a cada estado)</option>
                 <option value="classic">Web clássico (mais leve, sem WebGL)</option>
               </select>

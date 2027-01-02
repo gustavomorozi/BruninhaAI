@@ -167,11 +167,11 @@ void main(){ float k=float(gl_VertexID/2),l=float(gl_VertexID%2)*2.0-1.0,f; vec3
       float u=1.0-k,k2=k+0.05,u2=1.0-k2; p=u*u*A+2.0*u*k*m+k*k*B; q=u2*u2*A+2.0*u2*k2*m+k2*k2*B; }
   else { k=min(k,1.0); p=mix(A,B,k); q=p+(B-A)*0.5; if(k>0.5){ q=p; p=B; q=B+(B-A)*0.5; } }
   vec3 o=olho(poe(p)); gl_Position=fita(o,olho(poe(q)),l,larg,f,vLado); vMeio=abs(vLado); vK=step(9.5,c.y); vY=p.y;
-  if(uTipo==0){ float z=(o.z-uPos.z)/uRaio; vA=c.x*f*(0.25+0.85*smoothstep(-1.0,0.9,z)); float u=k; vH=b.w>0.0?exp(-q2v((b.w*1.3-0.1-u)*5.0))*3.0:0.0; }
+  if(uTipo==0){ float z=(o.z-uPos.z)/uRaio; vA=c.x*f*(0.22+1.35*smoothstep(-0.8,0.8,z)); vK=smoothstep(0.05,0.75,z); float u=k; vH=b.w>0.0?exp(-q2v((b.w*1.3-0.1-u)*5.0))*3.0:0.0; }
   else { float t=mix(a.w,b.w,k); vH=exp(-q2v((uDes-t)*26.0))*step(uDes,0.999)*4.0; vA=c.x*f*step(t,uDes)*mix(1.0,uAceso,vK)*(1.0-uSome); } }`;
 const SEGM_FS = `#version 300 es
 precision highp float; in float vLado,vMeio,vA,vH,vK,vY; uniform highp int uTipo; uniform float uT,uLuz; out vec4 o;${COR}
-void main(){ float al=smoothstep(vMeio,vMeio-1.6,abs(vLado)); vec3 c=uTipo==0?mix(azul()*1.6,gelo(),clamp(vA*1.1,0.0,1.0)):gelo();
+void main(){ float al=smoothstep(vMeio,vMeio-1.6,abs(vLado)); vec3 c=uTipo==0?mix(mix(azul()*1.3,gelo(),0.45),mix(gelo(),quente(),0.5),vK):gelo();
   if(uTipo==1){ float faixa=exp(-q2((fract(vY*0.4-uT*0.22)-0.5)*16.0)); c=mix(c,quente(),vK*0.3)*(1.0+faixa*1.6); }
   o=vec4((c*vA+quente()*vH*min(vA*2.0,1.0))*al*uLuz,0.0); }`;
 
@@ -207,9 +207,9 @@ const NUCLEO_FS = `#version 300 es
 precision highp float; in vec2 vUv; uniform float uT,uNivel,uAtiv,uLuz; out vec4 o;${COR}
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); vec4 h=fract(sin(vec4(0,1,57,58)+dot(i,vec2(1,57)))*43758.5); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }
 void main(){ float r=length(vUv),g=atan(vUv.y,vUv.x); float pl=n2(vec2(g*2.6+2.0*sin(r*4.0-uT*0.8),r*5.0-uT*1.1))*n2(vec2(-g*3.3,r*8.0-uT*1.7));
-  vec3 c=quente()*(0.0075+0.006*uNivel)/(r*r+0.0022)*smoothstep(0.75,0.0,r); c+=azul()*0.30*exp(-r*r*4.0)*(0.3+2.6*pl)*(1.0+uNivel+0.6*uAtiv);
-  float casca=smoothstep(1.02,1.0,r)*pow(min(r,1.0),14.0); c+=azul()*casca*0.16; c+=quente()*casca*pow(max(0.0,dot(normalize(vUv),normalize(vec2(-0.5,0.8)))),5.0)*0.16;
-  o=vec4(c*uLuz,smoothstep(1.02,0.9,r)*0.55*uLuz); }`;
+  float nu=0.15+0.2*uNivel; vec3 c=quente()*(1.3*exp(-q2(r/(nu*0.4)))+0.25*exp(-q2(r/(nu*0.9)))); c+=gelo()*0.2*exp(-q2(r/(nu*2.1)));
+  float some=smoothstep(1.45,0.2,r); c+=azul()*some*some*(0.018+0.2*pl)*(1.0+uNivel+0.5*uAtiv);
+  o=vec4(c*uLuz,some*0.35*uLuz); }`;
 
 // abertura: fios de energia entram pelos dois lados e se enrolam na bola
 const JATO_VS = `#version 300 es
@@ -308,8 +308,9 @@ export class Palco {
     const P: [string, string, string][] = [['fio', FIO_VS, FIO_FS], ['pacote', PACOTE_VS, PACOTE_FS], ['traco', TRACO_VS, TRACO_FS], ['texto', TEXTO_VS, TEXTO_FS], ['cel', CEL_VS, CEL_FS], ['segm', SEGM_VS, SEGM_FS], ['anel', ANEL_VS, ANEL_FS], ['jato', JATO_VS, JATO_FS], ['po', PO_VS, PO_FS], ['nucleo', NUCLEO_VS, NUCLEO_FS], ['nevoa', CHEIA, NEVOA_FS], ['desce', CHEIA, DESCE_FS], ['sobe', CHEIA, SOBE_FS], ['risco', CHEIA, RISCO_FS], ['lente', CHEIA, LENTE_FS]];
     for (const [n, v, f] of P) this.pr[n] = this.programa(n, v, f);
     this.vazio = gl.createVertexArray()!;
-    this.malha = makeMesh(620, 200, 3, 0);
+    this.malha = makeMesh(400, 130, 3, 0);
     const e = this.malha.edges.length / 2; this.no = new Float32Array(this.malha.seed.length * 3); this.ar = new Float32Array(e * 10); this.pulso = new Float32Array(e).fill(-1);
+    this.viz = Array.from({ length: this.malha.seed.length }, () => []); this.malha.edges.forEach((n, i) => this.viz[n].push(i >> 1));
     this.me.bola = this.vao(this.ar, [4, 4, 2], 1, true);
     this.fios(); this.tracos(); this.textos(rotulos); this.aneis(); this.poeira(); this.jatos();
     const r = sorteio(31); for (let i = 0; i < CEL; i++) { const a = r() * TAU, R = 0.35 + r() * 0.4; this.cel.set([R * Math.cos(a), R * Math.sin(a) * 0.5, r() * 0.3 - 0.1, 0.004, 0, r(), (r() - 0.5) * 0.7, r()], i * 12); }
@@ -363,7 +364,7 @@ export class Palco {
   }
   private aneis() {
     // raio, espessura, divisões, cheio | inclinação x, y, giro, luz
-    const A = [[1.42, 0.03, 120, 0.16, 0.12, -0.1, 0.012, 0.4], [1.3, 0.007, 3, 0.8, -0.2, 0.25, -0.03, 0.9], [1.16, 0.005, 1, 0.62, 1.15, 0.3, 0.07, 0.9], [1.3, 0.016, 1, 0.045, -0.2, 0.25, 0.16, 2.2]].flat();
+    const A = [[1.551, 0.073, 180, 0.21, 0, 0, 0.0083, 0.17], [1.551, 0.129, 12, 0.025, 0, 0, 0.0083, 0.34], [1.389, 0.02, 3, 0.805, 0, 0, -0.025, 0.3], [1.26, 0.057, 19, 0.745, 0, 0, 0.0143, 0.07], [1.131, 0.012, 2, 0.477, 0, 0, -0.045, 0.34], [1.002, 0.024, 4, 0.333, 0, 0, 0.033, 0.22], [0.905, 0.008, 1, 1, 0, 0, 0, 0.12]].flat(); // os mesmos anéis da tela clássica
     const B = [[1.18, 0.006, 1, 1, 1.38, 0, 0, 0.7], [1.36, 0.01, 4, 0.72, 1.38, 0, -0.04, 0.9]].flat();
     this.me.anelA = this.vao(new Float32Array(A), [4, 4]); this.me.anelB = this.vao(new Float32Array(B), [4, 4]);
   }
@@ -389,6 +390,8 @@ export class Palco {
   /** Escolhe o aparelho que o holograma desenha; null o desfaz em pó. */
   mostra(d: Desenho | null) { if (d && d !== this.holo) { this.holo = d; this.some = 0; if (!this.holoPronto.has(d)) this.holoPronto.set(d, this.vao(segmentos(d), [4, 4, 2])); } this.sair = !d; }
   private sair = true;
+  /** fios que saem de cada neurônio */
+  private viz: number[][] = [];
   private cores = tons('#3d95ff'); private cor = '';
   pinta(hex: string) { if (hex !== this.cor) { this.cor = hex; this.cores = tons(hex); } }
 
@@ -416,7 +419,7 @@ export class Palco {
     for (let e = 0, o = 0; e < edges.length; e += 2, o += 10) {
       const a = edges[e], b = edges[e + 1], j = e / 2; ar[o] = no[a * 3]; ar[o + 1] = no[a * 3 + 1]; ar[o + 2] = no[a * 3 + 2]; ar[o + 3] = 0.32 * Math.sin(seed[a] * 5 + seed[b] + T * 0.0006);
       ar[o + 4] = no[b * 3]; ar[o + 5] = no[b * 3 + 1]; ar[o + 6] = no[b * 3 + 2];
-      if (this.pulso[j] >= 0) { this.pulso[j] += q.dt * 3; if (this.pulso[j] > 1) { this.pulso[j] = -1; if (Math.random() < 0.82) this.pulso[(Math.random() * this.pulso.length) | 0] = 0; } }
+      if (this.pulso[j] >= 0) { this.pulso[j] += q.dt * 3; if (this.pulso[j] > 1) { this.pulso[j] = -1; const v = this.viz[b]; if (Math.random() < 0.86) this.pulso[v[(Math.random() * v.length) | 0]] = 0; } }
       ar[o + 7] = this.pulso[j]; ar[o + 8] = 0.5 + 0.35 * L; ar[o + 9] = 1;
     }
   }
@@ -469,8 +472,8 @@ export class Palco {
     // bola
     const bola = q.bola ?? 1, fb = bola * Math.min(1, 0.3 + this.luzGeral);
     u = usa('nucleo', true); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uLuz, fb); gl.bindVertexArray(this.vazio); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    u = usa('segm', true, 0.4); gl.uniform1i(u.uTipo, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R * 0.84); gl.uniform1f(u.uLuz, fb * (0.62 + 0.3 * q.atividade)); fita(this.me.bola, 10);
-    u = usa('anel', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 0); gl.uniform1f(u.uMostra, bola * bola); fita(this.me.anelA, 242);
+    u = usa('segm', true, 0.4); gl.uniform1i(u.uTipo, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R * 0.84 * (1 + 0.1 * Math.sin(q.t * 0.33) + 0.04 * Math.sin(q.t * 0.11 + 1))); gl.uniform1f(u.uLuz, fb * (0.5 + 0.25 * q.atividade) * (1 - 0.35 * k)); fita(this.me.bola, 10);
+    u = usa('anel', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 1); gl.uniform1f(u.uMostra, bola * bola * (0.42 + 0.9 * q.nivel + 1.1 * q.atividade)); fita(this.me.anelA, 242);
     if (q.jato && q.jato < 1) { gl.blendFunc(gl.ONE, gl.ONE); u = usa('jato', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uJato, q.jato); fita(this.me.jato, 146); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     usa('cel', true); fita(this.me.cel, 4);
     usa('po', false); gl.bindVertexArray(this.me.po.v); gl.drawArrays(gl.POINTS, 0, this.me.po.n);
