@@ -4,6 +4,7 @@ import { Caminho } from '../components/Caminho';
 import { vozReserva } from '../lib/vozReserva';
 import { aindaFala, FimDaFala, Freio, inventado, nomeSolto, Recuo, Socorro, VigiaEscuta, volumeRecente, wav, Reserva } from '../lib/vigiaEscuta';
 import { minhaVez, OUTRA_JANELA_MS } from '../lib/janelaUnica';
+import { OuvidoMudo, picoRecente } from '../lib/ouvidoMudo';
 import { ScriptsTemporarios, pedeScripts } from '../components/ScriptsTemporarios';
 import type React from 'react';
 import { useNavigate } from 'react-router';
@@ -772,6 +773,8 @@ export function UltronPage() {
       console.warn('[ultron] som do nome:', e); // o som nunca derruba a escuta
     }
   }, []);
+  const canceladasRef = useRef(0); // conta os toques em Cancelar: o que foi ouvido antes não vira pedido
+  const esqueceRef = useRef<() => void>(() => undefined); // joga fora a fala que está sendo ouvida
   const aceitaRef = useRef(0); // quando ela aceitou a última fala: o resto dela pode vir sem o nome
   const startRecognition = useCallback((): boolean => {
     // no modo servidor de voz, ou sem o aceite do aviso, o áudio não vai para o navegador
@@ -846,6 +849,16 @@ export function UltronPage() {
         freio.acabou(Date.now(), comEla);
       }
     };
+    const esquece = () => {
+      window.clearTimeout(timer);
+      fala.decidiu(); // o que já foi ouvido não vira pedido
+      aviso.fim();
+      final = interim = '';
+      uttFrom = -1;
+      comecou = 0;
+      semNomeAqui = false;
+      setHeardLive('');
+    };
     const commit = () => {
       const som = pcmRef.current;
       const mais = fala.segura(Date.now(), !!som && aindaFala(som.buf, som.pos, som.rate));
@@ -887,7 +900,9 @@ export function UltronPage() {
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
+      const canceladas = canceladasRef.current;
       const manda = (vezes = 0) => {
+        if (canceladas !== canceladasRef.current) return; // tocaram em Cancelar enquanto a voz era conferida
         if (!vezes) diario('aceita', emenda ? 'continuação do pedido' : chamou(said) ? 'com o nome' : 'dentro do prazo', said, inicio);
         if (!vezes && !jaSoou) avisaQueOuviu(); // a frase acabou e é com ela: "entendi"
         // a emenda espera a resposta anterior, para não cortar o pedido que já está sendo feito
@@ -940,14 +955,7 @@ export function UltronPage() {
       if (phaseRef.current === 'speaking' && ouviuParada(tudo, comoEco(spokenRef.current), settingsRef.current.palavraParar, chamou(tudo) ? pedido(tudo) : null)) {
         anotaEscuta({ evento: 'parou', motivo: 'ouviu a palavra de parar' });
         bargeRef.current();
-        window.clearTimeout(timer);
-        fala.decidiu(); // o que já foi ouvido não vira pedido
-        aviso.fim();
-        final = interim = '';
-        uttFrom = -1;
-        comecou = 0;
-        semNomeAqui = false;
-        setHeardLive('');
+        esquece();
         return;
       }
       if (!live || isEcho(live)) {
@@ -1047,6 +1055,7 @@ export function UltronPage() {
       return false;
     }
     recogRef.current = r;
+    esqueceRef.current = esquece;
     vigiaRef.current.abriu(Date.now());
     return true;
   }, [avisaQueOuviu, isEcho, semPergunta, stripEcho, startRecorder]);
@@ -1795,6 +1804,20 @@ export function UltronPage() {
     if (desligada !== surdaRef.current) aplicaEscuta(desligada);
   };
 
+  /** Botão Cancelar: larga na hora o que ouviu, o pedido e a fala, e volta a esperar o nome.
+   * O que a casa já recebeu não tem volta. */
+  const cancelar = useCallback(() => {
+    anotaEscuta({ evento: 'parou', motivo: 'botão cancelar' });
+    canceladasRef.current++;
+    vezRef.current++; // derruba a conferência do nome que estiver em curso
+    esqueceRef.current();
+    interrupt();
+    awakeRef.current = aceitaRef.current = foraRef.current = 0;
+    setAwakeUntil(0);
+    setHeardLive('');
+    resume();
+  }, [interrupt, resume]);
+
   /** Core / Space: start listening, stop listening, or interrupt a reply. */
   const onCore = useCallback(() => {
     const p = phaseRef.current;
@@ -2055,6 +2078,21 @@ export function UltronPage() {
       void startMic();
     }
   }, [settings.autoListen, boas, tour, startMic]);
+  // Microfone aberto que só entrega silêncio absoluto: fecha e abre de novo.
+  useEffect(() => {
+    if (onPhone()) return;
+    const mudo = new OuvidoMudo();
+    const id = window.setInterval(() => {
+      const ring = pcmRef.current;
+      if (!ring || !streamRef.current || phaseRef.current !== 'listening' || Date.now() < Math.max(awakeRef.current, perguntaRef.current)) return mudo.pausa();
+      if (!mudo.mede(Date.now(), picoRecente(ring.buf, ring.pos, ring.rate))) return;
+      console.warn('[ultron] microfone mudo: reabrindo');
+      anotaEscuta({ evento: 'reaberta', motivo: 'microfone mudo' });
+      stopMic();
+      void startMic();
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [startMic, stopMic]);
   // A primeira tentativa pode falhar ou travar com o PC ocupado, e a trilha pode morrer depois.
   useEffect(() => {
     if (!settings.autoListen) return;
@@ -2351,6 +2389,11 @@ export function UltronPage() {
             onMudar={update}
           />
         </>
+      )}
+      {(phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)))) && (
+        <button type="button" className="jv-cancelar" onClick={cancelar} title="Esquece o que ouviu e para na hora">
+          <X size={22} aria-hidden /> Cancelar
+        </button>
       )}
       <div className="jv-splash" aria-hidden>
         <div className="jv-brand">{PRODUTO}</div>
@@ -3122,6 +3165,10 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 
 .jv-support h2{margin:4px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
 .jv-pair code{user-select:all;word-break:break-all;color:var(--acc)}
+.jv-cancelar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;
+  border:0;border-radius:999px;background:#c62828;color:#fff;font:700 18px/1 inherit;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:manipulation}
+.jv-cancelar:hover{background:#a91f1f}
+.jv-cancelar:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
 .jv-splash .jv-brand{font-size:34px}
 .jv-splash .jv-url,.jv-top .jv-url{text-transform:none;letter-spacing:.1em}
