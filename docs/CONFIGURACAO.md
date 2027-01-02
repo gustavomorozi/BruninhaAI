@@ -35,6 +35,7 @@ Nada é fixo de uma casa ou de um PC. "Sem casa" é o que acontece sem Home Assi
 | Toque curto quando ela entende que é com ela | Voz e ouvido > Som ao ouvir o nome | ligado | Igual |
 | Pronúncia: como se escreve e como se fala | Voz e ouvido > Pronúncia, ou a engrenagem da tela de voz | dois exemplos; veja [Pronúncia](#pronúncia) | Igual |
 | Palavra que faz ela parar de falar na hora, sem o nome; várias, separadas por vírgula | Voz e ouvido > Palavra para parar de falar | `stop` | Igual |
+| Cancelar quando ela liga sem querer: esquece o que ouviu, larga o pedido e se cala. O que a casa já recebeu não volta atrás | Botão vermelho Cancelar, que só aparece com ela ativa | sempre | Igual |
 | Interromper falando ou pelo nome | Voz e ouvido > Interromper falando | ligado | Igual |
 | Responder a uma pergunta dela sem dizer o nome | Voz e ouvido > Responder às perguntas dela | 12 segundos | Igual |
 | Continuar a conversa fora da tela | Voz e ouvido > Continuar a conversa | 8 segundos | Igual |
