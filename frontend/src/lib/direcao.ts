@@ -10,17 +10,26 @@ const simples = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''
 /** Portão, tranca e palavra-chave são segredo: nada disso vai para a tela. */
 const SEGREDO = /\b(port(ao|oes|aozinho)|garagem|fechaduras?|trancas?|trancar|destrancar|palavra.chave|senha)\b/;
 const APARELHOS: [RegExp, Desenho, string, 'a' | 'o'][] = [
-  [/\b(ar.condicionado|ventilador|climatizador|(liga|ligar|ligue|desliga|desligar|desligue|no|do|o) ar)\b/, 'ar', 'AR', 'o'],
+  [/\b(ventilador(es)?|climatizador)\b/, 'ventilador', 'VENTILADOR', 'o'],
+  [/\b(ar.condicionado|(liga|ligar|ligue|desliga|desligar|desligue|no|do|o) ar)\b/, 'ar', 'AR', 'o'],
   [/\b(camera|cameras)\b/, 'camera', 'CÂMERA', 'a'],
   [/\b(piscina|bomba|irrigacao|torneira)\b/, 'agua', 'ÁGUA', 'a'],
   [/\b(tomadas?|interruptor)\b/, 'tomada', 'TOMADA', 'a'],
-  [/\b(luz|luzes|lampadas?|luminarias?|abajur|leds?|fita)\b/, 'luz', 'LUZ', 'a'],
-  [/\b(musicas?|som|caixa de som|volume|playlist)\b/, 'musica', 'SOM', 'o'],
-  [/\b(tv|televisao|projetor|filme|monitor)\b/, 'tela', 'TELA', 'a'],
+  [/\b(aspirador|robo)\b/, 'robo', 'ASPIRADOR', 'o'],
+  [/\b(impressoras?)\b/, 'impressora', 'IMPRESSORA', 'a'],
+  [/\b(fitas?|leds?|neon)\b/, 'fita', 'FITA', 'a'],
+  [/\b(luz|luzes|lampadas?|luminarias?|abajur)\b/, 'luz', 'LUZ', 'a'],
+  [/\b(projetor)\b/, 'projetor', 'PROJETOR', 'o'],
+  [/\b(musicas?|som|caixas? de som|caixinha|volume|playlist|jbl)\b/, 'musica', 'SOM', 'o'],
+  [/\b(android ?tv|tv ?box|btv|receptor|chromecast|fire ?tv)\b/, 'tvbox', 'TV BOX', 'a'],
+  [/\b(tv|televisao|filme|serie|monitor)\b/, 'tv', 'TV', 'a'],
+  [/\b(computador|notebook|pc)\b/, 'computador', 'PC', 'o'],
 ];
 const FALHA = /\b(nao (consegui|respondeu|foi possivel|encontrei|deu|pude)|falh(ou|a)|erro|indisponivel)\b/;
 const DESLIGA = /\b(apag|deslig|par(a|e|ar|ou|ei)\b|paus)/;
 const LIGA = /\b(acend|lig|abr|toc(a|o|ue|ar|ando)\b|coloc|continu)/;
+
+const PAUSA = /\b(paus|par(ei|ou)\b)/, TOCA = /\b(toc(a|o|ue|ar|ando|ou)|continu)/;
 
 /** Do pedido e da resposta sai o roteiro; null: assunto sem aparelho (ou secreto), a bola fala sozinha. */
 export function roteiro(pedido: string, resposta = ''): Roteiro | null {
@@ -34,7 +43,10 @@ export function roteiro(pedido: string, resposta = ''): Roteiro | null {
   const palavras = [nome];
   if (falhou) palavras.push('NÃO DEU');
   else if (graus && feito !== false) palavras.push(`${graus[1]} GRAUS`);
-  else if (feito !== null) palavras.push(desenho === 'musica' && !feito ? 'PAUSADO' : `${feito ? 'LIGAD' : desenho === 'luz' ? 'APAGAD' : 'DESLIGAD'}${g.toUpperCase()}`);
+  else if (feito !== null) {
+    const G = g.toUpperCase(), midia = PAUSA.test(r) ? `PAUSAD${G}` : TOCA.test(r) ? 'TOCANDO' : '';
+    palavras.push(midia || `${feito ? 'LIGAD' : desenho === 'luz' || desenho === 'fita' ? 'APAGAD' : 'DESLIGAD'}${G}`);
+  }
   return { desenho, nome, palavras, liga, falhou };
 }
 
@@ -71,6 +83,8 @@ export type Abertura = { jato: number; bola: number; pct: number; clarao: number
 /** Ligando: dois jatos de luz tecem a bola. Perto do fim ela espera o servidor responder (até um limite). */
 export class Inicio {
   private s = 0; private total = 0; private depois = -1;
+  /** Segundos até o encontro, se o servidor já tiver respondido. */
+  get falta() { return Math.max(0.3, ABRE_MIN - this.s); }
   passo(dt: number, conectado: boolean, pula = false): Abertura {
     this.total += dt; this.s += dt;
     if (this.s > SEGURA && !conectado && this.total < ABRE_MAX) this.s = SEGURA;
@@ -81,3 +95,32 @@ export class Inicio {
 }
 /** Saudação pela hora do relógio. */
 export const saudacao = (hora: number, nome = '') => `${hora < 5 || hora >= 18 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde'}${nome.trim() ? `, ${nome.trim()}` : ''}`;
+
+/** Gira a bola com o dedo ou o mouse: segue a mão, continua no embalo ao soltar e fica onde parou. */
+export class Giro {
+  m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  tomba: [number, number] = [0, 0];
+  private vx = 0; private vy = 0; private preso = false; private px = 0; private py = 0;
+  segura() { this.preso = true; this.vx = this.vy = 0; }
+  solta() { this.preso = false; }
+  /** quanto a mão andou, em raios da bola */
+  arrasta(dx: number, dy: number) { this.px += dx; this.py += dy; }
+  get mexendo() { return this.preso || Math.hypot(this.vx, this.vy) > 0.02 || Math.hypot(...this.tomba) > 0.004; }
+  passo(dt: number) {
+    if (!dt) return;
+    let dx = this.px, dy = this.py; this.px = this.py = 0;
+    if (this.preso) { const k = Math.min(1, dt * 14); this.vx += (dx / dt - this.vx) * k; this.vy += (dy / dt - this.vy) * k; }
+    else { const k = Math.exp(-1.5 * dt); this.vx *= k; this.vy *= k; dx += this.vx * dt; dy += this.vy * dt; }
+    this.vira(dx, dy);
+    const mola = Math.exp(-(this.preso ? 0.4 : 2.2) * dt), lim = (v: number) => Math.max(-1, Math.min(1, v));
+    this.tomba = [lim(this.tomba[0] * mola + dy * 0.7), lim(this.tomba[1] * mola + dx * 0.7)];
+  }
+  private vira(a: number, b: number) {
+    const c = Math.cos(a), s = Math.sin(a), d = Math.cos(b), e = Math.sin(b), m = this.m;
+    // primeiro em torno da vertical, depois da horizontal: sempre em relação à tela
+    const r = [c, 0, s, e * s, d, -e * c, -d * s, e, d * c], n = m.slice();
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) n[i * 3 + j] = r[i * 3] * m[j] + r[i * 3 + 1] * m[3 + j] + r[i * 3 + 2] * m[6 + j];
+    for (let i = 0; i < 9; i += 3) { const h = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= h; n[i + 1] /= h; n[i + 2] /= h; } // não deforma com o tempo
+    this.m = n;
+  }
+}

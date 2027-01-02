@@ -28,11 +28,15 @@ def test_fala_normal_nao_e_erro(texto):
     assert not cerebro._SPOKEN_ERROR.search(texto)
 
 
-def test_interruptor_de_escuta_fica_em_disco(isolado):
+def test_interruptor_de_escuta_fica_em_disco(isolado, monkeypatch):
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         assert c.get("/v1/ultron/events").json()["mic_off"] is False
+        # a tela só diz que o outro ouvido atende quando o programa da bandeja deu sinal há pouco
+        monkeypatch.setitem(ultron_brain._BANDEJA, "at", 0.0)
+        assert c.get("/v1/ultron/events").json()["ouvido_bandeja"] is False
+        assert c.get("/v1/ultron/events?client=desktop").json()["ouvido_bandeja"] is True
         assert c.post("/v1/ultron/escuta", json={"desligada": True}).json() == {"desligada": True}
         assert ultron_brain.mic_off() and c.get("/v1/ultron/events").json()["mic_off"] is True
         assert c.post("/v1/ultron/escuta", json={"desligada": "sim"}).status_code == 400

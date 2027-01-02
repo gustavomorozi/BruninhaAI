@@ -3530,6 +3530,7 @@ async def ultron_wait_call(request: Request, visto: int = -1, som: int = -1) -> 
     return {k: _CHAMADA[k] for k in ("n", "fora", "som")}
 
 
+_BANDEJA = {"at": 0.0}  # a última vez que o programa da bandeja perguntou (ele tem o próprio ouvido)
 _TELA: dict[str, Any] = {"acesa": True, "at": 0.0}  # o monitor, contado pelo programa da bandeja
 
 
@@ -3546,6 +3547,8 @@ def ultron_events(
 
     if client == "hud" and listening:
         assistant_tools._HUD_LISTENING["at"] = _time.time()
+    if client == "desktop":
+        _BANDEJA["at"] = _time.time()
     if client == "desktop" and tela is not None:
         _TELA.update(acesa=tela, at=_time.time())
     # A HUD tab that isn't listening leaves events for the desktop app to speak.
@@ -3557,6 +3560,8 @@ def ultron_events(
         "events": assistant_tools.pop_events() if take else [],
         "hud_listening": _time.time() - assistant_tools._HUD_LISTENING["at"] < 8,
         "mic_off": mic_off(),
+        # com a tela sem ouvir, quem atende pelo nome é o programa da bandeja
+        "ouvido_bandeja": not mic_off() and _time.time() - _BANDEJA["at"] < 15,
         # aviso velho não vale: sem o programa da bandeja, a tela conta como acesa
         "tela_apagada": not _TELA["acesa"] and _time.time() - _TELA["at"] < 15,
         "look": sentinel_mode.look(),

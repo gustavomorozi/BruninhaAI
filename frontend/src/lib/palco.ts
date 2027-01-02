@@ -10,10 +10,14 @@
  * segue com a tela clássica.
  */
 import { makeMesh, type Mesh } from './neuralSphere';
-import { segmentos, type Desenho } from './hologramas';
+import { ALTURA, segmentos, type Desenho } from './hologramas';
 
 export type V3 = [number, number, number];
 export type Quadro = {
+  /** pontos desenhados por ponto da página (1 = resolução da página) */
+  escala?: number;
+  /** como a mão virou a bola (3x3) e quanto os anéis tombam junto */
+  giro?: number[]; tomba?: [number, number];
   t: number; dt: number;
   /** 0 = bola no centro, 1 = bola no canto e teia aberta */
   abre: number;
@@ -145,7 +149,8 @@ void main(){ vec2 q=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.0-1.0; vec3 o=olho(
   vec2 m=vec2(a.w*0.5+min(vel,0.05),a.w*(0.40+0.1*h1(b.y*9.0))*mix(1.0,0.55,smoothstep(0.0,0.02,vel)));
   float bo=C*0.5+0.9/uRes.y*p.w; vM=m; vB=bo; vP=q*(m+bo); float cs=cos(an),sn=sin(an);
   p.xy+=vec2(vP.x*cs-vP.y*sn,vP.x*sn+vP.y*cs)*2.0*vec2(uRes.y/uRes.x,1.0); gl_Position=p;
-  vA=b.x*(a.w*a.w)/((a.w+C)*(a.w+C)*(1.0+vel*26.0)); vS=b.y; vX=a.x; }`;
+  vA=b.x*(a.w*a.w)/((a.w+C)*(a.w+C)*(1.0+vel*26.0)); vS=b.y; vX=a.x;
+  if(b.x<0.004||a.w<0.0004){ vA=0.0; gl_Position=vec4(2.0,2.0,2.0,1.0); } }`; // fora de uso: nem desenha (0/0 viraria um borrão preto)
 const CEL_FS = `#version 300 es
 precision highp float; in vec2 vP; in vec2 vM; in float vA,vS,vB,vX; uniform float uT,uNivel; out vec4 o;${COR}
 void main(){ float r=min(vM.x,vM.y)*0.55; vec2 q=abs(vP)-vM+r; float d=length(max(q,0.0))+min(max(q.x,q.y),0.0)-r;
@@ -159,8 +164,8 @@ void main(){ float r=min(vM.x,vM.y)*0.55; vec2 q=abs(vP)-vM+r; float d=length(ma
 const SEGM_VS = `#version 300 es
 precision highp float;${CAM}${FITA}
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec2 c;
-uniform vec3 uPos; uniform float uRaio,uVira,uDes,uAceso,uT,uSome; uniform highp int uTipo; out float vLado,vMeio,vA,vH,vK,vY;
-vec3 poe(vec3 p){ if(uTipo==1){ float g=cos(uVira),s=sin(uVira); p=vec3(p.x*g+p.z*s,p.y,-p.x*s+p.z*g);
+uniform vec3 uPos; uniform float uRaio,uVira,uAlto,uDes,uAceso,uT,uSome; uniform highp int uTipo; out float vLado,vMeio,vA,vH,vK,vY;
+vec3 poe(vec3 p){ if(uTipo==1){ float g=cos(uVira),s=sin(uVira); p=vec3(p.x*g+p.z*s,p.y,-p.x*s+p.z*g); g=cos(uAlto); s=sin(uAlto); p=vec3(p.x,p.y*g-p.z*s,p.y*s+p.z*g);
     float e=uSome*uSome; p+=e*vec3(h1(a.w+p.y)-0.5,h1(b.w*3.0+p.x)-0.2,h1(p.z+a.w)-0.5)*1.6; } return uPos+p*uRaio; }
 void main(){ float k=float(gl_VertexID/2),l=float(gl_VertexID%2)*2.0-1.0,f; vec3 A=a.xyz,B=b.xyz; float larg=mod(c.y,10.0);
   vec3 p,q; if(uTipo==0){ k/=4.0; vec3 m=(A+B)*0.5+cross(normalize(A-B+1e-5),normalize(A+1e-5))*length(A-B)*a.w*1.1; 
@@ -178,8 +183,8 @@ void main(){ float al=smoothstep(vMeio,vMeio-1.6,abs(vLado)); vec3 c=uTipo==0?mi
 // anéis da bola e da base do holograma: giroscópio com divisões
 const ANEL_VS = `#version 300 es
 precision highp float;${CAM}${FITA}
-layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform vec3 uPos; uniform float uRaio,uT,uNivel,uBase,uMostra; out float vLado,vMeio,vA,vG,vD,vF,vH;
-vec3 pt(float g){ vec3 p=vec3(cos(g),sin(g),0.0)*a.x*(1.0+0.05*uNivel*a.x); float i=b.x+(uBase>0.5?0.0:0.16*sin(uT*0.4+a.x*9.0)),j=b.y+(uBase>0.5?0.0:0.16*cos(uT*0.33+a.x*7.0));
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform vec3 uPos; uniform float uRaio,uT,uNivel,uBase,uMostra; uniform vec2 uTomba; out float vLado,vMeio,vA,vG,vD,vF,vH;
+vec3 pt(float g){ vec3 p=vec3(cos(g),sin(g),0.0)*a.x*(1.0+0.05*uNivel*a.x); float i=b.x+uTomba.x*(0.7+0.3*a.x)+(uBase>0.5?0.0:0.16*sin(uT*0.4+a.x*9.0)),j=b.y+uTomba.y*(0.7+0.3*a.x)+(uBase>0.5?0.0:0.16*cos(uT*0.33+a.x*7.0));
   p=vec3(p.x,p.y*cos(i)-p.z*sin(i),p.y*sin(i)+p.z*cos(i)); return uPos+vec3(p.x*cos(j)+p.z*sin(j),p.y,-p.x*sin(j)+p.z*cos(j))*uRaio; }
 void main(){ float g=float(gl_VertexID/2)/120.0*${TAU},l=float(gl_VertexID%2)*2.0-1.0,f; vec3 o=olho(pt(g));
   gl_Position=fita(o,olho(pt(g+0.03)),l,a.y*uRaio*820.0*uZoom,f,vLado); vMeio=abs(vLado); vG=g/${TAU}+uT*b.z; vD=a.z; vF=a.w; vH=b.w; float z=(o.z-uPos.z)/uRaio; vA=f*abs(b.w)*(0.45+0.55*smoothstep(-0.8,0.8,z))*uMostra; }`;
@@ -257,7 +262,7 @@ void main(){ vec2 d=vUv-0.5; float r2=dot(d,d); vec2 ab=d*r2*(0.005+0.05*uImpact
   c+=texture(uNevoa,vUv).rgb*(1.0-m.a*0.85)+b*(0.20+0.10*uNivel+0.35*uImpacto); c+=texture(uRisco,vUv).rgb*uRiscoCor*(0.55+0.9*uImpacto); c+=texture(uFeixe,vUv).rgb*0.16;
   c*=mix(1.0,0.30,smoothstep(0.16,0.62,r2*1.15)); c*=1.18*(1.0+0.35*uImpacto);
   c=clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14),0.0,1.0); c=pow(c,vec3(0.4545));
-  float g=ra(gl_FragCoord.xy+fract(uT)*517.0)-0.5; c+=g*0.032*(1.0-0.6*c.g); o=vec4(c,1.0); }`;
+  float g=ra(gl_FragCoord.xy+fract(uT)*517.0)-0.5; c+=g*0.016*(1.0-0.6*c.g); o=vec4(c,1.0); }`;
 
 function sorteio(s: number) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -411,10 +416,11 @@ export class Palco {
     }
   }
   private esfera(q: Quadro) { // a mesma deformação de drawSphere, em 3D
-    const { pts, seed, edges } = this.malha, T = q.t * 1000, L = q.nivel, ay = T * 0.00016 + L * 0.4, ax = 0.35 + Math.sin(T * 0.00007) * 0.25, cx = Math.cos(ax), sx = Math.sin(ax), no = this.no, ar = this.ar;
+    const { pts, seed, edges } = this.malha, T = q.t * 1000, L = q.nivel, ay = T * 0.00016 + L * 0.4, ax = 0.35 + Math.sin(T * 0.00007) * 0.25, cx = Math.cos(ax), sx = Math.sin(ax), no = this.no, ar = this.ar, G = q.giro ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
     for (let i = 0; i < seed.length; i++) {
       const x = pts[i * 3], y = pts[i * 3 + 1], z = pts[i * 3 + 2], k = 1 + 0.2 * Math.sin(x * 5.2 + T * 0.0007) * Math.cos(y * 4.1 - T * 0.00055) + 0.13 * Math.sin(z * 6.3 + y * 2 + T * 0.0009) + 0.04 * Math.sin(T * 0.0013 + seed[i]) + L * (0.1 + 0.16 * Math.sin(T * 0.011 + seed[i] * 3));
-      const s = ay + 0.7 * Math.sin(T * 0.00031 + y * 2.4), c = Math.cos(s), n = Math.sin(s), X = k * (x * c + z * n), Z = k * (-x * n + z * c), Y = y * k; no[i * 3] = X; no[i * 3 + 1] = -(Y * cx - Z * sx); no[i * 3 + 2] = Y * sx + Z * cx;
+      const s = ay + 0.7 * Math.sin(T * 0.00031 + y * 2.4), c = Math.cos(s), n = Math.sin(s), X = k * (x * c + z * n), Z = k * (-x * n + z * c), Y = y * k, V = -(Y * cx - Z * sx), W = Y * sx + Z * cx;
+      no[i * 3] = G[0] * X + G[1] * V + G[2] * W; no[i * 3 + 1] = G[3] * X + G[4] * V + G[5] * W; no[i * 3 + 2] = G[6] * X + G[7] * V + G[8] * W;
     }
     for (let e = 0, o = 0; e < edges.length; e += 2, o += 10) {
       const a = edges[e], b = edges[e + 1], j = e / 2; ar[o] = no[a * 3]; ar[o + 1] = no[a * 3 + 1]; ar[o + 2] = no[a * 3 + 2]; ar[o + 3] = 0.32 * Math.sin(seed[a] * 5 + seed[b] + T * 0.0006);
@@ -434,7 +440,7 @@ export class Palco {
 
   /** `seco`: só anda a simulação, sem desenhar (gravação fora do tempo real) */
   render(q: Quadro, seco = false) {
-    const gl = this.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, asp = W / H, E = (k: number, v: number) => (v) * (1 - Math.exp(-k * q.dt));
+    const gl = this.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, asp = W / H, ec = q.escala ?? 1, LW = W / ec, LH = H / ec, E = (k: number, v: number) => (v) * (1 - Math.exp(-k * q.dt));
     this.corre += q.dt * (0.5 + 1.8 * q.atividade + 1.3 * q.nivel); this.cam += E(2, q.pan * 0.1 - this.cam); this.veu += E(5, (this.palavra || this.holo && this.some < 0.5 ? 0.99 : q.abre < 0.5 ? 0.9 : 0.1) - this.veu);
     this.some = Math.min(1, Math.max(0, this.some + (this.sair ? q.dt / 0.9 : 0))); this.luzGeral += E(3, 1 - this.luzGeral);
     this.move(q); this.esfera(q);
@@ -455,7 +461,7 @@ export class Palco {
     const uvB: V3 = [B[0] / asp + 0.5, B[1] + 0.5, R]; this.bola = { x: uvB[0], y: 1 - uvB[1], raio: R };
 
     gl.disable(gl.BLEND);
-    const nev = this.alvoDe('nevoa', W / 5, H / 5); let u = usa('nevoa', true); gl.uniform1f(u.uAspecto, asp); gl.uniform3f(u.uBola, B[0], B[1], R); cheia(nev);
+    const nev = this.alvoDe('nevoa', LW / 5, LH / 5); let u = usa('nevoa', true); gl.uniform1f(u.uAspecto, asp); gl.uniform3f(u.uBola, B[0], B[1], R); cheia(nev);
 
     const cena = this.alvoDe('cena', W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, cena.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const tenue = k, desf = 1 + 1.3 * (1 - k); // esperando: a teia fica ao fundo, fora de foco
@@ -466,22 +472,22 @@ export class Palco {
     // holograma
     if (this.holo && this.some < 1 && q.desenho > 0) {
       const m = this.holoPronto.get(this.holo)!, pos: V3 = [0, 0.115, 0.06], raio = 0.205, mostra = Math.min(1, q.desenho * 3) * (1 - this.some);
-      u = usa('anel', true); gl.uniform3fv(u.uPos, [0, pos[1] - raio * 1.16, pos[2]]); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uBase, 1); gl.uniform1f(u.uMostra, mostra); fita(this.me.anelB, 242);
-      u = usa('segm', true); gl.uniform1i(u.uTipo, 1); gl.uniform3fv(u.uPos, pos); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uVira, this.holo === 'luz' ? q.t * 0.35 : 0.5 * Math.sin(q.t * 0.5) - 0.25); gl.uniform1f(u.uDes, q.desenho); gl.uniform1f(u.uSome, this.some); gl.uniform1f(u.uLuz, 0.85); fita(m, 4);
+      u = usa('anel', true); gl.uniform3fv(u.uPos, [0, pos[1] - raio * 1.16, pos[2]]); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, 0, 0); gl.uniform1f(u.uMostra, mostra); fita(this.me.anelB, 242);
+      u = usa('segm', true); gl.uniform1i(u.uTipo, 1); gl.uniform3fv(u.uPos, pos); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uVira, (q.tomba?.[1] ?? 0) * 2 + (this.holo === 'luz' || this.holo === 'robo' ? q.t * 0.35 : 0.42 * Math.sin(q.t * 0.5) + 0.4)); gl.uniform1f(u.uAlto, ALTURA[this.holo] + (q.tomba?.[0] ?? 0)); gl.uniform1f(u.uDes, q.desenho); gl.uniform1f(u.uSome, this.some); gl.uniform1f(u.uLuz, 0.85); fita(m, 4);
     }
     // bola
     const bola = q.bola ?? 1, fb = bola * Math.min(1, 0.3 + this.luzGeral);
     u = usa('nucleo', true); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uLuz, fb); gl.bindVertexArray(this.vazio); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     u = usa('segm', true, 0.4); gl.uniform1i(u.uTipo, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R * 0.84 * (1 + 0.1 * Math.sin(q.t * 0.33) + 0.04 * Math.sin(q.t * 0.11 + 1))); gl.uniform1f(u.uLuz, fb * (0.5 + 0.25 * q.atividade) * (1 - 0.35 * k)); fita(this.me.bola, 10);
-    u = usa('anel', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 1); gl.uniform1f(u.uMostra, bola * bola * (0.42 + 0.9 * q.nivel + 1.1 * q.atividade)); fita(this.me.anelA, 242);
+    u = usa('anel', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, ...(q.tomba ?? [0, 0])); gl.uniform1f(u.uMostra, bola * bola * (0.42 + 0.9 * q.nivel + 1.1 * q.atividade)); fita(this.me.anelA, 242);
     if (q.jato && q.jato < 1) { gl.blendFunc(gl.ONE, gl.ONE); u = usa('jato', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uJato, q.jato); fita(this.me.jato, 146); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     usa('cel', true); fita(this.me.cel, 4);
     usa('po', false); gl.bindVertexArray(this.me.po.v); gl.drawArrays(gl.POINTS, 0, this.me.po.n);
 
     // brilho: desce a pirâmide e volta somando cada tamanho
-    gl.disable(gl.BLEND); const nv = 6, pir = Array.from({ length: nv }, (_, i) => this.alvoDe('b' + i, W / 2 ** (i + 1), H / 2 ** (i + 1))); let de = cena;
+    gl.disable(gl.BLEND); const nv = 6, pir = Array.from({ length: nv }, (_, i) => this.alvoDe('b' + i, LW / 2 ** (i + 1), LH / 2 ** (i + 1))); let de = cena;
     for (let i = 0; i < nv; i++) { u = usa('desce', true); textura(0, de.tx, u.uTex); gl.uniform2f(u.uPx, 0.5 / pir[i].w, 0.5 / pir[i].h); gl.uniform1f(u.uCorte, i ? 0 : 0.5); cheia(pir[i]); de = pir[i]; }
-    const r0 = this.alvoDe('r0', W / 8, H / 8), r1 = this.alvoDe('r1', W / 8, H / 8), fx = this.alvoDe('fx', W / 8, H / 8);
+    const r0 = this.alvoDe('r0', LW / 8, LH / 8), r1 = this.alvoDe('r1', LW / 8, LH / 8), fx = this.alvoDe('fx', LW / 8, LH / 8);
     u = usa('risco', true); gl.uniform1f(u.uModo, 0); textura(0, pir[2].tx, u.uTex); gl.uniform2f(u.uPx, 1.6 / r0.w, 0); cheia(r0); textura(0, r0.tx); gl.uniform2f(u.uPx, 5.5 / r0.w, 0); cheia(r1);
     gl.uniform1f(u.uModo, 1); gl.uniform3fv(u.uBola, uvB); textura(0, pir[2].tx); cheia(fx);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);

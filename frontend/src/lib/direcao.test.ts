@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { Diretor, Inicio, roteiro, saudacao } from './direcao';
-import { segmentos, type Desenho } from './hologramas';
+import { Diretor, Giro, Inicio, roteiro, saudacao } from './direcao';
+import { DESENHOS, segmentos } from './hologramas';
 
 describe('roteiro', () => {
   it('escreve o resultado que veio na resposta', () => {
     expect(roteiro('apaga a luz do quarto', 'Luz do quarto apagada.')).toMatchObject({ desenho: 'luz', palavras: ['LUZ', 'APAGADA'], liga: false });
     expect(roteiro('liga o ar em vinte graus', 'Ar ligado em 20 graus.')).toMatchObject({ desenho: 'ar', palavras: ['AR', '20 GRAUS'], liga: true });
     expect(roteiro('pausa a música', 'Música pausada.')?.palavras).toEqual(['SOM', 'PAUSADO']);
+  });
+  it('cada aparelho tem o desenho dele', () => {
+    for (const [fala, d] of [['desliga o projetor', 'projetor'], ['liga a TV', 'tv'], ['pausa o filme no Android TV', 'tvbox'], ['acende a fita de led', 'fita'], ['acende a lâmpada', 'luz'], ['manda o robô aspirar', 'robo'], ['desliga o notebook', 'computador'], ['liga a tomada das impressoras', 'tomada'], ['mostra a câmera das impressoras', 'camera'], ['aumenta o som do projetor', 'projetor']]) expect(roteiro(fala)?.desenho, fala).toBe(d);
+    expect(roteiro('desliga o projetor', 'Projetor desligado.')?.palavras).toEqual(['PROJETOR', 'DESLIGADO']);
+    expect(roteiro('pausa o filme no projetor', 'Filme pausado.')?.palavras).toEqual(['PROJETOR', 'PAUSADO']);
+    expect(roteiro('continua a música', 'Tocando de novo.')?.palavras).toEqual(['SOM', 'TOCANDO']);
   });
   it('antes da resposta não afirma que deu certo', () => expect(roteiro('acende a luz')?.palavras).toEqual(['LUZ']));
   it('mostra a falha', () => expect(roteiro('acende a luz', 'Não consegui ligar a luz.')).toMatchObject({ falhou: true, palavras: ['LUZ', 'NÃO DEU'] }));
@@ -31,7 +37,7 @@ describe('Diretor', () => {
 });
 
 it('todo desenho cabe na cena e risca de 0 a 1', () => {
-  for (const d of ['luz', 'ar', 'musica', 'tela', 'camera', 'agua', 'tomada'] as Desenho[]) {
+  for (const d of DESENHOS) {
     const s = segmentos(d); expect(s.length % 10).toBe(0); expect(s.length / 10).toBeLessThan(16000);
     for (let i = 0; i < s.length; i += 10) { expect(Number.isFinite(s[i] + s[i + 1] + s[i + 2] + s[i + 8])).toBe(true); expect(s[i + 7]).toBeLessThanOrEqual(1.0001); expect(Math.hypot(s[i], s[i + 1], s[i + 2])).toBeLessThan(2.6); }
   }
@@ -46,4 +52,16 @@ describe('Inicio', () => {
   it('sem servidor, não prende a tela para sempre', () => expect(anda(new Inicio(), 13, false).fim).toBe(true));
   it('um toque pula', () => expect(anda(new Inicio(), 0.4, false, true).fim).toBe(true));
   it('saúda pela hora', () => { expect(saudacao(3)).toBe('Boa noite'); expect(saudacao(8, 'Ana')).toBe('Bom dia, Ana'); expect(saudacao(15)).toBe('Boa tarde'); });
+});
+
+describe('Giro', () => {
+  const frente = (g: Giro) => [g.m[2], g.m[5], g.m[8]]; // onde foi parar o ponto da frente
+  it('acompanha a mão: direita vai para a direita, baixo vai para baixo', () => {
+    const d = new Giro(); d.segura(); d.arrasta(0.4, 0); d.passo(1 / 30); expect(frente(d)[0]).toBeGreaterThan(0.3); expect(Math.abs(frente(d)[1])).toBeLessThan(0.01);
+    const b = new Giro(); b.segura(); b.arrasta(0, 0.4); b.passo(1 / 30); expect(frente(b)[1]).toBeLessThan(-0.3);
+  });
+  it('segue no embalo, para e não deforma', () => {
+    const g = new Giro(); g.segura(); for (let i = 0; i < 10; i++) { g.arrasta(0.1, 0.05); g.passo(1 / 30); } const antes = frente(g)[0]; g.solta(); g.passo(1 / 30); expect(frente(g)[0]).not.toBeCloseTo(antes, 3);
+    for (let i = 0; i < 400; i++) g.passo(1 / 30); expect(g.mexendo).toBe(false); expect(Math.hypot(g.m[0], g.m[1], g.m[2])).toBeCloseTo(1); expect(Math.abs(g.m[0] * g.m[3] + g.m[1] * g.m[4] + g.m[2] * g.m[5])).toBeLessThan(0.01);
+  });
 });

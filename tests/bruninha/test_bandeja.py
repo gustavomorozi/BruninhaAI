@@ -147,6 +147,32 @@ def test_barulho_ou_outro_nome_fica_em_silencio(trecho):
     assert app.mouth.paradas == 0
 
 
+def test_nome_repetido_sem_parar_e_barulho(monkeypatch):
+    # Caso real: com a dica, até silêncio puro vira "Bruninha Bruninha Bruninha" com nota alta.
+    monkeypatch.setenv("ULTRON_STT_HOTWORDS", "Bruninha")
+    eco = [seg("Bruninha Bruninha Bruninha Brun", logprob=-0.07)]
+    app = ouvir(Mic(*CURTA), Modelo("Bruninha"), Modelo(eco, "O que é isso?"))
+    assert app.pedidos == app.mouth.ditas == [] and set(app.estados) == {"idle"}
+    # quem falou mesmo o nome continua atendido: ele aparece também sem a dica
+    app = ouvir(Mic(*CURTA), Modelo("Bruninha"), Modelo(eco, "Bruninha, modo azul"))
+    assert app.pedidos == ["modo azul"]
+
+
+def test_barulho_constante_vira_o_novo_silencio():
+    alto, baixo = np.full(1280, 4000, np.int16), np.full(1280, 50, np.int16)
+    assert d.room_noise([alto] * 130, 300.0) == pytest.approx(4000, rel=0.01)
+    assert d.room_noise([alto, alto, baixo] * 40, 300.0) == 300.0  # fala tem pausas
+    assert d.room_noise([alto] * 10, 300.0) == 300.0  # curto demais para saber
+
+
+def test_nao_repete_nao_entendi_sem_parar():
+    app = App()
+    ouvido = d.Ears(app)
+    for _ in range(3):
+        ouvido._say_again()
+    assert len(app.mouth.ditas) == 1 and not app.conversing
+
+
 def test_barulho_longo_tambem_precisa_do_nome_confirmado():
     app = ouvir(Mic(*LONGA), Modelo("Bruninha", "Bruninha."), Modelo("Se bem, o facho", "Prajeita, o facho."))
     assert app.pedidos == app.mouth.ditas == [] and set(app.estados) == {"idle"}
@@ -384,7 +410,7 @@ def test_a_dica_fez_pular_o_nome():
 
 
 def test_nome_repetido_pela_dica_vale_um():
-    app = ouvir(Mic((False, 0.8), (True, 0.6), (False, 12)), Modelo("Bruninha"), Modelo("Bruninha, " * 8))
+    app = ouvir(Mic((False, 0.8), (True, 0.6), (False, 12)), Modelo("Bruninha"), Modelo("Bruninha, " * 8, sem_dica="Brominha."))
     assert app.pedidos == app.mouth.ditas == [] and "hearing" in app.estados
 
 
@@ -543,6 +569,7 @@ def test_orbe_so_em_conversa():
 def test_orbe_iniciando_e_falha(monkeypatch):
     monkeypatch.setitem(d.BOOT, "step", "ligando o servidor")
     assert d.orb_view("starting", "", False, False, 5) == ("boot", "Iniciando\nligando o servidor")
+    assert d.orb_view("starting", "", True, False, 5) == ("hide", "")  # a janela já tem a abertura dela
     assert "demorando" in d.orb_view("starting", "", False, False, 999)[1]
     assert d.orb_view("starting", "", False, False, 5, "Sem microfone.", 3) == ("thinking", "Sem microfone.")
     assert d.orb_view("starting", "", False, False, 5, "Sem microfone.", 99) == ("hide", "")
