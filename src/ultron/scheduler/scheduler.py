@@ -213,8 +213,20 @@ class TaskScheduler:
                 with self._lock:
                     due = self._store.get_due_tasks(now)
                 for task_dict in due:
-                    task = ScheduledTask.from_dict(task_dict)
-                    self._execute_task(task)
+                    if self._stop_event.is_set():
+                        break
+                    # Earlier jobs may take minutes. Recheck queued work before
+                    # dispatch without holding the scheduler lock during execution.
+                    with self._lock:
+                        current = self._store.get_task(task_dict["id"])
+                    if (
+                        current is None
+                        or current["status"] != "active"
+                        or current["next_run"] is None
+                        or current["next_run"] > now
+                    ):
+                        continue
+                    self._execute_task(ScheduledTask.from_dict(current))
             except Exception:
                 logger.exception("Scheduler poll error")
             self._stop_event.wait(timeout=self._poll_interval)

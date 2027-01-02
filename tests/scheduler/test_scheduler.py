@@ -398,3 +398,36 @@ class TestLifecycle:
 
         logs = store.get_run_logs(task.id)
         assert len(logs) >= 1
+
+
+@pytest.mark.parametrize("action", ["cancel", "pause", "reschedule", "stop"])
+def test_poll_rechecks_queued_tasks(store, monkeypatch, action):
+    system = MagicMock()
+    scheduler = TaskScheduler(store, system=system)
+    first = scheduler.create_task("first", "once", "2020-01-01")
+    second = scheduler.create_task("second", "once", "2020-01-01")
+    # Fix dispatch order independently of SQLite's row order.
+    batch = [first.to_dict(), second.to_dict()]
+    monkeypatch.setattr(store, "get_due_tasks", lambda now: batch)
+    monkeypatch.setattr(
+        scheduler._stop_event, "wait", lambda timeout: scheduler._stop_event.set()
+    )
+
+    def during_first(prompt, **kwargs):
+        if prompt == "first":
+            if action == "stop":
+                scheduler.stop()
+            elif action == "cancel":
+                scheduler.cancel_task(second.id)
+            elif action == "pause":
+                scheduler.pause_task(second.id)
+            else:
+                second.next_run = "9999-01-01T00:00:00+00:00"
+                store.update_task(second.to_dict())
+        return "ok"
+
+    system.ask.side_effect = during_first
+    scheduler._poll_loop()
+    system.ask.assert_called_once()
+    assert system.ask.call_args.args[0] == "first"
+    assert store.get_run_logs(second.id) == []
