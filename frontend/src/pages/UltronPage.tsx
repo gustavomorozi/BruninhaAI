@@ -203,6 +203,8 @@ function loadSettings(): Settings {
     if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
     if (!['cinema', 'neural', 'classic'].includes(saved.orb)) delete saved.orb;
+    // 'classic' era o padrão antes do palco: quem nunca viu a opção nova passa para ela uma vez.
+    if (saved.orb === 'classic' && saved.hologramas === undefined) delete saved.orb;
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
