@@ -244,6 +244,7 @@ def _parse_rss_items(xml_text: str, max_items: int = 5) -> List[Dict[str, str]]:
             break
         items.append(
             {
+                "id": (item_el.findtext("guid") or "").strip(),
                 "title": (item_el.findtext("title") or "").strip(),
                 "description": (item_el.findtext("description") or "").strip()[:200],
                 "link": (item_el.findtext("link") or "").strip(),
@@ -263,6 +264,9 @@ def _parse_rss_items(xml_text: str, max_items: int = 5) -> List[Dict[str, str]]:
             updated = entry_el.findtext("{http://www.w3.org/2005/Atom}updated") or ""
             items.append(
                 {
+                    "id": (
+                        entry_el.findtext("{http://www.w3.org/2005/Atom}id") or ""
+                    ).strip(),
                     "title": (
                         entry_el.findtext("{http://www.w3.org/2005/Atom}title") or ""
                     ).strip(),
@@ -372,7 +376,10 @@ class NewsRSSConnector(BaseConnector):
                     continue
 
                 title = item["title"] or "Untitled"
-                doc_id = f"rss-{feed_name}-{title[:40]}"
+                # Titles repeat ("Weekly links"), and the store keeps one per id.
+                # Without an id, several items may point at one page, so add the title.
+                item_id = item["id"] or f"{item['link']}|{title}"
+                doc_id = f"rss-{feed_name}-{item_id}"
 
                 yield Document(
                     doc_id=doc_id,

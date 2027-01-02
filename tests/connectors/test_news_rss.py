@@ -228,6 +228,46 @@ def test_sync_skips_a_feed_that_is_not_xml(tmp_path, caplog):
     assert "Moved Feed" in caplog.text
 
 
+@pytest.mark.parametrize(
+    "feed",
+    [
+        "<rss><channel>"
+        "<item><title>Weekly links</title><guid>post-1</guid></item>"
+        "<item><title>Weekly links</title><guid>post-2</guid></item>"
+        "</channel></rss>",
+        "<rss><channel>"
+        "<item><title>Weekly links</title><link>https://example.com/1</link></item>"
+        "<item><title>Weekly links</title><link>https://example.com/2</link></item>"
+        "</channel></rss>",
+        '<feed xmlns="http://www.w3.org/2005/Atom">'
+        "<entry><title>Weekly links</title><id>urn:post:1</id></entry>"
+        "<entry><title>Weekly links</title><id>urn:post:2</id></entry>"
+        "</feed>",
+    ],
+    ids=["rss guid", "rss link", "atom id"],
+)
+def test_sync_gives_items_with_the_same_title_their_own_id(connector, feed):
+    """The store keeps one document per id, so a shared id loses an item."""
+    with patch("ultron.connectors.news_rss._fetch_feed", return_value=feed):
+        docs = list(connector.sync())
+
+    assert len({d.doc_id for d in docs}) == 2
+
+
+def test_sync_keeps_items_without_an_id_that_share_a_link(connector):
+    """A changelog feed can point every item at one page."""
+    feed = (
+        "<rss><channel>"
+        "<item><title>v1.1</title><link>https://example.com/changelog</link></item>"
+        "<item><title>v1.2</title><link>https://example.com/changelog</link></item>"
+        "</channel></rss>"
+    )
+    with patch("ultron.connectors.news_rss._fetch_feed", return_value=feed):
+        docs = list(connector.sync())
+
+    assert len({d.doc_id for d in docs}) == 2
+
+
 def test_disconnect(connector):
     connector.disconnect()
     assert connector.is_connected() is False
