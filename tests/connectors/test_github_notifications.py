@@ -120,6 +120,28 @@ def test_sync_sends_since_as_utc(connector, since):
     assert get.call_args.kwargs["params"]["since"] == "2026-04-01T10:30:15Z"
 
 
+def test_sync_reads_every_page(connector):
+    """GitHub returns at most 50 notifications per page."""
+    notifications = [
+        {**_NOTIFICATIONS_RESPONSE[0], "id": str(number)} for number in range(120)
+    ]
+
+    def api_get(token, params):
+        size, page = int(params["per_page"]), int(params["page"])
+        return notifications[(page - 1) * size : page * size]
+
+    with patch(
+        "ultron.connectors.github_notifications._github_api_get",
+        side_effect=api_get,
+    ) as mock_get:
+        docs = list(connector.sync())
+
+    assert [doc.doc_id for doc in docs] == [
+        f"github-notification-{number}" for number in range(120)
+    ]
+    assert mock_get.call_count == 3
+
+
 def test_disconnect(connector):
     connector.disconnect()
     assert connector.is_connected() is False
