@@ -790,7 +790,7 @@
    encolhe para caber, sem mudar a disposição. */
 @media (min-width: 1024px) and (max-height: 760px) {
   html .jv .jv-top { padding-block: 10px; }
-  html .jv .jv-core { width: min(38vh, 46vw, 520px); }
+  html .jv .jv-core { width: min(46vh, 46vw, 520px); }
   html .jv .jv-core-wrap { gap: 8px; }
   html .jv .jv-bar { margin-bottom: 10px; }
 }
@@ -850,7 +850,7 @@ html[data-leve='1'] .jv .jv-canvas {
 }
 
 /* Brilhos e animações secundárias. */
-html[data-leve='1'] .jv :is(.jv-brand, .jv-dot, .jv-pulse, .jv-sev-dot, .jv-checks li span, .jv-track::before, .jv-mini b::before, .jv-mic.on) {
+html[data-leve='1'] .jv :is(.jv-brand, .jv-dot, .jv-pulse, .jv-sev-dot, .jv-checks li span, .jv-track::before, .jv-mini b::before, .jv-mic.on, .jv-vis-pill) {
   box-shadow: none;
   text-shadow: none;
 }
