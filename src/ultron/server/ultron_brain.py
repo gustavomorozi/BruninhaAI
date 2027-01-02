@@ -2285,6 +2285,50 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
     yield from _model_events(conv, messages, last, desde)
 
 
+def _without_thinking(gen):  # Generator[str, None, dict] -> same
+    """_chat_stream's text without the <think>...</think> reasoning some models (Qwen3
+    behind a router) put in it, even when a tag is split across chunks: it is
+    neither shown nor spoken. Returns the stream's final message."""
+    buf, inside = "", False
+    while True:
+        try:
+            item = next(gen)
+        except StopIteration as stop:
+            result = stop.value
+            break
+        buf += item
+        while True:
+            tag = "</think>" if inside else "<think>"
+            at = buf.find(tag)
+            if at >= 0:
+                if not inside and buf[:at]:
+                    yield buf[:at]
+                buf, inside = buf[at + len(tag) :], not inside
+                continue
+            # Hold back a tail that could be the start of the tag.
+            keep = next(
+                (
+                    k
+                    for k in range(min(len(tag) - 1, len(buf)), 0, -1)
+                    if tag.startswith(buf[-k:])
+                ),
+                0,
+            )
+            if not inside and len(buf) > keep:
+                yield buf[: len(buf) - keep]
+            buf = buf[len(buf) - keep :]
+            break
+    if buf and not inside:
+        yield buf
+    return result
+
+
+def _thought_out(text: str) -> str:
+    """The reply without its reasoning, also when only the closing tag came."""
+    text = re.sub(r"<think>.*?(?:</think>|$)", "", text, flags=re.S)
+    return text.split("</think>")[-1].lstrip()
+
+
 @model_guard.clean_events  # no control characters, markers or forged frames from a model
 def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: float | None = None):
     """The part a model answers, with its tools."""
@@ -2426,8 +2470,8 @@ def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: f
             )
             return
         _TURN.left = checks.left()  # read by the stream's first step, in this thread
-        gen = _chat_stream(
-            convo, own_browser, effort="low" if page_task and rounds == 0 else None
+        gen = _without_thinking(  # before the "<" hold-back below, or it eats the reply
+            _chat_stream(convo, own_browser, effort="low" if page_task and rounds == 0 else None)
         )
         buf, live, muted = "", False, False
         while True:
@@ -2467,7 +2511,7 @@ def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: f
                 live = True
                 yield (" " if shown else "") + buf.lstrip()
                 shown = True
-        content = msg.get("content") or ""
+        content = _thought_out(msg.get("content") or "")
         calls = (
             msg.get("tool_calls") or _text_tool_calls(content) or _bare_call(content)
         )
@@ -2612,7 +2656,7 @@ def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: f
     msg = _chat(convo, tools=False)
     # Out of rounds: never show raw "<tool_call>" text to the user.
     text = re.sub(
-        r"<tool_call>.*?(</tool_call>|$)", "", msg.get("content") or "", flags=re.S
+        r"<tool_call>.*?(</tool_call>|$)", "", _thought_out(msg.get("content") or ""), flags=re.S
     ).strip()
     yield (" " if shown else "") + (
         text
