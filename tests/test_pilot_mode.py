@@ -3,6 +3,8 @@
 import sys
 import types
 
+import pytest
+
 from tests.desktop_fakes import fake_desktop_control
 from ultron.server import pilot_mode as p
 
@@ -229,3 +231,20 @@ def test_typed_text_may_run_over_several_lines():
 def test_a_quote_that_never_closes_types_nothing():
     lines = list(p._lines(['type "one\ntwo\n', "press enter"]))
     assert [p.parse(line) for line in lines] == [None]
+
+
+@pytest.mark.parametrize(
+    ("command", "name", "double", "right"),
+    [
+        ('click "Brightness"', "Brightness", False, False),
+        ('click "Double spacing"', "Double spacing", False, False),
+        ('click "Align Right" double', "Align Right", True, False),
+        ('click "Double spacing" RIGHT', "Double spacing", False, True),
+        ("click #12 right", "", False, True),
+    ],
+)
+def test_click_modifiers_are_outside_the_label(command, name, double, right):
+    _, args = p.parse(command)
+    assert args["name"] == name
+    assert args["double"] is double
+    assert args["right"] is right
