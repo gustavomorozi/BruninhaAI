@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import socket
 import stat
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -169,6 +169,33 @@ def test_sync_filters_by_since(connector):
     assert len(docs) == 2
     assert docs[0].title == "Article Two"
     assert docs[1].title == "Article Three"
+
+
+@pytest.mark.parametrize(
+    "since",
+    [
+        datetime(2026, 4, 1, 11, 0, tzinfo=timezone.utc),
+        datetime(2026, 4, 1, 16, 30, tzinfo=timezone(timedelta(hours=5, minutes=30))),
+    ],
+)
+def test_sync_accepts_since_with_a_time_zone(connector, since):
+    """SyncEngine passes the time of the last sync in UTC, with its offset."""
+    with patch(
+        "ultron.connectors.news_rss._fetch_feed",
+        return_value=_SAMPLE_RSS,
+    ):
+        docs = list(connector.sync(since=since))
+
+    assert [d.title for d in docs] == ["Article Two", "Article Three"]
+
+
+def test_sync_compares_the_moment_an_item_was_published(connector):
+    """10:00 in New York is 14:00 UTC, so it is newer than 11:00 UTC."""
+    feed = _SAMPLE_RSS.replace("10:00:00 GMT", "10:00:00 -0400")
+    with patch("ultron.connectors.news_rss._fetch_feed", return_value=feed):
+        docs = list(connector.sync(since=datetime(2026, 4, 1, 11, 0)))
+
+    assert docs[0].title == "Article One"
 
 
 def test_sync_skips_a_feed_that_is_not_xml(tmp_path, caplog):
