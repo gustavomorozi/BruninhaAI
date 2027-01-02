@@ -657,6 +657,12 @@ def _local_payload(messages: list[dict[str, Any]], *, stream: bool) -> dict[str,
     }
 
 
+def _connect_s(url: str) -> float:
+    """Seconds to wait for a connection: short for OmniRoute on this PC, but a provider
+    on the internet needs longer on a slow line."""
+    return 2.0 if url.startswith(f"{OMNIROUTE}/") else 10.0
+
+
 def _skip_dead_omniroute(url: str, headers: dict[str, str]) -> bool:
     return (
         not headers
@@ -768,7 +774,7 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
                 url,
                 json=body,
                 headers={**headers, **model_guard.HEADERS},
-                timeout=httpx.Timeout(60, connect=2.0),
+                timeout=httpx.Timeout(60, connect=_connect_s(url)),
             )
             r.raise_for_status()
             guard.count(r.text if hasattr(r, "text") else "")
@@ -840,7 +846,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
             json=body,
             headers={**headers, **model_guard.HEADERS},
             # a stalled or down model server hands over sooner
-            timeout=httpx.Timeout(60, connect=2.0, read=20),
+            timeout=httpx.Timeout(60, connect=_connect_s(url), read=20),
         ) as r:
             r.raise_for_status()
             if not headers and url == f"{OMNIROUTE}/v1/chat/completions":
