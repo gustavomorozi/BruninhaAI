@@ -724,7 +724,7 @@ def _local_tokens(messages: list[dict[str, Any]]):
     from ultron.server import caminho
 
     content, t = "", time.time()
-    marked = False
+    marked = complete = False
     step = caminho.abre("modelo", LOCAL_MODEL)
     with httpx.stream(
         "POST",
@@ -740,6 +740,8 @@ def _local_tokens(messages: list[dict[str, Any]]):
                 chunk = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if chunk.get("error"):  # Ollama can fail after sending HTTP 200
+                break
             delta = (chunk.get("message") or {}).get("content") or ""
             if delta:
                 if not marked:
@@ -749,7 +751,10 @@ def _local_tokens(messages: list[dict[str, Any]]):
                 content += delta
                 yield delta
             if chunk.get("done"):
+                complete = True
                 break
+    if not complete:  # _local_stream says it, after whatever was already spoken
+        raise httpx.RemoteProtocolError("Ollama stopped mid-answer")
     if not marked:
         _BRAIN.update(model=LOCAL_MODEL, ms=int((time.time() - t) * 1000))
     return {"role": "assistant", "content": content}

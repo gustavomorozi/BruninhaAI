@@ -20,3 +20,25 @@ PERGUNTA = [{"role": "user", "content": "oi"}]
 )
 def test_ia_na_internet_tem_mais_tempo_para_conectar(url, segundos):
     assert b._connect_s(url) == segundos
+
+
+def _ollama(monkeypatch, corpo: str) -> None:
+    def stream(metodo, url, **_kw):
+        return httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=corpo))).stream(metodo, url)
+
+    monkeypatch.setattr(b.httpx, "stream", stream)
+
+
+MEIA = '{"message":{"content":"Metade"}}\n'
+
+
+@pytest.mark.parametrize("fim", ['{"error": "model stopped"}', ""])
+def test_resposta_local_cortada_e_avisada(monkeypatch, fim):
+    _ollama(monkeypatch, MEIA + fim)
+    dito = list(b._local_stream(PERGUNTA))
+    assert dito == ["Metade", " " + b._no_model()]
+
+
+def test_resposta_local_inteira_fica_como_veio(monkeypatch):
+    _ollama(monkeypatch, MEIA + '{"done": true}')
+    assert list(b._local_stream(PERGUNTA)) == ["Metade"]
