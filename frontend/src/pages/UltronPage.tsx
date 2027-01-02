@@ -21,8 +21,7 @@ import {
   Square,
   X,
   House,
-  ListChecks,
-} from 'lucide-react';
+  ListChecks, PanelsTopLeft } from 'lucide-react';
 import { authHeaders, fetchSpeechHealth, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, stopNative, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
@@ -48,8 +47,10 @@ import { CSS_ARRASTO } from '../lib/arrastarViva';
 import { VozViva, criarViva, type LadoViva, type TamanhoViva } from '../components/VozViva';
 import { lerPonte, pedidoDeTela } from '../lib/casa';
 import { tituloDaJanela } from '../lib/titulo';
-import { learnToolLabel, toolLabel } from '../lib/toolLabels';
+import { learnToolLabel, toolLabel, rotulos } from '../lib/toolLabels';
 import { NeuralOrb } from '../lib/neuralOrb';
+import { Palco } from '../lib/palco';
+import { Diretor, Inicio, roteiro, saudacao } from '../lib/direcao';
 import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -114,7 +115,8 @@ type Settings = {
   bargeIn: boolean; // talking while Ultron speaks interrupts it
   palavraParar: string; // dita enquanto ela fala, ela se cala na hora
   girarSempre: boolean; // esperando o nome, a figura segue girando (desligado: repousa e o PC esquenta menos)
-  orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
+  orb: 'cinema' | 'neural' | 'classic'; // cinema = palco em WebGL, neural = v3 particle orb, classic = filament web
+  hologramas: boolean; // no palco, desenha o aparelho e escreve o resultado enquanto ela fala
 };
 
 const DEFAULTS: Settings = {
@@ -140,7 +142,8 @@ const DEFAULTS: Settings = {
   bargeIn: true,
   palavraParar: PALAVRA_PARAR,
   girarSempre: true,
-  orb: 'classic',
+  orb: 'cinema',
+  hologramas: true,
 };
 
 const LOCAL_MODEL = 'qwen3.5:2b';
@@ -199,7 +202,7 @@ function loadSettings(): Settings {
     // Move old saved settings onto the server's voice once.
     if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
-    if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
+    if (!['cinema', 'neural', 'classic'].includes(saved.orb)) delete saved.orb;
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
@@ -564,6 +567,16 @@ export function UltronPage() {
   const look: Look = leve ? 'orb' : lookSalvo; // o modo leve não carrega o humanoide
   const lookRef = useRef<Look>('orb');
   lookRef.current = look;
+  const [abrindo, setAbrindo] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const aberturaRef = useRef<HTMLDivElement>(null);
+  const pulaRef = useRef(false);
+  const inicioRef = useRef(abrindo ? new Inicio() : null);
+  const conectadoRef = useRef(false);
+  const [detalhes, setDetalhes] = useState(false); // no palco, os painéis laterais só aparecem quando pedidos
+  const [semPalco, setSemPalco] = useState(false); // a placa não dá conta: fica a bola clássica
+  const cinema = settings.orb === 'cinema' && look === 'orb' && !semPalco;
+  const palcoRef = useRef<HTMLCanvasElement>(null);
+  const conversaRef = useRef({ pedido: '', resposta: '' });
   const setLook = (v: Look) => {
     setLookState(v);
     fetch(`${hub()}/v1/ultron/sentinel?on=${v === 'humanoid'}`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
@@ -2136,9 +2149,18 @@ export function UltronPage() {
     const canvas = canvasRef.current!;
     // The v3 neural orb needs WebGL2; without it (or if chosen in Settings) the classic web is drawn.
     const orb = settingsRef.current.orb === 'neural' && !leve ? NeuralOrb.create(canvas) : null;
-    const g = orb ? null : canvas.getContext('2d');
+    const tela = cinema ? palcoRef.current : null;
+    const palco = tela ? Palco.create(tela, rotulos()) : null;
+    if (cinema && !palco) setSemPalco(true);
+    const perdeu = (e: Event) => { e.preventDefault(); setSemPalco(true); };
+    tela?.addEventListener('webglcontextlost', perdeu);
+    const diretor = new Diretor();
+    let quadroPalco = 0;
+    let faseAntes = '';
+    let impacto = 0;
+    const g = orb || palco ? null : canvas.getContext('2d');
     const buf = new Float32Array(1024);
-    const mesh = orb ? null : leve ? makeMesh(400, 130, 3, 45) : makeMesh();
+    const mesh = orb || palco ? null : leve ? makeMesh(400, 130, 3, 45) : makeMesh();
     const orbParams = new OrbParams();
     const orbDemo = new URLSearchParams(window.location.search).has('orbdemo'); // tour of every state
     let orbState: OrbState = 'idle';
@@ -2225,9 +2247,48 @@ export function UltronPage() {
       const size = canvas.clientWidth;
       // PC fraco sem ninguém falando: a figura fica como está. A escuta segue acima, e
       // qualquer voz, cor ou tamanho novo volta a desenhar.
-      const figura = `${corAtual()} ${size} ${dpr} ${lookRef.current}`;
+      const figura = `${corAtual()} ${size} ${dpr} ${lookRef.current} ${window.innerWidth} ${window.innerHeight}`;
       if (leve && parada && figura === figuraParada) return;
       figuraParada = parada ? figura : '';
+      if (palco && tela) {
+        const dt = quadroPalco ? Math.min(0.1, (t - quadroPalco) / 1000) : 0;
+        quadroPalco = t;
+        // no PC fraco o palco é desenhado na resolução da tela sem a escala do Windows
+        const esc = leve ? 1 : Math.min(dpr, 1.5), w = Math.round(tela.clientWidth * esc), h = Math.round(tela.clientHeight * esc);
+        if (!w || !h) return;
+        if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; }
+        if (p !== faseAntes) {
+          if (faseAntes) palco.dispara(p === 'thinking' ? 46 : 16);
+          if (p === 'thinking' || p === 'speaking') impacto = 0.6;
+          faseAntes = p;
+        } else if (p === 'thinking' || Math.random() < 0.03 + lvl * 0.9) palco.dispara(1);
+        impacto *= Math.exp(-5 * dt);
+        // abertura: acontece uma vez; a porcentagem só fecha quando o servidor responde
+        const ini = inicioRef.current?.passo(dt, conectadoRef.current, pulaRef.current);
+        if (ini) {
+          if (ini.clarao) { impacto = 1; palco.dispara(60); }
+          const el = aberturaRef.current;
+          if (el) {
+            el.style.setProperty('--pct', `${ini.pct}%`);
+            el.toggleAttribute('data-pronta', ini.pronta);
+            const txt = ini.pronta ? saudacao(new Date().getHours(), settingsRef.current.callMe) : `Ligando ${ini.pct}%`;
+            if (el.lastElementChild && el.lastElementChild.textContent !== txt) el.lastElementChild.textContent = txt;
+          }
+          if (ini.fim) { inicioRef.current = null; setAbrindo(false); }
+        }
+        const cena = diretor.passo(dt, p, settingsRef.current.hologramas, roteiro(conversaRef.current.pedido, conversaRef.current.resposta));
+        const cx = canvas.getBoundingClientRect(), fundo = tela.getBoundingClientRect();
+        palco.pinta(corAtual());
+        palco.escreve(cena.palavra);
+        palco.mostra(cena.mostra);
+        palco.render({
+          t: t / 1000, dt, abre: cena.abre, nivel: p === 'idle' ? 0 : lvl, atividade: p === 'thinking' ? 1 : p === 'speaking' ? 0.45 : 0.05,
+          pan: -0.5 + cena.desenho * 0.8, desenho: cena.desenho, aceso: cena.aceso, erro: cena.erro, impacto, jato: ini?.jato, bola: ini?.bola,
+          casa: { x: (cx.left + cx.width / 2 - fundo.left) / fundo.width, y: (cx.top + cx.height / 2 - fundo.top) / fundo.height, raio: (cx.height * 0.345) / fundo.height },
+        });
+        raiz?.toggleAttribute('data-palco-aberto', cena.abre > 0.15);
+        return;
+      }
       if (canvas.width !== Math.round(size * dpr)) {
         canvas.width = canvas.height = Math.round(size * dpr);
       }
@@ -2282,10 +2343,16 @@ export function UltronPage() {
       cancelAnimationFrame(raf);
       window.clearTimeout(lento);
       orb?.dispose();
+      tela?.removeEventListener('webglcontextlost', perdeu);
+      palco?.dispose();
+      raiz?.removeAttribute('data-palco-aberto');
     };
-  }, [finishUtterance, startRecorder, stopRecorder, settings.orb, leve]);
+  }, [finishUtterance, startRecorder, stopRecorder, settings.orb, leve, cinema]);
 
   // ------------------------------------------------------------------- view
+  conectadoRef.current = !!stats;
+  const ultimoPedido = log.map((l) => l.role).lastIndexOf('user');
+  conversaRef.current = { pedido: log[ultimoPedido]?.text ?? '', resposta: ultimoPedido < 0 ? '' : log.slice(ultimoPedido + 1).filter((l) => l.role === 'ultron').map((l) => l.text).join(' ') };
   const listening = (!!streamRef.current || phoneEarsRef.current) && phase !== 'idle';
   const ligandoMic =
     !!settings.autoListen &&
@@ -2308,7 +2375,7 @@ export function UltronPage() {
 
   return (
     <div
-      className={`jv jv-${phase} jv-look-${look} ${vision && visionFloat === 'none' ? 'jv-vision-full' : ''} ${vision && visionFloat === 'app' ? 'jv-vision-mini' : ''}`}
+      className={`jv jv-${phase} jv-look-${look} ${cinema ? 'jv-cinema' : ''} ${cinema && abrindo ? 'jv-abrindo' : ''} ${cinema && detalhes ? 'jv-detalhes' : ''} ${vision && visionFloat === 'none' ? 'jv-vision-full' : ''} ${vision && visionFloat === 'app' ? 'jv-vision-mini' : ''}`}
     >
       {vision && (
         <VisionMode
@@ -2342,6 +2409,7 @@ export function UltronPage() {
         </div>
       )}
       <style>{CSS}</style>
+      {cinema && <canvas ref={palcoRef} className="jv-palco" aria-hidden />}
       <div className="jv-grid" aria-hidden />
       {!onPhone() && (
         <>
@@ -2396,10 +2464,17 @@ export function UltronPage() {
           <X size={22} aria-hidden /> Cancelar
         </button>
       )}
-      <div className="jv-splash" aria-hidden>
+      {cinema && abrindo && (
+        <div ref={aberturaRef} className="jv-abertura" onPointerDown={() => (pulaRef.current = true)} aria-hidden>
+          <strong>{NOME}</strong>
+          <i />
+          <span />
+        </div>
+      )}
+      {!cinema && <div className="jv-splash" aria-hidden>
         <div className="jv-brand">{PRODUTO}</div>
         <div className="jv-sub jv-url">{REPO}</div>
-      </div>
+      </div>}
 
       <header className="jv-top">
         <div>
@@ -2423,6 +2498,11 @@ export function UltronPage() {
           >
             <Eye size={18} />
           </button>
+          {cinema && (
+            <button className={`jv-icon ${detalhes ? 'jv-icon-on' : ''}`} onClick={() => setDetalhes(!detalhes)} aria-label="Painéis" aria-pressed={detalhes} title="Mostrar transcrição e sistema">
+              <PanelsTopLeft size={18} />
+            </button>
+          )}
           <button className="jv-icon" onClick={openActions} aria-label="Registro de atividade" title={`Tudo o que a ${NOME} fez`}>
             <History size={18} />
           </button>
@@ -2521,6 +2601,7 @@ export function UltronPage() {
               </button>
             )}
           </div>
+          {cinema && <p className="jv-dica">{settings.autoListen ? <><b>Mãos livres:</b> diga “{NOME}” e fale, sem apertar nada.</> : <>Toque na bola ou aperte Espaço para falar.</>}</p>}
           <p className="jv-live" aria-live="polite">{heardLive && `“${heardLive}”`}</p>
         </div>
 
@@ -2819,10 +2900,18 @@ export function UltronPage() {
             <label>
               Núcleo
               <select value={settings.orb} onChange={(e) => update({ orb: e.target.value as Settings['orb'] })}>
+                <option value="cinema">Cinema (bola com luz e profundidade)</option>
                 <option value="neural">Orbe neural (nuvem de poeira, reage a cada estado)</option>
                 <option value="classic">Web clássico (mais leve, sem WebGL)</option>
               </select>
             </label>
+
+            {settings.orb === 'cinema' && (
+              <label className="jv-check">
+                <input type="checkbox" checked={settings.hologramas} onChange={(e) => update({ hologramas: e.target.checked })} />
+                Hologramas (desenha o aparelho e escreve o resultado enquanto fala)
+              </label>
+            )}
 
             <label className="jv-check">
               <input
@@ -2833,7 +2922,7 @@ export function UltronPage() {
                   setLeve(e.target.checked);
                 }}
               />
-              Modo leve (PC fraco: sem humanoide, orbe clássico, gestos desligados)
+              Modo leve (PC fraco: sem humanoide, desenho mais leve, gestos desligados)
             </label>
 
             <label className="jv-check">
@@ -3156,6 +3245,41 @@ const CSS = `
 .jv-viva-txt canvas{display:block;width:100%;height:34px}
 .jv-viva-txt p{margin:8px 0 0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
 .jv-viva-txt .jv-viva-eu{font-size:14px;color:var(--acc)}
+.jv-palco{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.jv-cinema{background:#01030a;font-family:"Geist Variable","Segoe UI",system-ui,sans-serif}
+.jv-cinema .jv-grid,.jv-cinema .jv-rings,.jv-cinema .jv-canvas{visibility:hidden}
+.jv-cinema .jv-core{width:min(calc(100vh - 330px),60vw,780px)}
+.jv-cinema .jv-core-wrap{gap:10px;--meio:min(900px,94vw)}
+.jv-cinema:not(.jv-detalhes) :is(.jv-log,.jv-right){opacity:0;visibility:hidden}
+.jv-cinema :is(.jv-log,.jv-right){transition:opacity .35s,visibility .35s}
+.jv-cinema.jv-detalhes .jv-core{width:min(56vh,var(--livre));--livre:calc(100vw - 2*min(340px,27vw) - 80px)}
+.jv-cinema.jv-detalhes .jv-core-wrap{--meio:calc(100vw - 2*min(340px,27vw) - 80px)}
+.jv-cinema .jv-mode-pills{gap:6px;transition:opacity .35s}
+.jv-cinema .jv-vis-pill{border-color:transparent;background:none;text-transform:none;letter-spacing:0;font-weight:500;font-size:14px;border-radius:12px;min-height:44px;padding:0 16px}
+.jv-cinema .jv-vis-pill:hover{background:color-mix(in srgb,var(--acc) 14%,transparent);color:#fff;box-shadow:none}
+.jv-cinema .jv-vis-pill.jv-on{background:color-mix(in srgb,var(--acc) 30%,transparent);border-color:color-mix(in srgb,var(--acc) 60%,transparent);color:#fff;box-shadow:none}
+.jv-cinema .jv-icon{border-color:transparent}
+.jv-cinema .jv-brand{letter-spacing:.01em;font-family:inherit;font-size:18px;text-shadow:none;color:#fff}
+.jv-cinema :is(.jv-status,.jv-clock,.jv-clock small,.jv-troca button){font-family:inherit;letter-spacing:0;text-transform:none}
+.jv-cinema .jv-clock span{letter-spacing:0;font-weight:300;font-size:24px}
+.jv-cinema .jv-troca{border-color:transparent;background:none}.jv-cinema .jv-troca::before{box-shadow:none}
+.jv-cinema .jv-top .jv-sub{display:none}
+.jv-cinema .jv-status{transition:opacity .35s}
+.jv-cinema .jv-cancelar{top:auto;bottom:34px;min-height:48px;padding:0 22px;font-size:15px;border-radius:12px;box-shadow:none}
+.jv-dica{margin:0;color:var(--muted);font-size:13px;transition:opacity .35s}.jv-dica b{color:var(--text);font-weight:600}
+.jv-cinema:is(.jv-thinking,.jv-speaking) :is(.jv-mode-pills,.jv-dica){opacity:0;visibility:hidden}
+.jv-cinema[data-palco-aberto] :is(.jv-status,.jv-live,.jv-clock,.jv-top-right){opacity:0;pointer-events:none}
+.jv-cinema .jv-top-right{transition:opacity .35s}
+.jv-vision-full .jv-palco{display:none}
+.jv-cinema .jv-bar{width:min(620px,calc(100% - 32px));padding:2px 6px;border-color:transparent;background:color-mix(in srgb,var(--acc) 9%,transparent);backdrop-filter:none}
+.jv-cinema:is(.jv-thinking,.jv-speaking) .jv-bar{opacity:0;visibility:hidden}
+.jv-cinema>:is(.jv-top,.jv-stage,.jv-troca,.jv-bar){transition:opacity .9s}
+.jv-abrindo>:is(.jv-top,.jv-stage,.jv-troca,.jv-bar){opacity:0}
+.jv-abertura{position:fixed;inset:0;z-index:74;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:7vh;color:#fff}
+.jv-abertura strong{font:600 34px/1.2 "Geist Variable","Segoe UI",sans-serif;letter-spacing:-.01em}
+.jv-abertura i{width:min(260px,60vw);height:2px;border-radius:2px;background:linear-gradient(90deg,var(--acc) var(--pct,0%),color-mix(in srgb,var(--acc) 20%,transparent) 0);transition:opacity .3s}
+.jv-abertura span{min-height:1.5em;color:var(--text);font-size:16px;font-variant-numeric:tabular-nums}
+.jv-abertura[data-pronta] i{opacity:0}.jv-abertura[data-pronta] span{font-size:20px}
 ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
   background-image:linear-gradient(color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px);
   background-size:56px 56px;mask-image:radial-gradient(ellipse at center,#000 25%,transparent 75%)}
