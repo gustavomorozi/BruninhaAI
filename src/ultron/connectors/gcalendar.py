@@ -7,8 +7,9 @@ to make them trivially mockable in tests.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -55,8 +56,10 @@ def _gcal_api_user_email(token: str) -> str:
 
 def _gcal_api_event_get(token: str, calendar_id: str, event_id: str) -> Dict[str, Any]:
     """Fetch a single calendar event resource."""
+    # Holiday and birthday calendars have a ``#`` in their ID. Unescaped,
+    # everything after it would be cut off the URL.
     resp = httpx.get(
-        f"{_GCAL_API_BASE}/calendars/{calendar_id}/events/{event_id}",
+        f"{_GCAL_API_BASE}/calendars/{quote(calendar_id, safe='')}/events/{event_id}",
         headers={"Authorization": f"Bearer {token}"},
         timeout=30.0,
     )
@@ -72,7 +75,7 @@ def _gcal_api_event_patch(
 ) -> Dict[str, Any]:
     """Patch a calendar event with a partial update body."""
     resp = httpx.patch(
-        f"{_GCAL_API_BASE}/calendars/{calendar_id}/events/{event_id}",
+        f"{_GCAL_API_BASE}/calendars/{quote(calendar_id, safe='')}/events/{event_id}",
         headers={"Authorization": f"Bearer {token}"},
         json=body,
         timeout=30.0,
@@ -81,21 +84,26 @@ def _gcal_api_event_patch(
     return resp.json()
 
 
-def _gcal_api_calendars_list(token: str) -> Dict[str, Any]:
+def _gcal_api_calendars_list(
+    token: str, page_token: Optional[str] = None
+) -> Dict[str, Any]:
     """Call the Calendar ``calendarList.list`` endpoint.
 
     Parameters
     ----------
     token:
         OAuth access token.
+    page_token:
+        Token from the previous calendar list page.
 
     Returns
     -------
     dict
-        Raw API response containing an ``items`` list of calendar resources.
+        Calendar resources and an optional ``nextPageToken``.
     """
     resp = httpx.get(
         f"{_GCAL_API_BASE}/users/me/calendarList",
+        params={"pageToken": page_token} if page_token else None,
         headers={"Authorization": f"Bearer {token}"},
         timeout=30.0,
     )
@@ -141,7 +149,7 @@ def _gcal_api_events_list(
         params["timeMin"] = time_min
 
     resp = httpx.get(
-        f"{_GCAL_API_BASE}/calendars/{calendar_id}/events",
+        f"{_GCAL_API_BASE}/calendars/{quote(calendar_id, safe='')}/events",
         headers={"Authorization": f"Bearer {token}"},
         params=params,
         timeout=30.0,
@@ -329,8 +337,8 @@ class GCalendarConnector(BaseConnector):
         Parameters
         ----------
         since:
-            Only return events starting after this datetime.  Defaults to
-            24 hours ago when ``None``.
+            Return events ending after this instant. Naive datetimes use local
+            time. Defaults to 24 hours ago when ``None``.
         cursor:
             ``nextPageToken`` from a previous sync to resume pagination.
         """
@@ -343,15 +351,23 @@ class GCalendarConnector(BaseConnector):
         # Fetch list of calendars. call_with_refresh wraps the token read so
         # an expired access_token triggers a one-shot refresh + retry instead
         # of bubbling up a 401.
-        calendars_resp = call_with_refresh(
-            _gcal_api_calendars_list, self._credentials_path
-        )
-        calendars: List[Dict[str, Any]] = calendars_resp.get("items", [])
+        calendars: List[Dict[str, Any]] = []
+        calendar_page = None
+        while True:
+            calendars_resp = call_with_refresh(
+                _gcal_api_calendars_list,
+                self._credentials_path,
+                page_token=calendar_page,
+            )
+            calendars.extend(calendars_resp.get("items", []))
+            calendar_page = calendars_resp.get("nextPageToken")
+            if not calendar_page:
+                break
 
         # Default to 24 hours ago so we don't dump the entire calendar history
         if since is None:
-            since = datetime.now() - timedelta(days=1)
-        time_min = since.strftime("%Y-%m-%dT%H:%M:%SZ")
+            since = datetime.now(timezone.utc) - timedelta(days=1)
+        time_min = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         synced = 0
 

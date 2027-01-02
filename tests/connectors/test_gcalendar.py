@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import List
 from unittest.mock import patch
 
+import httpx
 import pytest
 
 from ultron.connectors._stubs import Document
@@ -135,6 +136,19 @@ def test_sync_yields_events(
     mock_events.assert_called_once()
 
 
+@patch("ultron.connectors.gcalendar._gcal_api_calendars_list")
+@patch("ultron.connectors.gcalendar._gcal_api_events_list")
+def test_sync_converts_since_to_utc(mock_events, mock_calendars, connector, tmp_path):
+    """The lower bound must represent the same instant across a date boundary."""
+    _make_credentials(tmp_path)
+    mock_calendars.return_value = _CALENDARS_RESPONSE
+    mock_events.return_value = {"items": []}
+
+    list(connector.sync(since=datetime.fromisoformat("2024-03-15T01:00:00+05:30")))
+
+    assert mock_events.call_args.kwargs["time_min"] == "2024-03-14T19:30:00Z"
+
+
 def test_parse_event_timestamp_handles_all_day_events() -> None:
     """All-day events use their calendar date, not the current wall clock."""
     from ultron.connectors.gcalendar import _parse_event_timestamp  # noqa: PLC0415
@@ -191,3 +205,68 @@ def test_registry() -> None:
     assert ConnectorRegistry.contains("gcalendar")
     cls = ConnectorRegistry.get("gcalendar")
     assert cls.connector_id == "gcalendar"
+
+
+# ---------------------------------------------------------------------------
+# Test: calendar IDs with special characters
+# ---------------------------------------------------------------------------
+
+
+def test_calendar_id_is_escaped_in_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Holiday and birthday calendars have a ``#`` in their ID."""
+    from ultron.connectors import gcalendar
+
+    paths: List[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.raw_path.decode().split("?")[0])
+        return httpx.Response(200, json={"items": []})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(gcalendar.httpx, "get", client.get)
+    monkeypatch.setattr(gcalendar.httpx, "patch", client.patch)
+
+    calendar_id = "en.uk#holiday" + "@group.v.calendar.google.com"
+    gcalendar._gcal_api_events_list("token", calendar_id)
+    gcalendar._gcal_api_event_get("token", calendar_id, "evt1")
+    gcalendar._gcal_api_event_patch("token", calendar_id, "evt1", {})
+    gcalendar._gcal_api_events_list("token", "primary")
+
+    escaped = "/calendar/v3/calendars/en.uk%23holiday%40group.v.calendar.google.com"
+    assert paths == [
+        f"{escaped}/events",
+        f"{escaped}/events/evt1",
+        f"{escaped}/events/evt1",
+        "/calendar/v3/calendars/primary/events",
+    ]
+
+
+def test_sync_follows_calendar_list_pages(connector, tmp_path, monkeypatch):
+    """Calendar list tokens must not leak into event requests."""
+    _make_credentials(tmp_path)
+    pages = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        token = request.url.params.get("pageToken")
+        if request.url.path.endswith("/calendarList"):
+            pages.append(token)
+            if len(pages) == 1:
+                return httpx.Response(
+                    200, json={"items": [{"id": "primary"}], "nextPageToken": "more"}
+                )
+            assert token == "more"
+            return httpx.Response(200, json={"items": [{"id": "shared"}]})
+
+        assert token is None
+        calendar = request.url.path.split("/")[-2]
+        return httpx.Response(200, json={"items": [{"id": f"{calendar}-event"}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr("ultron.connectors.gcalendar.httpx.get", client.get)
+        docs = list(connector.sync())
+
+    assert [doc.doc_id for doc in docs] == [
+        "gcalendar:primary-event",
+        "gcalendar:shared-event",
+    ]
+    assert pages == [None, "more"]

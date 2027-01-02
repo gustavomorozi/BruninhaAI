@@ -75,7 +75,6 @@ export default defineConfig({
               name: 'markdown',
               test: /node_modules[\\/](react-markdown|rehype-highlight|remark-gfm)[\\/]/,
             },
-            { name: 'charts', test: /node_modules[\\/]recharts[\\/]/ },
             { name: 'router', test: /node_modules[\\/]react-router[\\/]/ },
           ],
         },

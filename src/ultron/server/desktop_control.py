@@ -21,6 +21,7 @@ import functools
 import math
 import os
 import re
+import sys
 import time
 from typing import Any, NamedTuple
 
@@ -128,12 +129,16 @@ _RISKY = re.compile(
 _TEXT_BOXES = {"Edit", "Document", "ComboBox"}
 _RISKY_KEYS = {
     "alt+f4",
+    "ctrl+a",
     "ctrl+w",
     "ctrl+shift+w",
     "shift+delete",
     "delete",
     "ctrl+shift+delete",
     "ctrl+alt+delete",
+    "backspace",
+    "shift+backspace",
+    "ctrl+backspace",
     "win+l",
     "win+r",  # Run: a command line
     "win+x",
@@ -220,6 +225,13 @@ _VK.update({f"f{i}": 0x6F + i for i in range(1, 13)})
 _user32 = ctypes.windll.user32
 _kernel32 = ctypes.windll.kernel32
 
+# uiautomation keeps one COM client for the whole process, but tools run on many server
+# threads. By default COM ties the client to the thread that made it, and the server
+# crashed when that thread closed COM while another was reading (issue #304). comtypes
+# reads this flag: every thread shares one apartment, held open while Ultron runs.
+sys.coinit_flags = 0  # COINIT_MULTITHREADED
+ctypes.windll.ole32.CoIncrementMTAUsage(ctypes.byref(ctypes.c_void_p()))
+
 
 # -- real input --------------------------------------------------------------------
 
@@ -296,6 +308,11 @@ def focus(hwnd: int) -> bool:
     return _user32.GetForegroundWindow() == hwnd
 
 
+def HALT() -> bool:
+    """Pilot sets this to its stop switch for a run: once true, no more real input."""
+    return False
+
+
 def press(combo: str) -> None:
     """Press e.g. 'f12', 'ctrl+shift+i' with real key events."""
     keys = [k.strip().lower() for k in combo.split("+") if k.strip()]
@@ -307,6 +324,8 @@ def press(combo: str) -> None:
             vks.append(ord(k.upper()))
         else:
             raise ValueError(f"Unknown key: {k}")
+    if HALT():
+        return
     for vk in vks:
         _user32.keybd_event(vk, 0, 0, 0)
     for vk in reversed(vks):
@@ -366,6 +385,8 @@ def click_at(x: int, y: int, *, double: bool = False, right: bool = False) -> No
     down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
     if GLIDE:
         _glide(int(x), int(y))
+        if HALT():  # Esc while the pointer was flying there
+            return
         CURSOR.update(x=x, y=y, state="click", click_t=time.time())
     _user32.SetCursorPos(int(x), int(y))
     time.sleep(0.05)
@@ -396,6 +417,8 @@ def type_text(text: str, newline: str = "enter") -> str | None:
 
     tabbed = False
     for ch in text:
+        if HALT():
+            return None
         tabbed = tabbed or ch == "\t"
         # A tab may have moved the focus onto a button that Enter or Space presses.
         if (ch == "\n" or (tabbed and ch == " ")) and (refused := _focus_refused()):
@@ -408,7 +431,8 @@ def type_text(text: str, newline: str = "enter") -> str | None:
         for flags in (0x0004, 0x0004 | 0x0002):  # KEYEVENTF_UNICODE (+ KEYUP)
             inp = INPUT(type=1, u=_U(ki=KEYBDINPUT(0, ord(ch), flags, 0, None)))
             _user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
-        time.sleep(0.005)
+        # Windows 11 Notepad reads these late: at 5 ms letters repeated and went missing
+        time.sleep(0.02)
 
 
 # -- UI Automation -----------------------------------------------------------------
@@ -558,6 +582,22 @@ def _windows(exes: set[str]) -> list[int]:
     return out
 
 
+def _suspended_shell(hwnd: int) -> bool:
+    """The empty window a Store app (Settings) leaves behind while it is minimised.
+
+    Windows then takes the app's CoreWindow out of its ApplicationFrameWindow and cloaks
+    it: it still has the process, the title and WS_VISIBLE, but shows nothing."""
+    name = ctypes.create_unicode_buffer(64)
+    _user32.GetClassNameW(hwnd, name, 64)
+    if name.value != "Windows.UI.Core.CoreWindow":
+        return False
+    cloaked = w.DWORD()
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(
+        w.HWND(hwnd), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
+    )  # 14: DWMWA_CLOAKED
+    return bool(cloaked.value)
+
+
 def _find_hwnd(want: str, alias: str, min_rank: int = 1) -> int | None:
     cached = _HWNDS.get(want) if min_rank == 1 else None
     if cached and _user32.IsWindow(cached) and _user32.IsWindowVisible(cached):
@@ -585,6 +625,8 @@ def _find_hwnd(want: str, alias: str, min_rank: int = 1) -> int | None:
         exe = exes[pid.value]
         if buf.value in _own_titles() or _automated(pid.value):
             return True  # Ultron's own HUD window or its own browser, never "the user's Edge"
+        if _suspended_shell(hwnd):
+            return True  # its ApplicationFrameWindow is the one to use
         # UWP apps (Calculator, Settings) live in an ApplicationFrameHost window
         # titled with the app's name, so the title match covers them.
         # The app itself beats a window that only mentions it in its title (a browser

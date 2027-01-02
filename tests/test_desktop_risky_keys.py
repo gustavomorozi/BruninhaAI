@@ -15,7 +15,9 @@ _saved_modules = {
 _saved_wintypes = getattr(ctypes, "wintypes", _MISSING)
 
 if sys.platform != "win32":  # desktop_control binds user32 at import
-    ctypes.windll = types.SimpleNamespace(user32=MagicMock(), kernel32=MagicMock())
+    ctypes.windll = types.SimpleNamespace(
+        user32=MagicMock(), kernel32=MagicMock(), ole32=MagicMock()
+    )
     try:
         import ctypes.wintypes  # noqa: F401
     except (ImportError, ValueError):
@@ -51,11 +53,19 @@ if sys.platform != "win32":
 RISKY = [
     "alt+f4",
     "f4+alt",
+    "ctrl+a",
+    "a+ctrl",
+    "control+a",
+    "ctrl + a",
     "control+w",
     "del",
     "shift+del",
     "delete+shift",
     "ctrl+delete+shift",
+    "backspace",
+    "ctrl+backspace",
+    "shift+backspace",
+    "backspace+shift",
     "alt+f4+",
     "ctrl + shift + w",
     "l+win",

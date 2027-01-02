@@ -94,9 +94,25 @@ def _cloud() -> list[tuple[str, str, str]]:
 
 
 _DOWN: dict[str, float] = {}  # model -> when it last failed
+_FAILED: dict[str, int] = {}  # model -> failures in a row since it last answered
 DOWN_FOR = (
     120  # seconds a failed model is skipped, so each look isn't another 15 s wait
 )
+DOWN_MAX = 1800  # the pause doubles with every failure in a row, up to this
+
+
+def _provider_down(exc: Exception) -> bool:
+    """Is the provider itself in trouble? Not when this PC is offline or a limit is hit:
+    both can be over in a moment."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code >= 500
+    return isinstance(exc, httpx.ReadTimeout)
+
+
+def _resting(model: str) -> bool:
+    """Is this model still being skipped after it failed?"""
+    pause = DOWN_FOR * 2 ** max(0, _FAILED.get(model, 0) - 1)
+    return time.time() - _DOWN.get(model, 0) < min(pause, DOWN_MAX)
 
 
 def look(
@@ -114,7 +130,7 @@ def look(
     keys = _load_keys()
     for base, key_name, model in sorted(_cloud(), key=lambda c: prefer not in c[2]):
         key = keys.get(key_name) or os.environ.get(key_name)
-        if not key or time.time() - _DOWN.get(model, 0) < DOWN_FOR:
+        if not key or _resting(model):
             continue
         url, headers = f"{base}/chat/completions", {"Authorization": f"Bearer {key}"}
         asked = [{"role": "user", "content": text}]
@@ -152,10 +168,15 @@ def look(
             out = (r.json()["choices"][0]["message"].get("content") or "").strip()
             guard.ok(out)
             if out:
+                _FAILED.pop(model, None)
                 return model_guard.clean_output(out, 4000)
         except Exception as exc:  # next provider; never log the key or the image
             guard.fail(exc)
             _DOWN[model] = time.time()
+            if _provider_down(exc):
+                _FAILED[model] = min(_FAILED.get(model, 0) + 1, 9)
+            else:
+                _FAILED.pop(model, None)
             logger.warning("Vision %s failed: %s", model, type(exc).__name__)
     if not local:
         return ""

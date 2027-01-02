@@ -160,8 +160,12 @@ def load_env() -> None:
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
-                if v.strip():
-                    os.environ[k.strip()] = v.strip()
+                v = v.strip()
+                # quoted values lose their quotes, as in serve._load_cloud_env()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                    v = v[1:-1]
+                if v:
+                    os.environ[k.strip()] = v
     except OSError:
         log.warning("No key file at %s", KEYS)
 
@@ -2004,13 +2008,15 @@ class UltronApp:
         """Speak reminders / morning brief and pause while the HUD listens."""
         vision = False
         display = Display()  # the window can't tell that the monitor is off: we do
+        # one client: httpx.get sets up TLS each time, which costs processor while idle
+        client = httpx.Client()
         while True:
             self.mic_off = mic_off()  # the window's button writes it too
             try:
                 params: dict = {"client": "desktop"}
                 if display.on is not None:
                     params["tela"] = display.on
-                d = httpx.get(f"{API}/v1/ultron/events", params=params, timeout=5).json()
+                d = client.get(f"{API}/v1/ultron/events", params=params, timeout=5).json()
                 self.hud_listening = bool(d.get("hud_listening"))
                 vision = bool(d.get("vision_on"))
                 float_hud(vision and bool(d.get("vision_mini")))
@@ -2168,6 +2174,11 @@ class UltronApp:
         threading.Thread(target=self._boot, daemon=True, name="ultron-boot").start()
         self.icon.run_detached()  # tray runs in the background; the widget needs the main thread
         Widget(self).run()
+        if self.done:
+            # Daemon threads still hold native PortAudio/ctranslate2/COM state; Py_FinalizeEx
+            # crashes with 0xc0000374 on Windows, causing watchdog() to restart after Quit.
+            logging.shutdown()
+            os._exit(0)
 
 
 def watchdog() -> None:

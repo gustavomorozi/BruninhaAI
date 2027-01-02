@@ -16,6 +16,7 @@ import ctypes
 import json
 import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -73,8 +74,9 @@ Never type passwords, PINs or card numbers. If you can't do it, say why, then do
 
 _CMD = re.compile(
     r"^(?P<cmd>open|click|point|type|press|scroll|wait|say|done)\b\s*(?P<rest>.*)$",
-    re.I,
+    re.I | re.S,
 )
+_OPEN_TYPE = re.compile(r'^\s*type\b[^"]*"(?:[^"\\]|\\.)*$', re.I | re.S)
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _NUM = re.compile(r"#(\d+)")
 _SITE = re.compile(r"^(https?://|www\.)|^[\w-]+(\.[\w-]+)+(/\S*)?$")
@@ -101,11 +103,12 @@ def parse(line: str) -> tuple[str, dict[str, Any]] | None:
     if cmd == "click":
         if n is None and not text:
             return None
+        modifiers = re.findall(r"\b(?:double|right)\b", _QUOTED.sub(" ", rest).lower())
         return cmd, {
             "id": n,
             "name": re.sub(r"\s*\(\w+\)$", "", text),  # "Clear (Button)" -> "Clear"
-            "double": "double" in rest.lower(),
-            "right": "right" in rest.lower(),
+            "double": "double" in modifiers,
+            "right": "right" in modifiers,
         }
     if cmd in ("open", "point", "say", "done"):
         return (cmd, {"text": text or rest}) if (text or rest) else None
@@ -139,13 +142,21 @@ class _Stop:
         user32 = ctypes.windll.user32
         presses: list[float] = []
         was_down = False
+        user32.GetAsyncKeyState(0x1B)  # forget a press from before this run
+        looked = time.time()
         while not self._done.is_set():
-            down = bool(user32.GetAsyncKeyState(0x1B) & 0x8000)
-            if down and not was_down and time.time() > self.quiet_until:
-                presses = [t for t in presses if time.time() - t < 1.0] + [time.time()]
-                if len(presses) >= 2:
+            # 0x8000: held now. 1: pressed since the last look (late on a busy PC).
+            state, now = user32.GetAsyncKeyState(0x1B), time.time()
+            held, away = bool(state & 0x8000), now - looked
+            # After a long gap a key still down may be a second press. Else it is one
+            # long press: Windows repeats a held key.
+            new = state & 0x8001 if not was_down else state & 1 and away > 0.1
+            if new and now > self.quiet_until:
+                presses = [t for t in presses if now - t < 1.0] + [now]
+                # A long gap can hide two presses as one: better stop than miss.
+                if len(presses) >= 2 or away > 0.25:
                     self.why = "You pressed Esc twice, so I stopped."
-            was_down = down
+            was_down, looked = held, now
             time.sleep(0.025)
 
     def mark(self) -> None:  # where our last action left the pointer
@@ -266,16 +277,54 @@ def _post(httpx, url: str, body: dict[str, Any], headers: dict[str, str]):  # no
                 yield delta
 
 
+def _until_stopped(chunks, stop: _Stop):  # noqa: ANN001  -> Iterator[str]
+    """The AI's text as it comes, but give up the moment Pilot is stopped: a slow
+    AI must not hold up Esc. The read goes on in its own thread until its next piece."""
+    got: queue.Queue[tuple[str, Any]] = queue.Queue()
+    left = threading.Event()
+
+    def read() -> None:
+        try:
+            for piece in chunks:
+                if left.is_set():
+                    return
+                got.put(("text", piece))
+            got.put(("end", None))
+        except Exception as exc:  # raised again below, in Pilot's own thread
+            got.put(("error", exc))
+
+    threading.Thread(target=read, daemon=True, name="pilot-ai").start()
+    try:
+        while not stop.why:
+            try:
+                kind, value = got.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if kind == "error":
+                raise value
+            if kind == "end":
+                return
+            yield value
+    finally:
+        left.set()
+
+
 def _lines(chunks):  # -> Iterator[str]
-    """Whole lines from a stream of text pieces, each as soon as it is complete."""
-    buf = ""
+    """Whole commands from a stream of text pieces, each as soon as it is complete:
+    one per line, but the text of a type command may run over several."""
+    buf = held = ""
     for piece in chunks:
         buf += piece
         while "\n" in buf:
             line, buf = buf.split("\n", 1)
-            yield line
-    if buf.strip():
-        yield buf
+            held += line
+            if _OPEN_TYPE.match(held):
+                held += "\n"
+                continue
+            yield held
+            held = ""
+    if (held + buf).strip():
+        yield held + buf
 
 
 def _do(  # noqa: ANN001
@@ -357,23 +406,8 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
         return
     stop = _Stop()
     STATE.update(step=0, since=time.time(), took=0.0)
+    desktop_control.HALT = lambda: bool(stop.why)  # Esc also ends a long typing
     desktop_control.GLIDE = True  # the pointer flies to each target, so you see it move
-    if hasattr(desktop_control, "CURSOR"):  # the floating cursor starts at the pointer
-        from ultron import pilot_cursor
-
-        x, y = _cursor_pos()
-        _cursor(
-            x=x,
-            y=y,
-            state="thinking",
-            verb="",
-            label="lendo a tela",
-            step=0,
-            typed="",
-            target=None,
-            linger=0.0,
-        )
-        pilot_cursor.start()
     done_lines: list[str] = []
     opened = ""  # an app Pilot just opened: read that window, not whatever is in front
     linger = 2.5  # how long the cursor's last chip stays
@@ -390,6 +424,27 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
         return text
 
     try:
+        # The overlay is decoration: if it can't start, the run goes on without it. Before
+        # the try, a failure here left _RUN held and every later request refused.
+        if hasattr(desktop_control, "CURSOR"):  # the floating cursor starts at the pointer
+            try:
+                from ultron import pilot_cursor
+
+                x, y = _cursor_pos()
+                _cursor(
+                    x=x,
+                    y=y,
+                    state="thinking",
+                    verb="",
+                    label="lendo a tela",
+                    step=0,
+                    typed="",
+                    target=None,
+                    linger=0.0,
+                )
+                pilot_cursor.start()
+            except Exception:
+                logger.warning("Pilot cursor failed to start", exc_info=True)
         if first := _OPEN_FIRST.match(said.strip()):  # no model for the open itself
             _status(f'open "{first[1]}"')
             STATE["step"] = 1
@@ -424,7 +479,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 },
             ]
             acted = False
-            for line in _lines(_stream(msgs)):
+            for line in _lines(_until_stopped(_stream(msgs), stop)):
                 step = parse(line)
                 if step is None:
                     continue
@@ -495,6 +550,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
         )
     finally:
         desktop_control.GLIDE = False
+        desktop_control.HALT = lambda: False
         stop.close()
         STATE["at"] = time.time()  # the idle clock starts after the run
         STATE["took"] = STATE["at"] - STATE["since"]

@@ -16,6 +16,7 @@ import imaplib
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import smtplib
@@ -29,6 +30,7 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -104,6 +106,18 @@ def _endpoint(model: str) -> tuple[str, dict[str, str], str]:
     return f"{base}/chat/completions", {"Authorization": f"Bearer {key}"}, model
 
 
+def _uses_direct_cloud_router_for_brain() -> bool:
+    """Whether the provider ULTRON_PROVIDER names can answer without OmniRoute: a key
+    alone is not a route, as with no provider named the brain asks OmniRoute."""
+    name = os.environ.get("ULTRON_PROVIDER", "").strip().lower()
+    if name not in PROVIDERS:
+        return False
+    from ultron.server.cloud_router import _load_keys
+
+    key_name = PROVIDERS[name][1]
+    return bool(os.environ.get(key_name) or _load_keys().get(key_name))
+
+
 LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 LOCAL_MODEL = os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "qwen3.5:2b")
 
@@ -150,7 +164,7 @@ _YES_FILLER = set(
 _UNSURE = set(
     "no not don dont cancel stop wait but instead keep "
     "nao nem nunca cancela cancelar cancele para pare parar espera espere mas porem antes "
-    "deixa deixe esquece esqueca melhor talvez depois so ainda".split()
+    "deixa deixe esquece esqueca melhor talvez depois so ainda nahi mat nein nicht non".split()
 )
 # The verb said back may be conjugated, or the question English: any of these is one.
 _SAME_VERB = [
@@ -181,6 +195,8 @@ def _restates(said: str, question: str) -> bool:
     m = _YES_AND.match(unicodedata.normalize("NFC", said))
     if not m or said.rstrip().endswith("?"):
         return False
+    if any(c.isalpha() and not c.isascii() for c in _plain(m[3])):
+        return False  # only a-z is compared below, so "sim, 不要" would lose its no
     words = set(re.findall(r"[a-z0-9]+", _plain(m[3]).lower())) - _YES_FILLER
     parts = re.split(r"(?<=[.?!])\s+", _plain(question).lower().strip())
     asked = re.findall(r"[a-z0-9]+", f"{parts[0]} {parts[-1]}")
@@ -323,7 +339,10 @@ def _preview(msg: email.message.Message, limit: int = 300) -> str:
     for part in msg.walk() if msg.is_multipart() else [msg]:
         if part.get_content_type() == "text/plain" and not part.get_filename():
             raw = part.get_payload(decode=True) or b""
-            body = raw.decode(part.get_content_charset() or "utf-8", "replace")
+            try:
+                body = raw.decode(part.get_content_charset() or "utf-8", "replace")
+            except (LookupError, ValueError):  # a charset Python can't decode
+                body = raw.decode("utf-8", "replace")
             return re.sub(r"\s+", " ", body).strip()[:limit]
     return ""
 
@@ -642,12 +661,29 @@ def _local_payload(messages: list[dict[str, Any]], *, stream: bool) -> dict[str,
     }
 
 
+def _connect_s(url: str) -> float:
+    """Seconds to wait for a connection: short for OmniRoute on this PC, but a provider
+    on the internet needs longer on a slow line."""
+    return 2.0 if url.startswith(f"{OMNIROUTE}/") else 10.0
+
+
 def _skip_dead_omniroute(url: str, headers: dict[str, str]) -> bool:
     return (
         not headers
         and url == f"{OMNIROUTE}/v1/chat/completions"
         and time.monotonic() < _OMNIROUTE_DOWN_UNTIL
     )
+
+
+class _EmptyAnswer(Exception):
+    """The model ended without text or a tool call (e.g. it spent every token
+    thinking): the next model or the local one takes over."""
+
+
+def _takes_effort(url: str, headers: dict[str, str]) -> bool:
+    """OmniRoute takes reasoning_effort. Of the providers, only NVIDIA gets it: without
+    "none" its Nemotron thinks through the whole token limit and says nothing."""
+    return not headers or "integrate.api.nvidia.com" in url
 
 
 def _no_model() -> str:
@@ -703,7 +739,7 @@ def _local_tokens(messages: list[dict[str, Any]]):
     from ultron.server import caminho
 
     content, t = "", time.time()
-    marked = False
+    marked = complete = False
     step = caminho.abre("modelo", LOCAL_MODEL)
     with httpx.stream(
         "POST",
@@ -719,6 +755,8 @@ def _local_tokens(messages: list[dict[str, Any]]):
                 chunk = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if chunk.get("error"):  # Ollama can fail after sending HTTP 200
+                break
             delta = (chunk.get("message") or {}).get("content") or ""
             if delta:
                 if not marked:
@@ -728,7 +766,10 @@ def _local_tokens(messages: list[dict[str, Any]]):
                 content += delta
                 yield delta
             if chunk.get("done"):
+                complete = True
                 break
+    if not complete:  # _local_stream says it, after whatever was already spoken
+        raise httpx.RemoteProtocolError("Ollama stopped mid-answer")
     if not marked:
         _BRAIN.update(model=LOCAL_MODEL, ms=int((time.time() - t) * 1000))
     return {"role": "assistant", "content": content}
@@ -741,19 +782,19 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
     if _skip_dead_omniroute(url, headers):
         return _local(messages)
     body: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": 700}
-    if not headers:  # OmniRoute; providers differ on reasoning_effort, so only there
+    if _takes_effort(url, headers):
         body["reasoning_effort"] = "none"
     if tools:
         body["tools"] = _tools()
     try:
         t = time.time()
         with model_guard.begin(url, messages, model, headers) as guard:  # redaction and budget
-            body["messages"] = guard.messages
+            body["messages"] = _signed(url, guard.messages)
             r = httpx.post(
                 url,
                 json=body,
                 headers={**headers, **model_guard.HEADERS},
-                timeout=httpx.Timeout(60, connect=2.0),
+                timeout=httpx.Timeout(60, connect=_connect_s(url)),
             )
             r.raise_for_status()
             guard.count(r.text if hasattr(r, "text") else "")
@@ -761,7 +802,10 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
             _OMNIROUTE_DOWN_UNTIL = 0.0
         data = r.json()
         _BRAIN.update(model=data.get("model", ""), ms=int((time.time() - t) * 1000))
-        return data["choices"][0]["message"]
+        message = data["choices"][0]["message"]
+        if not (message.get("content") or "").strip() and not message.get("tool_calls"):
+            raise _EmptyAnswer(model)
+        return message
     except Exception as exc:
         if (
             not headers
@@ -776,6 +820,24 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
 
 
 _TURN = threading.local()  # how long the current request may still take
+
+
+# Gemini 3 answers 400 when a tool call comes back without the signature it was sent
+# with. This is Google's stand-in for a call that has none (model_guard keeps only the
+# fields we use). Only the first call of a message carries it.
+_NO_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def _signed(url: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The messages, with every tool call signed when they go to Google."""
+    if urlparse(url).hostname != "generativelanguage.googleapis.com":
+        return messages
+    return [
+        {**m, "tool_calls": [{**m["tool_calls"][0], "extra_content": _NO_SIGNATURE}, *m["tool_calls"][1:]]}
+        if m.get("tool_calls")
+        else m
+        for m in messages
+    ]
 
 
 def _pensar(prompt: str) -> str:
@@ -807,7 +869,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
         "stream": True,
         "tools": _tools(own_browser),
     }
-    if headers:  # a provider directly: some reject reasoning_effort
+    if not _takes_effort(url, headers):  # a provider directly: some reject it
         body.pop("reasoning_effort")
         if "api.openai.com" in url:  # OpenAI's GPT-6 models refuse a temperature
             body.pop("temperature")
@@ -818,14 +880,14 @@ def _chat_stream(  # -> Generator[str, None, dict]
     guard = None
     try:
         guard = model_guard.begin(url, messages, model_id, headers)  # redaction and budget
-        body["messages"] = guard.messages
+        body["messages"] = _signed(url, guard.messages)
         with httpx.stream(
             "POST",
             url,
             json=body,
             headers={**headers, **model_guard.HEADERS},
             # a stalled or down model server hands over sooner
-            timeout=httpx.Timeout(60, connect=2.0, read=20),
+            timeout=httpx.Timeout(60, connect=_connect_s(url), read=20),
         ) as r:
             r.raise_for_status()
             if not headers and url == f"{OMNIROUTE}/v1/chat/completions":
@@ -861,9 +923,11 @@ def _chat_stream(  # -> Generator[str, None, dict]
                     )
                     slot["function"]["arguments"] += fn.get("arguments") or ""
         guard.ok()
+        if not content.strip() and not calls:
+            raise _EmptyAnswer(model_id)  # nothing was sent: another model may answer
     except Exception as exc:
         caminho.fecha(step, "erro")
-        if guard is not None:
+        if guard is not None and not isinstance(exc, _EmptyAnswer):  # the provider is up
             guard.fail(exc)
         if content or calls:
             raise
@@ -1446,10 +1510,13 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         # "what tests would you run on yourself?": describe them, don't start them
+        # "what regression tests do you run?", "list your self tests"
         re.compile(
             r"(?!.*\b(progress|status|result|done|report|percent)\b)"
             r"(?=.*\b(what|which|list|explain|describe)\b)"
-            r"(?=.*\b(regression|tests?|checks?)\b).{5,300}",
+            r"(?=.*\b(regression|self.?test|tests?|checks?)\b)"
+            r"(?=.*\b(yourself|upon you|on you|your( own)?|you (run|check|would)|self.?test)\b)"
+            r".{5,300}",
             re.I | re.S,
         ),
         lambda m: ("self_dev", {"action": "list"}),
@@ -2267,6 +2334,50 @@ def _reply_events(conv: str, messages: list[dict[str, Any]], local: bool = False
     yield from _model_events(conv, messages, last, desde)
 
 
+def _without_thinking(gen):  # Generator[str, None, dict] -> same
+    """_chat_stream's text without the <think>...</think> reasoning some models (Qwen3
+    behind a router) put in it, even when a tag is split across chunks: it is
+    neither shown nor spoken. Returns the stream's final message."""
+    buf, inside = "", False
+    while True:
+        try:
+            item = next(gen)
+        except StopIteration as stop:
+            result = stop.value
+            break
+        buf += item
+        while True:
+            tag = "</think>" if inside else "<think>"
+            at = buf.find(tag)
+            if at >= 0:
+                if not inside and buf[:at]:
+                    yield buf[:at]
+                buf, inside = buf[at + len(tag) :], not inside
+                continue
+            # Hold back a tail that could be the start of the tag.
+            keep = next(
+                (
+                    k
+                    for k in range(min(len(tag) - 1, len(buf)), 0, -1)
+                    if tag.startswith(buf[-k:])
+                ),
+                0,
+            )
+            if not inside and len(buf) > keep:
+                yield buf[: len(buf) - keep]
+            buf = buf[len(buf) - keep :]
+            break
+    if buf and not inside:
+        yield buf
+    return result
+
+
+def _thought_out(text: str) -> str:
+    """The reply without its reasoning, also when only the closing tag came."""
+    text = re.sub(r"<think>.*?(?:</think>|$)", "", text, flags=re.S)
+    return text.split("</think>")[-1].lstrip()
+
+
 @model_guard.clean_events  # no control characters, markers or forged frames from a model
 def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: float | None = None):
     """The part a model answers, with its tools."""
@@ -2408,8 +2519,8 @@ def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: f
             )
             return
         _TURN.left = checks.left()  # read by the stream's first step, in this thread
-        gen = _chat_stream(
-            convo, own_browser, effort="low" if page_task and rounds == 0 else None
+        gen = _without_thinking(  # before the "<" hold-back below, or it eats the reply
+            _chat_stream(convo, own_browser, effort="low" if page_task and rounds == 0 else None)
         )
         buf, live, muted = "", False, False
         while True:
@@ -2449,7 +2560,7 @@ def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: f
                 live = True
                 yield (" " if shown else "") + buf.lstrip()
                 shown = True
-        content = msg.get("content") or ""
+        content = _thought_out(msg.get("content") or "")
         calls = (
             msg.get("tool_calls") or _text_tool_calls(content) or _bare_call(content)
         )
@@ -2594,7 +2705,7 @@ def _model_events(conv: str, messages: list[dict[str, Any]], last: str, desde: f
     msg = _chat(convo, tools=False)
     # Out of rounds: never show raw "<tool_call>" text to the user.
     text = re.sub(
-        r"<tool_call>.*?(</tool_call>|$)", "", msg.get("content") or "", flags=re.S
+        r"<tool_call>.*?(</tool_call>|$)", "", _thought_out(msg.get("content") or ""), flags=re.S
     ).strip()
     yield (" " if shown else "") + (
         text
@@ -3311,13 +3422,33 @@ def _history_file():  # noqa: ANN202
     return get_config_dir() / "ultron_history.jsonl"
 
 
-def _history_tail(limit: int) -> list[dict[str, Any]]:
+def _history_lines() -> list[dict[str, Any]]:
+    """Every readable entry in file (= upload) order; a torn line is skipped, not fixed."""
     path = _history_file()
     if not path.exists():
         return []
     # ponytail: reads the whole file; fine for years of chat at a few KB/day.
-    lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
-    return [json.loads(x) for x in lines if x.strip()]
+    out = []
+    # not splitlines(): a text may hold U+2028, which JSON leaves as it is
+    for x in path.read_text(encoding="utf-8", errors="replace").split("\n"):
+        try:
+            e = json.loads(x)
+        except ValueError:
+            continue
+        if isinstance(e, dict):
+            out.append(e)
+    return out
+
+
+def _ts(e: dict[str, Any]) -> float:
+    t = e.get("ts")
+    ok = isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t)
+    return float(t) if ok else 0.0
+
+
+def _history_tail(limit: int) -> list[dict[str, Any]]:
+    # A phone's late upload lands after newer PC lines: order by time, then cut.
+    return sorted(_history_lines(), key=_ts)[-limit:]
 
 
 @ultron_router.get("/v1/ultron/history")
@@ -3327,6 +3458,14 @@ def ultron_history(request: Request, limit: int = 60) -> dict[str, Any]:
     return {"entries": _history_tail(max(1, min(limit, 500)))}
 
 
+def _upload_ts(t: Any) -> float:
+    try:
+        t = float(t or time.time())
+    except (TypeError, ValueError):
+        return time.time()
+    return t if math.isfinite(t) else time.time()
+
+
 @ultron_router.post("/v1/ultron/history")
 def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]:
     """Append chat lines (the PC after each reply, the phone when it reconnects).
@@ -3334,7 +3473,8 @@ def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]
     _check(request, json_body=True)
     from ultron.server import home_assistant_brain, portao
 
-    seen = {e.get("id") for e in _history_tail(2000)}
+    # Last 2000 uploaded (file order), not newest by time: retries repeat recent uploads.
+    seen = {e.get("id") for e in _history_lines()[-2000:]}
     added = []
     for e in (body.get("entries") or [])[:200]:
         if not isinstance(e, dict) or e.get("role") not in ("user", "ultron"):
@@ -3348,7 +3488,7 @@ def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]
         added.append(
             {
                 "id": eid,
-                "ts": float(e.get("ts") or time.time()),
+                "ts": _upload_ts(e.get("ts")),
                 "role": e["role"],
                 "text": text[:4000],
                 "from": "phone" if e.get("from") == "phone" else "pc",
@@ -3357,7 +3497,11 @@ def ultron_history_add(request: Request, body: dict[str, Any]) -> dict[str, int]
     if added:
         path = _history_file()
         path.parent.mkdir(parents=True, exist_ok=True)
+        # A torn last line has no newline: start on a fresh line.
+        torn = path.exists() and path.stat().st_size and not path.read_bytes().endswith(b"\n")
         with path.open("a", encoding="utf-8") as f:
+            if torn:
+                f.write("\n")
             f.writelines(json.dumps(a, ensure_ascii=False) + "\n" for a in added)
     return {"added": len(added)}
 

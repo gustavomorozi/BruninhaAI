@@ -67,6 +67,16 @@ class TestScheduledTask:
 
 
 class TestCreateAndList:
+    @pytest.mark.parametrize("value", ["0", "-1", "1e-9", "nan", "inf", "1e20", "bad"])
+    def test_invalid_interval_is_not_saved(self, scheduler, value):
+        with pytest.raises(ValueError, match="interval"):
+            scheduler.create_task("test", "interval", value)
+        assert scheduler.list_tasks() == []
+
+    def test_fractional_interval(self, scheduler):
+        task = scheduler.create_task("test", "interval", "0.5")
+        assert task.next_run is not None
+
     def test_create_task(self, scheduler):
         task = scheduler.create_task(
             prompt="hello world",
@@ -173,6 +183,23 @@ class TestComputeNextRun:
         next_run = scheduler._compute_next_run(task)
         assert next_run == target
 
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "2099-06-15T17:30:00+05:30",
+            "2099-06-15T04:00:00-08:00",
+            "2099-06-15T12:00:00Z",
+            "2099-06-15 12:00:00",
+        ],
+    )
+    def test_once_next_run_is_utc(self, scheduler, value):
+        task = scheduler.create_task("p", "once", value)
+        assert task.next_run == "2099-06-15T12:00:00+00:00"
+
+    def test_once_rejects_unparseable_value(self, scheduler):
+        with pytest.raises(ValueError):
+            scheduler.create_task("p", "once", "tomorrow")
+
     def test_once_already_run(self, scheduler):
         task = ScheduledTask(
             id="t",
@@ -243,6 +270,46 @@ class TestComputeNextRun:
 
 
 class TestExecuteTask:
+    def test_pause_invalid_stored_interval_before_execution(self, store):
+        system = MagicMock()
+        scheduler = TaskScheduler(store, system=system)
+        task = ScheduledTask(
+            id="legacy", prompt="test", schedule_type="interval", schedule_value="0"
+        )
+        store.save_task(task.to_dict())
+        scheduler._execute_task(task)
+        system.ask.assert_not_called()
+        assert store.get_task(task.id)["status"] == "paused"
+        assert store.get_run_logs(task.id) == []
+        with pytest.raises(ValueError, match="interval"):
+            scheduler.resume_task(task.id)
+        assert store.get_task(task.id)["status"] == "paused"
+
+    def test_last_cron_occurrence_is_not_dispatched_again(self, store, monkeypatch):
+        class Clock(datetime):
+            year_now = 2026
+
+            @classmethod
+            def now(cls, tz=None):
+                return cls(cls.year_now, 1, 1, tzinfo=tz)
+
+        monkeypatch.setattr("ultron.scheduler.scheduler.datetime", Clock)
+        scheduler = TaskScheduler(store)
+        task = scheduler.create_task("annual report", "cron", "0 0 1 1 * 0 2027")
+        Clock.year_now = 2027
+        scheduler._execute_task(task)
+
+        saved = store.get_task(task.id)
+        assert saved["status"] == "completed"
+        assert saved["next_run"] is None
+        assert saved["last_run"] is not None
+        assert store.get_due_tasks(Clock.now(timezone.utc).isoformat()) == []
+        assert len(store.get_run_logs(task.id)) == 1
+        scheduler.resume_task(task.id)
+        assert store.get_task(task.id)["status"] == "completed"
+        with pytest.raises(ValueError):
+            scheduler.create_task("already expired", "cron", "0 0 1 1 * 0 2027")
+
     def test_execute_with_system(self, store):
         mock_system = MagicMock()
         mock_system.ask.return_value = "result text"
@@ -295,6 +362,30 @@ class TestExecuteTask:
         end_call = mock_bus.publish.call_args_list[1]
         assert start_call[0][0] == "scheduler_task_start"
         assert end_call[0][0] == "scheduler_task_end"
+
+    @pytest.mark.parametrize(
+        ("kind", "value"),
+        [("once", "2026-01-01"), ("interval", "60"), ("cron", "0 * * * *")],
+    )
+    def test_cancel_during_execution_preserves_cancellation(self, store, kind, value):
+        system = MagicMock()
+        scheduler = TaskScheduler(store, system=system)
+        task = scheduler.create_task("running", kind, value)
+
+        def cancel_while_running(*args, **kwargs):
+            scheduler.cancel_task(task.id)
+            return "finished"
+
+        system.ask.side_effect = cancel_while_running
+        scheduler._execute_task(task)
+
+        updated = store.get_task(task.id)
+        assert updated["status"] == "cancelled"
+        assert updated["next_run"] is None
+        assert updated["last_run"] is not None
+        logs = store.get_run_logs(task.id)
+        assert len(logs) == 1
+        assert logs[0]["result"] == "finished"
 
     def test_execute_once_task_completed_after_run(self, store):
         sched = TaskScheduler(store, poll_interval=1)
@@ -356,3 +447,36 @@ class TestLifecycle:
 
         logs = store.get_run_logs(task.id)
         assert len(logs) >= 1
+
+
+@pytest.mark.parametrize("action", ["cancel", "pause", "reschedule", "stop"])
+def test_poll_rechecks_queued_tasks(store, monkeypatch, action):
+    system = MagicMock()
+    scheduler = TaskScheduler(store, system=system)
+    first = scheduler.create_task("first", "once", "2020-01-01")
+    second = scheduler.create_task("second", "once", "2020-01-01")
+    # Fix dispatch order independently of SQLite's row order.
+    batch = [first.to_dict(), second.to_dict()]
+    monkeypatch.setattr(store, "get_due_tasks", lambda now: batch)
+    monkeypatch.setattr(
+        scheduler._stop_event, "wait", lambda timeout: scheduler._stop_event.set()
+    )
+
+    def during_first(prompt, **kwargs):
+        if prompt == "first":
+            if action == "stop":
+                scheduler.stop()
+            elif action == "cancel":
+                scheduler.cancel_task(second.id)
+            elif action == "pause":
+                scheduler.pause_task(second.id)
+            else:
+                second.next_run = "9999-01-01T00:00:00+00:00"
+                store.update_task(second.to_dict())
+        return "ok"
+
+    system.ask.side_effect = during_first
+    scheduler._poll_loop()
+    system.ask.assert_called_once()
+    assert system.ask.call_args.args[0] == "first"
+    assert store.get_run_logs(second.id) == []

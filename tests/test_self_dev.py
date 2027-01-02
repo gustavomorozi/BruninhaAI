@@ -98,8 +98,18 @@ def test_asking_about_tests_lists_them_and_system_check_routes():
         "I'd like you to run a regression test, but first I would like to know "
         "what regression test you would be running upon you.",
         "Give me a list of the regression tests you run on yourself",
+        "what does your self test check?",
+        "what tests do you run?",
     ):
         assert _route(said) == ("self_dev", {"action": "list"}), said
+    # User-project questions about tests/checks must not trigger self_dev list
+    for said in (
+        "explain what check failed in my JSON file",
+        "which tests are failing in my project?",
+        "what checks does this file need to accept JSON requests?",
+        "list the tests in tests/tools/test_browser.py",
+    ):
+        assert _route(said) is None, said
     for said in ("System check please", "check my PC's health", "run a system scan"):
         assert _route(said) == ("self_dev", {"action": "syscheck"}), said
     assert _route("check the system volume") is None

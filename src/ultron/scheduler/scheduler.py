@@ -71,6 +71,21 @@ class ScheduledTask:
         )
 
 
+def _next_interval(now: datetime, value: str) -> datetime:
+    """Require a positive interval that advances the clock at datetime precision."""
+    try:
+        target = now + timedelta(seconds=float(value))
+    except (ValueError, OverflowError, TypeError) as exc:
+        raise ValueError(
+            "Invalid interval: expected seconds within datetime range"
+        ) from exc
+    if target <= now:
+        raise ValueError(
+            "Invalid interval: must advance time by at least one microsecond"
+        )
+    return target
+
+
 def _now_iso() -> str:
     """Return current UTC time as ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat()
@@ -172,10 +187,10 @@ class TaskScheduler:
             d = self._store.get_task(task_id)
             if d is None:
                 raise KeyError(f"Task not found: {task_id}")
-            d["status"] = "active"
             # Recompute next_run from now
             task = ScheduledTask.from_dict(d)
             task.next_run = self._compute_next_run(task)
+            task.status = "active" if task.next_run is not None else "completed"
             self._store.update_task(task.to_dict())
 
     def cancel_task(self, task_id: str) -> None:
@@ -198,14 +213,39 @@ class TaskScheduler:
                 with self._lock:
                     due = self._store.get_due_tasks(now)
                 for task_dict in due:
-                    task = ScheduledTask.from_dict(task_dict)
-                    self._execute_task(task)
+                    if self._stop_event.is_set():
+                        break
+                    # Earlier jobs may take minutes. Recheck queued work before
+                    # dispatch without holding the scheduler lock during execution.
+                    with self._lock:
+                        current = self._store.get_task(task_dict["id"])
+                    if (
+                        current is None
+                        or current["status"] != "active"
+                        or current["next_run"] is None
+                        or current["next_run"] > now
+                    ):
+                        continue
+                    self._execute_task(ScheduledTask.from_dict(current))
             except Exception:
                 logger.exception("Scheduler poll error")
             self._stop_event.wait(timeout=self._poll_interval)
 
     def _execute_task(self, task: ScheduledTask) -> None:
         """Execute a single due task and log the result."""
+        # Older stores may contain intervals that would fire on every poll.
+        if task.schedule_type == "interval":
+            try:
+                _next_interval(datetime.now(timezone.utc), task.schedule_value)
+            except ValueError as exc:
+                with self._lock:
+                    current = self._store.get_task(task.id)
+                    if current and current["status"] == "active":
+                        current["status"] = "paused"
+                        self._store.update_task(current)
+                        logger.warning("Paused task %s: %s", task.id, exc)
+                return
+
         started_at = _now_iso()
 
         # Publish start event
@@ -265,10 +305,11 @@ class TaskScheduler:
             d = self._store.get_task(task.id)
             if d is not None:
                 d["last_run"] = finished_at
-                next_run = self._compute_next_run(ScheduledTask.from_dict(d))
-                d["next_run"] = next_run
-                if next_run is None:
-                    d["status"] = "completed"
+                # Cancellation can happen while the model runs outside the lock.
+                if d["status"] != "cancelled":
+                    d["next_run"] = self._compute_next_run(ScheduledTask.from_dict(d))
+                    if d["next_run"] is None:
+                        d["status"] = "completed"
                 self._store.update_task(d)
 
         # Publish end event
@@ -294,17 +335,25 @@ class TaskScheduler:
             # If already run, no more runs
             if task.last_run is not None:
                 return None
-            # Otherwise the schedule_value is the target ISO datetime
-            return task.schedule_value
+            # Otherwise the schedule_value is the target ISO datetime. The store
+            # compares next_run as a string, so save it in UTC like the other
+            # types. A value without an offset is already UTC.
+            target = datetime.fromisoformat(task.schedule_value)
+            if target.tzinfo is None:
+                target = target.replace(tzinfo=timezone.utc)
+            return target.astimezone(timezone.utc).isoformat()
 
         if task.schedule_type == "interval":
-            seconds = float(task.schedule_value)
-            next_time = now + timedelta(seconds=seconds)
-            return next_time.isoformat()
+            return _next_interval(now, task.schedule_value).isoformat()
 
         if task.schedule_type == "cron":
             timezone_name = str((task.metadata or {}).get("timezone") or "") or None
-            return self._compute_next_cron(task.schedule_value, now, timezone_name)
+            return self._compute_next_cron(
+                task.schedule_value,
+                now,
+                timezone_name,
+                after_run=task.last_run is not None,
+            )
 
         return None
 
@@ -313,6 +362,8 @@ class TaskScheduler:
         cron_expr: str,
         now: datetime,
         timezone_name: str | None = None,
+        *,
+        after_run: bool = False,
     ) -> Optional[str]:
         """Compute the next run time from a cron expression.
 
@@ -320,7 +371,7 @@ class TaskScheduler:
         Missing cron support is fatal instead of silently changing semantics.
         """
         try:
-            from croniter import croniter  # type: ignore[import-untyped]
+            from croniter import CroniterBadDateError, croniter  # type: ignore[import-untyped]
         except ImportError as exc:
             raise RuntimeError(
                 brand.label("croniter is required for cron schedules; reinstall Ultron")
@@ -329,7 +380,14 @@ class TaskScheduler:
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
         local_now = now.astimezone(ZoneInfo(timezone_name)) if timezone_name else now
-        next_local = croniter(cron_expr, local_now).get_next(datetime)
+        schedule = croniter(cron_expr, local_now)
+        try:
+            next_local = schedule.get_next(datetime)
+        except CroniterBadDateError:
+            # A year-limited schedule can finish. Reject a new one with no dates.
+            if after_run:
+                return None
+            raise
         if next_local.tzinfo is None:
             next_local = next_local.replace(tzinfo=local_now.tzinfo)
         return next_local.astimezone(timezone.utc).isoformat()

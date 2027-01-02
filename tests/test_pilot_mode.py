@@ -3,6 +3,8 @@
 import sys
 import types
 
+import pytest
+
 from tests.desktop_fakes import fake_desktop_control
 from ultron.server import pilot_mode as p
 
@@ -129,6 +131,24 @@ def test_one_run_at_a_time_and_idle_switch_off(monkeypatch):
     assert not p.active() and not p.STATE["on"]
 
 
+def test_a_failed_overlay_does_not_hold_the_run_lock(monkeypatch):
+    """Issue #250: the cursor overlay failed to start before the try, the run lock
+    stayed held with no run behind it, and every later request was answered
+    "I'm already driving" with no Esc to press."""
+    calls, run_tool = _setup(monkeypatch, ['done "Finished."'])
+    fake_desktop_control(monkeypatch, types.SimpleNamespace(GLIDE=False, CURSOR={}))
+
+    def no_window_station():
+        raise RuntimeError("no window station")
+
+    monkeypatch.setattr(p, "_cursor_pos", no_window_station)
+    assert list(p.run("t", "do the thing", run_tool)) == ["Finished."]
+    assert not p._RUN.locked()
+
+    monkeypatch.setattr(p, "_stream", lambda msgs: iter(['done "Again."']))
+    assert list(p.run("t", "again", run_tool)) == ["Again."]
+
+
 def test_the_model_sees_names_not_numbers():
     shown = p._plain('{"elements": ["#14 Button Clear", "#3 Edit Search \\"x\\""]}')
     assert shown == '{"elements": ["Clear (Button)", "Search \\"x\\" (Edit)"]}'
@@ -197,3 +217,34 @@ def test_open_app_understands_edge_browser(monkeypatch):
         "open_app", {"name": "the Edge browser"}, "open the edge browser"
     )
     assert asked == ["edge"] and out == "Opened the Edge browser."
+
+
+def test_typed_text_may_run_over_several_lines():
+    reply = 'type "one\ntwo\nthree"\npress enter\n'
+    for size in (1, 7, 100):  # however the stream is cut
+        chunks = [reply[i : i + size] for i in range(0, len(reply), size)]
+        got = [p.parse(line) for line in p._lines(chunks)]
+        assert got[0] == ("type", {"text": "one\ntwo\nthree", "id": None})
+        assert got[1] == ("press", {"keys": "enter"}) and len(got) == 2
+
+
+def test_a_quote_that_never_closes_types_nothing():
+    lines = list(p._lines(['type "one\ntwo\n', "press enter"]))
+    assert [p.parse(line) for line in lines] == [None]
+
+
+@pytest.mark.parametrize(
+    ("command", "name", "double", "right"),
+    [
+        ('click "Brightness"', "Brightness", False, False),
+        ('click "Double spacing"', "Double spacing", False, False),
+        ('click "Align Right" double', "Align Right", True, False),
+        ('click "Double spacing" RIGHT', "Double spacing", False, True),
+        ("click #12 right", "", False, True),
+    ],
+)
+def test_click_modifiers_are_outside_the_label(command, name, double, right):
+    _, args = p.parse(command)
+    assert args["name"] == name
+    assert args["double"] is double
+    assert args["right"] is right
