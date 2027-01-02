@@ -187,10 +187,10 @@ class TaskScheduler:
             d = self._store.get_task(task_id)
             if d is None:
                 raise KeyError(f"Task not found: {task_id}")
-            d["status"] = "active"
             # Recompute next_run from now
             task = ScheduledTask.from_dict(d)
             task.next_run = self._compute_next_run(task)
+            task.status = "active" if task.next_run is not None else "completed"
             self._store.update_task(task.to_dict())
 
     def cancel_task(self, task_id: str) -> None:
@@ -348,7 +348,12 @@ class TaskScheduler:
 
         if task.schedule_type == "cron":
             timezone_name = str((task.metadata or {}).get("timezone") or "") or None
-            return self._compute_next_cron(task.schedule_value, now, timezone_name)
+            return self._compute_next_cron(
+                task.schedule_value,
+                now,
+                timezone_name,
+                after_run=task.last_run is not None,
+            )
 
         return None
 
@@ -357,6 +362,8 @@ class TaskScheduler:
         cron_expr: str,
         now: datetime,
         timezone_name: str | None = None,
+        *,
+        after_run: bool = False,
     ) -> Optional[str]:
         """Compute the next run time from a cron expression.
 
@@ -364,7 +371,7 @@ class TaskScheduler:
         Missing cron support is fatal instead of silently changing semantics.
         """
         try:
-            from croniter import croniter  # type: ignore[import-untyped]
+            from croniter import CroniterBadDateError, croniter  # type: ignore[import-untyped]
         except ImportError as exc:
             raise RuntimeError(
                 brand.label("croniter is required for cron schedules; reinstall Ultron")
@@ -373,7 +380,14 @@ class TaskScheduler:
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
         local_now = now.astimezone(ZoneInfo(timezone_name)) if timezone_name else now
-        next_local = croniter(cron_expr, local_now).get_next(datetime)
+        schedule = croniter(cron_expr, local_now)
+        try:
+            next_local = schedule.get_next(datetime)
+        except CroniterBadDateError:
+            # A year-limited schedule can finish. Reject a new one with no dates.
+            if after_run:
+                return None
+            raise
         if next_local.tzinfo is None:
             next_local = next_local.replace(tzinfo=local_now.tzinfo)
         return next_local.astimezone(timezone.utc).isoformat()

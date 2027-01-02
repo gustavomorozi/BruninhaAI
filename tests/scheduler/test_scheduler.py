@@ -285,6 +285,31 @@ class TestExecuteTask:
             scheduler.resume_task(task.id)
         assert store.get_task(task.id)["status"] == "paused"
 
+    def test_last_cron_occurrence_is_not_dispatched_again(self, store, monkeypatch):
+        class Clock(datetime):
+            year_now = 2026
+
+            @classmethod
+            def now(cls, tz=None):
+                return cls(cls.year_now, 1, 1, tzinfo=tz)
+
+        monkeypatch.setattr("ultron.scheduler.scheduler.datetime", Clock)
+        scheduler = TaskScheduler(store)
+        task = scheduler.create_task("annual report", "cron", "0 0 1 1 * 0 2027")
+        Clock.year_now = 2027
+        scheduler._execute_task(task)
+
+        saved = store.get_task(task.id)
+        assert saved["status"] == "completed"
+        assert saved["next_run"] is None
+        assert saved["last_run"] is not None
+        assert store.get_due_tasks(Clock.now(timezone.utc).isoformat()) == []
+        assert len(store.get_run_logs(task.id)) == 1
+        scheduler.resume_task(task.id)
+        assert store.get_task(task.id)["status"] == "completed"
+        with pytest.raises(ValueError):
+            scheduler.create_task("already expired", "cron", "0 0 1 1 * 0 2027")
+
     def test_execute_with_system(self, store):
         mock_system = MagicMock()
         mock_system.ask.return_value = "result text"
