@@ -122,6 +122,13 @@ CURTA = ((False, 0.8), (True, 1.0), (False, 9))
 LONGA = ((False, 0.8), (True, 4.0), (False, 9))
 
 
+@pytest.fixture(autouse=True)
+def _sem_tela(request, monkeypatch):
+    """O que foi ouvido vai por rede para a tela: aqui não há tela."""
+    if "conta_a_tela" not in request.node.name:
+        monkeypatch.setattr(d, "show_heard", lambda called=False: None)
+
+
 def test_chamou_e_pediu():
     stt = Modelo("Bruninha, acende a luz")
     app = ouvir(Mic(*CURTA), Modelo("Bruninha acende a luz"), stt)
@@ -824,3 +831,13 @@ def test_trazer_para_a_frente_nao_encolhe(monkeypatch, minimizada):
 
 def test_cor_padrao_da_marca():
     assert brand.color() == "#2f9bff"
+
+
+def test_conta_a_tela_o_que_ouviu_uma_vez_so(monkeypatch):
+    idas = []
+    monkeypatch.setattr(d.httpx, "post", lambda url, **k: idas.append((url.rsplit("/", 1)[1], k["json"])))
+    monkeypatch.setattr(d.threading, "Thread", lambda target, daemon: NS(start=target))
+    d.OUVIDO["texto"] = " O que é isso? "
+    d.show_heard()
+    d.show_heard()
+    assert idas == [("ouvido", {"texto": "O que é isso?", "nome": False})]

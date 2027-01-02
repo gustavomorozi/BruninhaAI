@@ -120,6 +120,7 @@ type Settings = {
   orb: 'cinema' | 'neural' | 'classic'; // cinema = palco em WebGL, neural = v3 particle orb, classic = filament web
   paineis: boolean; // no palco, transcrição à esquerda e sistema à direita
   somAbertura: boolean; // a abertura do palco tem som
+  mostraOuvido: boolean; // escreve por segundos o que entendeu quando não respondeu
   hologramas: boolean; // no palco, desenha o aparelho e escreve o resultado enquanto ela fala
 };
 
@@ -147,6 +148,7 @@ const DEFAULTS: Settings = {
   palavraParar: PALAVRA_PARAR,
   girarSempre: true,
   orb: 'cinema',
+  mostraOuvido: true,
   hologramas: true,
   paineis: true,
   somAbertura: true,
@@ -548,6 +550,15 @@ export function UltronPage() {
   const bargeRef = useRef<() => void>(() => {}); // stop speaking + listen (set below)
   const [awakeUntil, setAwakeUntil] = useState(0);
   const [heardLive, setHeardLive] = useState('');
+  const [ouviu, setOuviu] = useState<{ texto: string; nome?: boolean } | null>(null); // última fala que não virou pedido; nunca é guardada
+  const ouviuRelogio = useRef(0);
+  const mostraOuviu = useCallback((texto: string, nome = false) => {
+    const t = texto.trim();
+    if (!settingsRef.current.mostraOuvido || surdaRef.current || t.length < 2 || secreto(t) || PORTAO.test(t)) return;
+    window.clearTimeout(ouviuRelogio.current);
+    setOuviu({ texto: t.length > 90 ? `${t.slice(0, 88)}…` : t, nome });
+    ouviuRelogio.current = window.setTimeout(() => setOuviu(null), 6000);
+  }, []);
 
   const update = (patch: Partial<Settings>) =>
     setSettings((s) => {
@@ -937,8 +948,10 @@ export function UltronPage() {
       // Sem "Ultron" na frase (TV, conversa): descarta calado, antes de gastar CPU com a voz.
       // Exceção: "e desliga o ar", logo depois de um pedido aceito, é o resto dele.
       const emenda = settingsRef.current.wakeWord && !chamou(said) && ehEmenda(said, inicio, aceitaRef.current);
-      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said))
+      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said)) {
+        mostraOuviu(said);
         return void segundaChance(said, ring, inicio, fronteira).then((comEla) => comEla || diario('ignorada', `sem o nome e fora do prazo${cortado}`, said, inicio));
+      }
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
@@ -1634,9 +1647,12 @@ export function UltronPage() {
         // Only the first question needs the wake word; follow-ups within
         // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        // sem a palavra: descarta calado, não guarda nem mostra a frase
+        // sem a palavra: descarta calado e não guarda; a tela mostra por segundos o que entendeu
         const confirma = semNome(said);
-        if (!awake && !confirma && !chamou(said)) return resume();
+        if (!awake && !confirma && !chamou(said)) {
+          mostraOuviu(said);
+          return resume();
+        }
         if (!awake) orbBeat('wakeAt');
         said = pedido(said) ?? said;
         if (soAvisoOnline(said)) return resume();
@@ -1649,7 +1665,7 @@ export function UltronPage() {
       setDigitado(false);
       await respond(said);
     },
-    [interrupt, orbBeat, respond, resume],
+    [interrupt, mostraOuviu, orbBeat, respond, resume],
   );
   // enquanto a fala vem do microfone de um controle, o desta tela não responde junto
   const foraRef = useRef(0);
@@ -1670,8 +1686,11 @@ export function UltronPage() {
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
       const { text } = await transcribeAudio(blob, 'utterance.webm');
       const said = semAviso((text || '').trim());
-      // Sem a palavra: descarta calado, sem conferir a voz nem mostrar a frase.
-      if (settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !chamou(said) && !STOP_WORDS.test(said) && !semNome(said)) return resume();
+      // Sem a palavra: descarta calado, sem conferir a voz; a tela só mostra por segundos.
+      if (settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !chamou(said) && !STOP_WORDS.test(said) && !semNome(said)) {
+        mostraOuviu(said);
+        return resume();
+      }
       // O modelo conhece o nome de antemão e, no barulho, escreve só ele: nome sem pedido não é resposta.
       if (settingsRef.current.wakeWord && chamou(said) && nomeSolto(pedido(said))) {
         anotaEscuta({ evento: 'ignorada', motivo: 'só o nome, no ouvido reserva' });
@@ -1693,7 +1712,7 @@ export function UltronPage() {
       say({ role: 'system', text: `Não entendi: ${(e as Error).message}` });
       resume();
     }
-  }, [avisaQueOuviu, go, handleHeard, orbBeat, resume, say, stopRecorder]);
+  }, [avisaQueOuviu, go, handleHeard, mostraOuviu, orbBeat, resume, say, stopRecorder]);
 
   // ---------------------------------------------------------------- session
   const tentativaRef = useRef(0); // cada pedido de microfone; parar ou pedir de novo invalida o anterior
@@ -1706,6 +1725,23 @@ export function UltronPage() {
   // "Parar de ouvir": fecha o microfone desta tela e o da bandeja até tocar no botão de novo.
   const [surda, setSurda] = useState(() => localStorage.getItem('bruninha.surda') === '1');
   const surdaRef = useRef(surda);
+  // O ouvido da bandeja conta ao servidor o que entendeu; a tela busca enquanto é ele que ouve.
+  useEffect(() => {
+    if (!ouvidoFora || surda || !settings.mostraOuvido || onPhone()) return;
+    let visto = 0;
+    const id = window.setInterval(() => {
+      if (document.hidden || telaApagadaRef.current) return;
+      fetch(`${hub()}/v1/ultron/ouvido`, { headers: authHeaders() })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d?.texto || d.at === visto) return;
+          visto = d.at;
+          mostraOuviu(d.texto, !!d.nome);
+        })
+        .catch(() => undefined);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [ouvidoFora, surda, settings.mostraOuvido, mostraOuviu]);
   const avisouOutraRef = useRef(false);
   const startMic = useCallback(async () => {
     if (surdaRef.current) return;
@@ -2689,6 +2725,9 @@ export function UltronPage() {
             {/* remounted when the orb style changes: a canvas keeps its first context type */}
             <canvas key={`${settings.orb}-${leve}`} ref={canvasRef} className="jv-canvas" />
           </button>
+          {ouviu && !agindo && !surda && (
+            <p className="jv-ouviu" key={ouviu.texto}>“{ouviu.texto}”<small>{ouviu.nome ? 'é comigo' : `não ouvi “${NOME}”`}</small></p>
+          )}
           <div className="jv-status" role="status">
             <span className="jv-dot" />
             {statusText}
@@ -3002,6 +3041,10 @@ export function UltronPage() {
               </select>
             </label>
 
+            <label className="jv-check">
+              <input type="checkbox" checked={settings.mostraOuvido} onChange={(e) => update({ mostraOuvido: e.target.checked })} />
+              Mostrar o que ouvi (escreve por segundos a fala que não virou pedido; não guarda)
+            </label>
             {settings.orb === 'cinema' && (
               <label className="jv-check">
                 <input type="checkbox" checked={settings.hologramas} onChange={(e) => update({ hologramas: e.target.checked })} />
@@ -3314,7 +3357,7 @@ const CSS = `
 .jv *{box-sizing:border-box}
 .jv[data-parada] *,.jv[data-parada] *::before,.jv[data-parada] *::after{animation-play-state:paused}
 /* entrada curta nunca congela: parada no primeiro quadro, a janela ficaria aberta e invisível */
-.jv[data-parada] :is(.jv-splash,.jv-sum,.jv-checks li,.jv-feed li,.jv-scrim,.jv-drawer,.jv-faixa){animation-play-state:running}
+.jv[data-parada] :is(.jv-splash,.jv-sum,.jv-checks li,.jv-feed li,.jv-scrim,.jv-drawer,.jv-faixa,.jv-ouviu){animation-play-state:running}
 .jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-rings g,.jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-dot{animation:none!important}
 .jv[data-leve] .jv-rings,.jv[data-leve] .jv-track svg,.jv[data-leve] .jv-ring .fg{filter:none!important}
 .jv-troca{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:71;display:flex;padding:3px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--bg) 84%,transparent)}
@@ -3598,6 +3641,9 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-idle .jv-rings{opacity:.12}
 .jv-rings{transition:opacity .4s;opacity:.22}
 .jv-status{display:flex;align-items:center;gap:10px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.35em;text-transform:uppercase;color:var(--acc)}
+.jv-ouviu{position:relative;top:-8px;display:flex;align-items:flex-end;justify-content:center;gap:10px;height:0;margin:0 0 -12px;padding:0;overflow:visible;white-space:nowrap;font-size:19px;line-height:1.3;color:var(--text);animation:jv-ouviu 6s ease both;pointer-events:none}
+.jv-ouviu small{font-size:14px;line-height:1.7;color:var(--muted)}
+@keyframes jv-ouviu{0%{opacity:0;transform:translateY(6px)}5%,82%{opacity:1;transform:none}100%{opacity:0}}
 .jv-live{min-height:1.6em;max-width:min(560px,var(--meio));margin:0;text-align:center;font-size:17px;color:var(--text);opacity:.9}
 .jv-dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
 .jv-listening .jv-dot,.jv-speaking .jv-dot{animation:jv-blink 1.2s ease-in-out infinite}

@@ -3540,7 +3540,33 @@ async def ultron_wait_call(request: Request, visto: int = -1, som: int = -1) -> 
 
 
 _BANDEJA = {"at": 0.0}  # a última vez que o programa da bandeja perguntou (ele tem o próprio ouvido)
+_OUVIDO: dict[str, Any] = {"texto": "", "nome": False, "at": 0.0}  # o que o ouvido da bandeja entendeu por último
 _TELA: dict[str, Any] = {"acesa": True, "at": 0.0}  # o monitor, contado pelo programa da bandeja
+
+
+@ultron_router.post("/v1/ultron/ouvido")
+def ultron_ouvido_novo(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """O programa da bandeja conta o que entendeu. Fica só na memória, por segundos."""
+    _check(request, json_body=True)
+    _local_only(request)
+    from ultron.server import desenho, home_assistant_brain
+
+    texto = str(body.get("texto") or "").strip()[:120]
+    if mic_off() or desenho._SEGREDO.search(texto) or home_assistant_brain._PORTAO.search(texto):
+        texto = ""
+    _OUVIDO.update(texto=texto, nome=bool(body.get("nome")), at=time.time())
+    return {"ok": True}
+
+
+@ultron_router.get("/v1/ultron/ouvido")
+def ultron_ouvido(request: Request) -> dict[str, Any]:
+    """O que acabou de ser ouvido, para a tela mostrar; some em segundos."""
+    _check(request)
+    _local_only(request)
+    if not _OUVIDO["texto"] or time.time() - _OUVIDO["at"] > 7:
+        _OUVIDO["texto"] = ""
+        return {}
+    return dict(_OUVIDO)
 
 
 @ultron_router.get("/v1/ultron/events")

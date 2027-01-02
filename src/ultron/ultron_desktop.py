@@ -812,6 +812,25 @@ def quick(model, audio: np.ndarray, hint: str = "") -> tuple[str, float, float]:
     return text.strip(), out.scores[0], out.no_speech_prob
 
 
+OUVIDO = {"texto": ""}  # the last words written, still to be shown on the screen
+
+
+def show_heard(called: bool = False) -> None:
+    """Tell the window what was understood, so the person sees why she didn't answer. It only
+    goes to this PC's server, which keeps it in memory for seconds and never in a file."""
+    text, OUVIDO["texto"] = OUVIDO["texto"].strip()[:120], ""
+    if not text:
+        return
+
+    def send() -> None:
+        try:
+            httpx.post(f"{API}/v1/ultron/ouvido", json={"texto": text, "nome": called}, timeout=3)
+        except Exception:
+            pass
+
+    threading.Thread(target=send, daemon=True).start()
+
+
 def sure(text: str, logprob: float, silence: float, floor: float = -1.0) -> bool:
     """Whisper believes in what it wrote: noise gives words with a low probability, a high
     chance of "no speech", or the same thing over and over."""
@@ -889,6 +908,7 @@ class Ears:
             len(audio) / SR, "yes" if maybe else "no", time.time() - t,
         )
         _log_text("Burst", heard)
+        OUVIDO["texto"] = heard
         return maybe
 
     @staticmethod
@@ -932,6 +952,7 @@ class Ears:
             len(audio) / SR, "yes" if named else "no", "yes" if good else "no", time.time() - t,
         )
         _log_text("Heard", text)
+        OUVIDO["texto"] = text
         return text, good
 
     def run(self) -> None:
@@ -1027,7 +1048,11 @@ class Ears:
                     self._answer(mic, stt, frames, noise, called=False)
                     mic.clear()
                 else:
+                    OUVIDO["texto"] = ""
                     self._overhear(mic, wake, stt, frames, noise)
+                    if self.app.deaf or self._echoing(1.5) or self._own_voice(OUVIDO["texto"]):
+                        OUVIDO["texto"] = ""  # switched off meanwhile, or it was her own voice
+                    show_heard()
                 if not self._echoing(1.5):  # her own voice is not the room
                     noise = room_noise(frames, noise)
             else:
@@ -1112,6 +1137,7 @@ class Ears:
     def _called(self, mic: Mic, stt, frames: list, noise: float, written: tuple | None) -> None:
         """Her name, confirmed: from here on it shows. *written*: the text, if the person
         already stopped talking."""
+        show_heard(called=True)
         self.app.mouth.stop()
         self.app.set_state("hearing")
         if written:  # said and done, or just taking a breath
@@ -1224,6 +1250,7 @@ class Ears:
 
     def _deliver(self, request: str, audio: np.ndarray) -> None:
         app = self.app
+        OUVIDO["texto"] = ""  # it was for her: the answer shows it
         if _LEARN.search(request):
             # Replacing a voiceprint that guards her takes the owner, for sure.
             score = voice_id.score(audio, self.mic_name) if voice_id.active() else 1.0

@@ -76,3 +76,22 @@ def test_religar_so_da_tela_deste_pc_e_com_a_trava(isolado, monkeypatch):
         assert c.post("/v1/ultron/escuta", json={"desligada": False}).status_code == 403
         monkeypatch.setattr(owner_lock, "locked", lambda: False)
         assert c.post("/v1/ultron/escuta", json={"desligada": False}).status_code == 200
+
+
+def test_ouvido_aparece_por_segundos_e_nunca_mostra_segredo(isolado, monkeypatch):
+    app = FastAPI()
+    app.include_router(ultron_brain.ultron_router)
+    relogio = [1000.0]
+    monkeypatch.setattr(ultron_brain.time, "time", lambda: relogio[0])
+    monkeypatch.setattr(ultron_brain, "mic_off", lambda: False)
+    with TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000)) as c:
+        def ouve(texto):
+            assert c.post("/v1/ultron/ouvido", json={"texto": texto, "nome": False}).status_code == 200
+            return c.get("/v1/ultron/ouvido").json()
+
+        assert ouve("O que é isso?")["texto"] == "O que é isso?"
+        relogio[0] += 8
+        assert c.get("/v1/ultron/ouvido").json() == {}
+        assert ouve("a senha é tal") == {}
+        monkeypatch.setattr(ultron_brain, "mic_off", lambda: True)
+        assert ouve("escuta desligada") == {}
