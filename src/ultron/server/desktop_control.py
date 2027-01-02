@@ -571,6 +571,22 @@ def _windows(exes: set[str]) -> list[int]:
     return out
 
 
+def _suspended_shell(hwnd: int) -> bool:
+    """The empty window a Store app (Settings) leaves behind while it is minimised.
+
+    Windows then takes the app's CoreWindow out of its ApplicationFrameWindow and cloaks
+    it: it still has the process, the title and WS_VISIBLE, but shows nothing."""
+    name = ctypes.create_unicode_buffer(64)
+    _user32.GetClassNameW(hwnd, name, 64)
+    if name.value != "Windows.UI.Core.CoreWindow":
+        return False
+    cloaked = w.DWORD()
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(
+        w.HWND(hwnd), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
+    )  # 14: DWMWA_CLOAKED
+    return bool(cloaked.value)
+
+
 def _find_hwnd(want: str, alias: str, min_rank: int = 1) -> int | None:
     cached = _HWNDS.get(want) if min_rank == 1 else None
     if cached and _user32.IsWindow(cached) and _user32.IsWindowVisible(cached):
@@ -598,6 +614,8 @@ def _find_hwnd(want: str, alias: str, min_rank: int = 1) -> int | None:
         exe = exes[pid.value]
         if buf.value in _own_titles() or _automated(pid.value):
             return True  # Ultron's own HUD window or its own browser, never "the user's Edge"
+        if _suspended_shell(hwnd):
+            return True  # its ApplicationFrameWindow is the one to use
         # UWP apps (Calculator, Settings) live in an ApplicationFrameHost window
         # titled with the app's name, so the title match covers them.
         # The app itself beats a window that only mentions it in its title (a browser
