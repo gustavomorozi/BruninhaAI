@@ -84,21 +84,26 @@ def _gcal_api_event_patch(
     return resp.json()
 
 
-def _gcal_api_calendars_list(token: str) -> Dict[str, Any]:
+def _gcal_api_calendars_list(
+    token: str, page_token: Optional[str] = None
+) -> Dict[str, Any]:
     """Call the Calendar ``calendarList.list`` endpoint.
 
     Parameters
     ----------
     token:
         OAuth access token.
+    page_token:
+        Token from the previous calendar list page.
 
     Returns
     -------
     dict
-        Raw API response containing an ``items`` list of calendar resources.
+        Calendar resources and an optional ``nextPageToken``.
     """
     resp = httpx.get(
         f"{_GCAL_API_BASE}/users/me/calendarList",
+        params={"pageToken": page_token} if page_token else None,
         headers={"Authorization": f"Bearer {token}"},
         timeout=30.0,
     )
@@ -346,10 +351,18 @@ class GCalendarConnector(BaseConnector):
         # Fetch list of calendars. call_with_refresh wraps the token read so
         # an expired access_token triggers a one-shot refresh + retry instead
         # of bubbling up a 401.
-        calendars_resp = call_with_refresh(
-            _gcal_api_calendars_list, self._credentials_path
-        )
-        calendars: List[Dict[str, Any]] = calendars_resp.get("items", [])
+        calendars: List[Dict[str, Any]] = []
+        calendar_page = None
+        while True:
+            calendars_resp = call_with_refresh(
+                _gcal_api_calendars_list,
+                self._credentials_path,
+                page_token=calendar_page,
+            )
+            calendars.extend(calendars_resp.get("items", []))
+            calendar_page = calendars_resp.get("nextPageToken")
+            if not calendar_page:
+                break
 
         # Default to 24 hours ago so we don't dump the entire calendar history
         if since is None:

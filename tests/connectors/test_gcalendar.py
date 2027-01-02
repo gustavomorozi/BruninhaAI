@@ -226,3 +226,34 @@ def test_calendar_id_is_escaped_in_urls(monkeypatch: pytest.MonkeyPatch) -> None
         f"{escaped}/events/evt1",
         "/calendar/v3/calendars/primary/events",
     ]
+
+
+def test_sync_follows_calendar_list_pages(connector, tmp_path, monkeypatch):
+    """Calendar list tokens must not leak into event requests."""
+    _make_credentials(tmp_path)
+    pages = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        token = request.url.params.get("pageToken")
+        if request.url.path.endswith("/calendarList"):
+            pages.append(token)
+            if len(pages) == 1:
+                return httpx.Response(
+                    200, json={"items": [{"id": "primary"}], "nextPageToken": "more"}
+                )
+            assert token == "more"
+            return httpx.Response(200, json={"items": [{"id": "shared"}]})
+
+        assert token is None
+        calendar = request.url.path.split("/")[-2]
+        return httpx.Response(200, json={"items": [{"id": f"{calendar}-event"}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr("ultron.connectors.gcalendar.httpx.get", client.get)
+        docs = list(connector.sync())
+
+    assert [doc.doc_id for doc in docs] == [
+        "gcalendar:primary-event",
+        "gcalendar:shared-event",
+    ]
+    assert pages == [None, "more"]
