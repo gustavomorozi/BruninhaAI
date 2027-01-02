@@ -164,7 +164,7 @@ _YES_FILLER = set(
 _UNSURE = set(
     "no not don dont cancel stop wait but instead keep "
     "nao nem nunca cancela cancelar cancele para pare parar espera espere mas porem antes "
-    "deixa deixe esquece esqueca melhor talvez depois so ainda".split()
+    "deixa deixe esquece esqueca melhor talvez depois so ainda nahi mat nein nicht non".split()
 )
 # The verb said back may be conjugated, or the question English: any of these is one.
 _SAME_VERB = [
@@ -195,6 +195,8 @@ def _restates(said: str, question: str) -> bool:
     m = _YES_AND.match(unicodedata.normalize("NFC", said))
     if not m or said.rstrip().endswith("?"):
         return False
+    if any(c.isalpha() and not c.isascii() for c in _plain(m[3])):
+        return False  # only a-z is compared below, so "sim, 不要" would lose its no
     words = set(re.findall(r"[a-z0-9]+", _plain(m[3]).lower())) - _YES_FILLER
     parts = re.split(r"(?<=[.?!])\s+", _plain(question).lower().strip())
     asked = re.findall(r"[a-z0-9]+", f"{parts[0]} {parts[-1]}")
