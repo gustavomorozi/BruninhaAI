@@ -3395,6 +3395,15 @@ def mic_off() -> bool:
         return False
 
 
+@ultron_router.post("/v1/ultron/desenho")
+def ultron_desenho(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """O objeto que representa o pedido, para o holograma da tela."""
+    _check(request, json_body=True)
+    from ultron.server import desenho
+
+    return desenho.representa(str(body.get("pedido") or ""))
+
+
 @ultron_router.post("/v1/ultron/diario")
 def ultron_diario(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """A tela conta por que aceitou ou ignorou uma fala (ver diario_escuta)."""

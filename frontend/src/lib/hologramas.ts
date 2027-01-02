@@ -228,8 +228,11 @@ export const ALTURA: Record<Desenho, number> = { luz: 0.1, fita: 0.12, ar: 0.02,
 export function segmentos(d: Desenho): Float32Array {
   const l = new Lapis();
   fazer[d](l);
-  const fim = Math.max(...l.t.map((t) => t.ini + t.dur)), v: number[] = [];
-  for (const t of l.t) for (let i = 1; i < t.pts.length; i++) {
+  return paraSegmentos(l.t);
+}
+export function paraSegmentos(tracos: Traco[]): Float32Array {
+  const fim = Math.max(...tracos.map((t) => t.ini + t.dur)), v: number[] = [];
+  for (const t of tracos) for (let i = 1; i < t.pts.length; i++) {
     const n = t.pts.length - 1;
     const some = t.cai ? (1 - (i - 1) / n) ** t.cai : 1;
     v.push(...t.pts[i - 1], (t.ini + (t.dur * (i - 1)) / n) / fim, ...t.pts[i], (t.ini + (t.dur * i) / n) / fim, t.luz * some, t.larg + (t.aceso ? 10 : 0));

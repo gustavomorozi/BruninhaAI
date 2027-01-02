@@ -241,6 +241,7 @@ Sem dinheiro também ajuda: deixe uma ⭐ no projeto ou conte um problema nos [I
 - [linux-voice-assistant](https://github.com/OHF-Voice/linux-voice-assistant), da Open Home
   Foundation: base do modo ESPHome do satélite. Apache-2.0.
 - [three.js](https://threejs.org). MIT.
+- [Lucide](https://lucide.dev). ISC.
 
 Sem relação com a Marvel; Ultron é citado só como origem do projeto OpenUltron.
 Este projeto não é afiliado a eles nem ao Home Assistant. Licença

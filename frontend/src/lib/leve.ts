@@ -47,8 +47,8 @@ export const contaComoConversa = (fase: string, pedeNome: boolean, chamada: bool
  *  Falando e esperando têm degraus separados: uma conversa pesada não deixa a espera borrada.
  *  Parada, a figura é desenhada uma vez só: aí vai na resolução cheia da tela. */
 export class Nitidez {
-  private viva = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, degraus: [1.5, 1.25, 1], limite: 54 };
-  private calma = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, degraus: [2, 1.5, 1.25, 1], limite: 110 };
+  private viva = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, calmo: 0, tenta: 12, degraus: [1.5, 1.25, 1], limite: 54 };
+  private calma = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, calmo: 0, tenta: 12, degraus: [2, 1.5, 1.25, 1], limite: 110 };
   private antes: unknown = null;
   constructor(leve: boolean) { if (!leve) { this.viva.degraus = [2, 1.5, 1.25, 1]; this.calma.limite = this.viva.limite = 40; } }
   escala(dpr: number, parada: boolean, calma: boolean, ms: number): number {
@@ -63,9 +63,13 @@ export class Nitidez {
       // baixou e não ficou mais rápido: o atraso vem de outro lugar, então volta a ficar nítida
       else if (r.antes && media > r.antes * 0.88) { r.i--; r.fixo = true; }
       // dois blocos seguidos lentos: só então baixa
-      else if (media <= r.limite || r.i === r.degraus.length - 1) r.antes = r.lento = 0;
+      else if (media <= r.limite || r.i === r.degraus.length - 1) {
+        r.antes = r.lento = 0;
+        // folgado há um tempo: o aperto passou, tenta a mais nítida de novo (cada vez mais raro)
+        if (r.i && media <= r.limite && ++r.calmo >= r.tenta) { r.i--; r.calmo = 0; r.tenta = Math.min(r.tenta * 2, 400); }
+      }
       else if (!r.lento) { r.lento = 1; r.antes = 0; }
-      else { r.antes = media; r.lento = 0; r.i++; }
+      else { r.antes = media; r.lento = 0; r.calmo = 0; r.i++; }
     }
     return Math.max(Math.min(1, dpr), Math.min(dpr, r.degraus[r.i]));
   }

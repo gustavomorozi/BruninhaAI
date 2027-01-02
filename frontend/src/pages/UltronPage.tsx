@@ -50,7 +50,8 @@ import { tituloDaJanela } from '../lib/titulo';
 import { learnToolLabel, toolLabel, rotulos } from '../lib/toolLabels';
 import { NeuralOrb } from '../lib/neuralOrb';
 import { Palco } from '../lib/palco';
-import { Diretor, Giro, Inicio, roteiro, saudacao } from '../lib/direcao';
+import { descobre, type Tema } from '../lib/assunto';
+import { Diretor, Giro, Inicio, roteiro, saudacao, secreto, temAparelho } from '../lib/direcao';
 import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -603,6 +604,7 @@ export function UltronPage() {
   const cinema = settings.orb === 'cinema' && look === 'orb' && !semPalco;
   const palcoRef = useRef<HTMLCanvasElement>(null);
   const conversaRef = useRef({ pedido: '', resposta: '' });
+  const temaRef = useRef<{ pedido: string; tema: Tema | null }>({ pedido: '', tema: null }); // o objeto que representa o pedido atual
   const setLook = (v: Look) => {
     setLookState(v);
     fetch(`${hub()}/v1/ultron/sentinel?on=${v === 'humanoid'}`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
@@ -2304,7 +2306,7 @@ export function UltronPage() {
           }
           if (ini.fim) { inicioRef.current = null; setAbrindo(false); }
         }
-        const cena = diretor.passo(dt, p, settingsRef.current.hologramas, roteiro(conversaRef.current.pedido, conversaRef.current.resposta));
+        const cena = diretor.passo(dt, p, settingsRef.current.hologramas, roteiro(conversaRef.current.pedido, conversaRef.current.resposta, temaRef.current.pedido === conversaRef.current.pedido ? temaRef.current.tema : null));
         const cx = canvas.getBoundingClientRect(), fundo = tela.getBoundingClientRect();
         palco.pinta(corAtual());
         palco.escreve(cena.palavra);
@@ -2383,6 +2385,18 @@ export function UltronPage() {
   conectadoRef.current = !!stats;
   const ultimoPedido = log.map((l) => l.role).lastIndexOf('user');
   conversaRef.current = { pedido: log[ultimoPedido]?.text ?? '', resposta: ultimoPedido < 0 ? '' : log.slice(ultimoPedido + 1).filter((l) => l.role === 'ultron').map((l) => l.text).join(' ') };
+  // Holograma de qualquer assunto: assim que o pedido chega, acha o objeto que o representa.
+  const pedidoAgora = phase === 'thinking' || phase === 'speaking' ? conversaRef.current.pedido : '';
+  useEffect(() => {
+    if (!cinema || !settings.hologramas || !pedidoAgora || secreto(pedidoAgora) || temAparelho(pedidoAgora)) return;
+    if (temaRef.current.pedido === pedidoAgora) return;
+    temaRef.current = { pedido: pedidoAgora, tema: null };
+    void descobre(pedidoAgora, async (pedido) => {
+      const r = await fetch(`${hub()}/v1/ultron/desenho`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ pedido }), signal: AbortSignal.timeout(10_000) });
+      return r.ok ? r.json() : null;
+    }).then((tema) => { if (temaRef.current.pedido === pedidoAgora) temaRef.current.tema = tema; }, () => undefined); // sem desenho, a bola segue sozinha
+  }, [cinema, settings.hologramas, pedidoAgora]);
+  const agindo = phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)));
   const listening = (!!streamRef.current || phoneEarsRef.current) && phase !== 'idle';
   const ligandoMic =
     !!settings.autoListen &&
@@ -2450,7 +2464,7 @@ export function UltronPage() {
 
   return (
     <div
-      className={`jv jv-${phase} jv-look-${look} ${cinema ? 'jv-cinema' : ''} ${cinema && abrindo ? 'jv-abrindo' : ''} ${cinema && detalhes ? 'jv-detalhes' : ''} ${vision && visionFloat === 'none' ? 'jv-vision-full' : ''} ${vision && visionFloat === 'app' ? 'jv-vision-mini' : ''}`}
+      className={`jv jv-${phase} jv-look-${look} ${cinema ? 'jv-cinema' : ''} ${agindo ? 'jv-agindo' : ''} ${cinema && abrindo ? 'jv-abrindo' : ''} ${cinema && detalhes ? 'jv-detalhes' : ''} ${vision && visionFloat === 'none' ? 'jv-vision-full' : ''} ${vision && visionFloat === 'app' ? 'jv-vision-mini' : ''}`}
     >
       {vision && (
         <VisionMode
@@ -2534,7 +2548,17 @@ export function UltronPage() {
           />
         </>
       )}
-      {(phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)))) && (
+      {agindo && cinema && (
+        <div className="jv-faixa" data-fase={phase}>
+          <span className="jv-faixa-som" aria-hidden><i /><i /><i /><i /></span>
+          <p>
+            <strong>{phase === 'thinking' ? 'Pensando' : phase === 'speaking' ? 'Respondendo' : 'Ouvindo'}</strong>
+            <span>{phase === 'speaking' ? conversaRef.current.resposta : phase === 'thinking' ? conversaRef.current.pedido : heardLive || 'pode falar'}</span>
+          </p>
+          <button type="button" onClick={cancelar} title="Esquece o que ouviu e para na hora"><X size={20} aria-hidden /> Cancelar</button>
+        </div>
+      )}
+      {agindo && !cinema && (
         <button type="button" className={`jv-cancelar ${vision ? 'jv-cancelar-baixo' : ''}`} onClick={cancelar} title="Esquece o que ouviu e para na hora">
           <X size={22} aria-hidden /> Cancelar
         </button>
@@ -3290,7 +3314,7 @@ const CSS = `
 .jv *{box-sizing:border-box}
 .jv[data-parada] *,.jv[data-parada] *::before,.jv[data-parada] *::after{animation-play-state:paused}
 /* entrada curta nunca congela: parada no primeiro quadro, a janela ficaria aberta e invisível */
-.jv[data-parada] :is(.jv-splash,.jv-sum,.jv-checks li,.jv-feed li,.jv-scrim,.jv-drawer){animation-play-state:running}
+.jv[data-parada] :is(.jv-splash,.jv-sum,.jv-checks li,.jv-feed li,.jv-scrim,.jv-drawer,.jv-faixa){animation-play-state:running}
 .jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-rings g,.jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-dot{animation:none!important}
 .jv[data-leve] .jv-rings,.jv[data-leve] .jv-track svg,.jv[data-leve] .jv-ring .fg{filter:none!important}
 .jv-troca{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:71;display:flex;padding:3px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--bg) 84%,transparent)}
@@ -3356,12 +3380,26 @@ const CSS = `
 .jv-cinema .jv-troca-ha::before{transform:translateX(84px)}.jv-cinema .jv-troca-st::before{transform:translateX(168px);width:112px}
 .jv-cinema .jv-troca button{width:84px;height:34px;min-height:0;font-size:16px;line-height:1}.jv-cinema .jv-troca .jv-troca-larga{width:112px}.jv-cinema .jv-troca button.jv-troca-escuta{width:auto}
 .jv-cinema .jv-status{font-size:17px;gap:10px;transition:opacity .35s}.jv-cinema .jv-status em{font-style:normal;font-weight:400;color:var(--muted)}
-.jv-cinema .jv-cancelar{top:auto;bottom:34px;min-height:52px;padding:0 24px;font-family:inherit;font-size:17px;border-radius:26px;box-shadow:none}
+.jv-faixa{position:fixed;left:50%;bottom:24px;z-index:73;display:flex;align-items:center;gap:16px;box-sizing:border-box;width:min(760px,calc(100vw - 32px));height:74px;padding:7px 7px 7px 22px;transform:translateX(-50%);border:1px solid var(--fio);border-radius:37px;background:color-mix(in srgb,var(--acc) 10%,#01030af0);animation:jv-faixa .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes jv-faixa{from{opacity:0;transform:translate(-50%,14px)}}
+.jv-faixa p{flex:1;min-width:0;margin:0;display:grid;gap:4px;line-height:1.2}
+.jv-faixa strong{font-size:17px;font-weight:600;color:#fff}
+.jv-faixa p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:var(--muted)}
+.jv-faixa button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;height:58px;padding:0 26px 0 22px;border:1px solid rgba(255,120,120,.5);border-radius:29px;background:rgba(235,64,64,.2);color:#ffdcdc;font:600 17px/1 inherit;font-family:inherit;cursor:pointer;touch-action:manipulation;transition:background .18s,color .18s}
+.jv-faixa button:hover,.jv-faixa button:active{background:#d93636;color:#fff}
+.jv-faixa button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.jv-faixa-som{flex:none;display:flex;align-items:center;gap:4px;height:26px}
+.jv-faixa-som i{width:4px;height:100%;border-radius:2px;background:var(--acc);transform:scaleY(.25);animation:jv-som 1s ease-in-out infinite alternate}
+.jv-faixa-som i:nth-child(2){animation-duration:.72s}.jv-faixa-som i:nth-child(3){animation-duration:.86s}.jv-faixa-som i:nth-child(4){animation-duration:.64s}
+.jv-faixa[data-fase=thinking] i{animation-duration:1.5s}
+@keyframes jv-som{to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.jv-faixa,.jv-faixa-som i{animation:none}.jv-faixa-som i{transform:scaleY(.6)}}
+.jv-agindo.jv-cinema :is(.jv-live,.jv-status){visibility:hidden}
 .jv-cinema[data-palco-aberto] :is(.jv-status,.jv-live,.jv-clock,.jv-top-right){opacity:0;pointer-events:none}
 .jv-vision-full .jv-palco{display:none}
 .jv-doca{display:contents}
 .jv-cinema .jv-doca{position:relative;z-index:1;display:flex;align-items:stretch;gap:6px;box-sizing:border-box;width:auto;margin:0 var(--borda) 24px;padding:6px;border:1px solid var(--fio);border-radius:var(--curva);background:color-mix(in srgb,var(--acc) 8%,#01030ae0)}
-.jv-cinema:is(.jv-thinking,.jv-speaking,[data-palco-aberto]) .jv-doca{opacity:0;visibility:hidden}
+.jv-cinema:is(.jv-agindo,[data-palco-aberto]) .jv-doca{opacity:0;visibility:hidden}
 .jv-cinema .jv-mode-pills{flex:1 1 62%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:none}
 .jv-cinema .jv-vis-pill{justify-content:flex-start;gap:11px;min-width:0;min-height:60px;padding:8px 12px;border-color:transparent;border-radius:calc(var(--curva) - 7px);background:none;color:#fff;font-family:inherit;font-size:16.5px;font-weight:600;line-height:1.2;text-align:left;text-transform:none;letter-spacing:0}
 .jv-cinema .jv-vis-pill svg{flex:none;width:22px;height:22px;color:var(--acc)}
@@ -3480,6 +3518,7 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-look-humanoid{background:#020203;--panel:rgba(4,4,6,.28)}
 .jv-top,.jv-stage,.jv-bar{z-index:1}
 .jv-limpar{position:absolute;top:13px;right:44px;display:flex;align-items:center;gap:5px;min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--muted);cursor:pointer;font:inherit;font-size:12px}
+.jv-cinema .jv-limpar{top:-1px;border-color:transparent;font-size:13.5px}
 .jv-limpar:hover,.jv-limpar:focus-visible{color:var(--acc);border-color:var(--acc)}
 .jv-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:28px;padding:0;border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;text-align:left}
 .jv-fold h2{margin:0!important}

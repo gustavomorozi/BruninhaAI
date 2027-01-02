@@ -2,9 +2,13 @@
  * O que o palco mostra enquanto a assistente trabalha: qual aparelho desenhar, quais
  * palavras escrever e quando abrir. Sem DOM e sem WebGL, para testar direto.
  */
+import type { Tema } from './assunto';
 import type { Desenho } from './hologramas';
 
-export type Roteiro = { desenho: Desenho; nome: string; palavras: string[]; liga: boolean | null; falhou: boolean };
+/** um dos aparelhos desenhados à mão, ou `ic:` mais o nome de um desenho do conjunto geral */
+export type Figura = Desenho | `ic:${string}`;
+
+export type Roteiro = { desenho: Figura; nome: string; palavras: string[]; liga: boolean | null; falhou: boolean };
 
 const simples = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Portão, tranca e palavra-chave são segredo: nada disso vai para a tela. */
@@ -31,12 +35,31 @@ const LIGA = /\b(acend|lig|abr|toc(a|o|ue|ar|ando)\b|coloc|continu)/;
 
 const PAUSA = /\b(paus|par(ei|ou)\b)/, TOCA = /\b(toc(a|o|ue|ar|ando|ou)|continu)/;
 
-/** Do pedido e da resposta sai o roteiro; null: assunto sem aparelho (ou secreto), a bola fala sozinha. */
-export function roteiro(pedido: string, resposta = ''): Roteiro | null {
+/** O que não pode ir para a tela nem ser perguntado à IA. */
+export const secreto = (t: string) => SEGREDO.test(simples(t));
+/** O pedido é sobre um aparelho que já tem desenho próprio. */
+export const temAparelho = (pedido: string) => { const p = simples(pedido); return APARELHOS.some(([re]) => re.test(p)); };
+
+/** O dado principal da resposta, curto o bastante para ser lido de longe. */
+export function destaque(resposta: string): string {
+  const acha = (re: RegExp) => re.exec(resposta), v = acha(/R\$\s?(\d[\d.]*(?:,\d+)?)/) ?? null; if (v) return `R$ ${v[1]}`;
+  const g = acha(/(-?\d{1,2})(?:[.,]\d+)?\s*(?:graus|°)/); if (g) return `${g[1]} GRAUS`;
+  const h = acha(/\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)\b/); if (h) return `${h[1]}:${h[2]}`;
+  const p = acha(/\b(\d+(?:[.,]\d+)?)\s?%/); if (p) return `${p[1]}%`;
+  const u = acha(/\b(\d+(?:[.,]\d+)?)\s?(km|quil[oô]metros|minutos|horas|dias|reais)\b/i); if (u) return `${u[1]} ${u[2].toUpperCase().replace(/^QUIL.*/, 'KM')}`;
+  const s = resposta.trim().replace(/[.!]$/, ''); return /^\d[\d.,]*$/.test(s) && s.length < 12 ? s : '';
+}
+
+/** Do pedido e da resposta sai o roteiro; null: conversa sem objeto (ou secreta), a bola fala sozinha. */
+export function roteiro(pedido: string, resposta = '', tema: Tema | null = null): Roteiro | null {
   const p = simples(pedido), r = simples(resposta), t = `${p} ${r}`;
   if (SEGREDO.test(t)) return null;
   const achado = APARELHOS.find(([re]) => re.test(p));
-  if (!achado) return null;
+  if (!achado) {
+    if (!tema) return null;
+    const falhou = FALHA.test(r), dado = falhou ? 'NÃO DEU' : destaque(resposta);
+    return { desenho: `ic:${tema.icone}`, nome: tema.nome, palavras: [tema.nome, dado].filter(Boolean), liga: null, falhou };
+  }
   const [, desenho, nome, g] = achado, falhou = FALHA.test(r), de = (x: string) => (DESLIGA.test(x) ? false : LIGA.test(x) ? true : null);
   // o resultado vem da resposta; o pedido só diz para que lado vai o desenho
   const feito = de(r), liga = feito ?? de(p), graus = /\b(\d{2})\s*(?:graus|°)/.exec(resposta) ?? null;
@@ -52,7 +75,7 @@ export function roteiro(pedido: string, resposta = ''): Roteiro | null {
 
 const suave = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * k * (k * (6 * k - 15) + 10); };
 const ABRE_S = 1.4, FECHA_S = 1.1, RISCA_S = 1.8, PALAVRA_S = 1.5, SOBRA_S = 1.2;
-export type Cena = { abre: number; desenho: number; aceso: number; erro: number; palavra: string; mostra: Desenho | null };
+export type Cena = { abre: number; desenho: number; aceso: number; erro: number; palavra: string; mostra: Figura | null };
 
 /** Anda a cena a cada quadro. Abre ao pensar num aparelho e fecha pouco depois da fala. */
 export class Diretor {

@@ -10,6 +10,8 @@
  * segue com a tela clássica.
  */
 import { makeMesh, type Mesh } from './neuralSphere';
+import { pecaDe } from './assunto';
+import type { Figura } from './direcao';
 import { ALTURA, segmentos, type Desenho } from './hologramas';
 
 export type V3 = [number, number, number];
@@ -143,13 +145,13 @@ void main(){ o=vec4(mix(gelo(),ouro()*1.8,vO)*textureLod(uTex,vUv,vN).a*vA,0.0);
 // células das palavras: pastilhas que esticam na direção em que correm (obturador)
 const CEL_VS = `#version 300 es
 precision highp float;${CAM}
-layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; uniform float uT; out vec2 vP; out vec2 vM; out float vA,vS,vB,vX;
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; uniform float uT,uFirme; out vec2 vP; out vec2 vM; out float vA,vS,vB,vX;
 void main(){ vec2 q=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.0-1.0; vec3 o=olho(a.xyz); vec4 p=tela(o);
   vec2 v=(olho(a.xyz+c.xyz*0.011).xy-o.xy); float vel=length(v), an=vel>0.0012?atan(v.y,v.x):b.z; float C=coc(o.z)/uRes.y;
   vec2 m=vec2(a.w*0.5+min(vel,0.05),a.w*(0.40+0.1*h1(b.y*9.0))*mix(1.0,0.55,smoothstep(0.0,0.02,vel)));
   float bo=C*0.5+0.9/uRes.y*p.w; vM=m; vB=bo; vP=q*(m+bo); float cs=cos(an),sn=sin(an);
   p.xy+=vec2(vP.x*cs-vP.y*sn,vP.x*sn+vP.y*cs)*2.0*vec2(uRes.y/uRes.x,1.0); gl_Position=p;
-  vA=b.x*(a.w*a.w)/((a.w+C)*(a.w+C)*(1.0+vel*26.0)); vS=b.y; vX=a.x;
+  vA=b.x*(1.0-uFirme*0.97)*(a.w*a.w)/((a.w+C)*(a.w+C)*(1.0+vel*26.0)); vS=b.y; vX=a.x;
   if(b.x<0.004||a.w<0.0004){ vA=0.0; gl_Position=vec4(2.0,2.0,2.0,1.0); } }`; // fora de uso: nem desenha (0/0 viraria um borrão preto)
 const CEL_FS = `#version 300 es
 precision highp float; in vec2 vP; in vec2 vM; in float vA,vS,vB,vX; uniform float uT,uNivel; out vec4 o;${COR}
@@ -253,21 +255,34 @@ void main(){ o=vec4((s(-2.0,0.0)+s(2.0,0.0)+s(0.0,2.0)+s(0.0,-2.0)+2.0*(s(1.0,1.
 const RISCO_FS = `#version 300 es
 precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform vec2 uPx; uniform vec3 uBola; uniform float uModo; out vec4 o;
 void main(){ vec3 c=vec3(0); float t=0.0; if(uModo<0.5){ for(int i=-9;i<=9;i++){ float w=exp(-abs(float(i))*0.26); c+=texture(uTex,vUv+vec2(float(i)*uPx.x,0)).rgb*w; t+=w; } }
-  else { vec2 d=(uBola.xy-vUv)*0.055; vec2 p=vUv+d*fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5); float w=1.0; for(int i=0;i<14;i++){ c+=texture(uTex,p).rgb*w; t+=1.0; p+=d; w*=0.93; } } o=vec4(c/t,1.0); }`;
+  else { vec2 d=(uBola.xy-vUv)*0.032; vec2 p=vUv; float w=1.0; for(int i=0;i<24;i++){ c+=min(texture(uTex,p).rgb,vec3(0.6))*w; t+=1.0; p+=d; w*=0.96; } } o=vec4(c/t,1.0); }`;
 const LENTE_FS = `#version 300 es
-precision highp float; in vec2 vUv; uniform sampler2D uCena,uBrilho,uRisco,uNevoa,uFeixe; uniform vec2 uRes; uniform float uT,uImpacto,uNivel; uniform vec3 uRiscoCor; out vec4 o;
+precision highp float; in vec2 vUv; uniform sampler2D uCena,uBrilho,uRisco,uNevoa,uFeixe; uniform vec2 uRes; uniform float uT,uImpacto,uNivel,uFirme; uniform vec3 uRiscoCor; out vec4 o;
 float ra(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){ vec2 d=vUv-0.5; float r2=dot(d,d); vec2 ab=d*r2*(0.005+0.05*uImpacto); 
   vec4 m=texture(uCena,vUv); vec3 c=vec3(texture(uCena,vUv+ab).r,m.g,texture(uCena,vUv-ab).b); vec3 b=texture(uBrilho,vUv).rgb;
-  c+=texture(uNevoa,vUv).rgb*(1.0-m.a*0.85)+b*(0.20+0.10*uNivel+0.35*uImpacto); c+=texture(uRisco,vUv).rgb*uRiscoCor*(0.55+0.9*uImpacto); c+=texture(uFeixe,vUv).rgb*0.16;
+  c+=texture(uNevoa,vUv).rgb*(1.0-m.a*0.85)+b*(0.20+0.10*uNivel+0.35*uImpacto); float livre=1.0-0.88*uFirme; c+=texture(uRisco,vUv).rgb*uRiscoCor*(0.55+0.9*uImpacto)*livre; c+=texture(uFeixe,vUv).rgb*mix(vec3(1.0),uRiscoCor,0.8)*0.16*livre;
   c*=mix(1.0,0.30,smoothstep(0.16,0.62,r2*1.15)); c*=1.18*(1.0+0.35*uImpacto);
   c=clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14),0.0,1.0); c=pow(c,vec3(0.4545));
   float g=ra(gl_FragCoord.xy+fract(uT)*517.0)-0.5; c+=g*0.016*(1.0-0.6*c.g); o=vec4(c,1.0); }`;
 
+// a palavra pronta: letra de verdade, com contorno nítido, que surge quando o enxame chega ao lugar
+const LETRA_VS = `#version 300 es
+precision highp float;${CAM}
+uniform vec4 uCaixa; out vec2 vUv; out float vX;
+void main(){ vec2 q=vec2(gl_VertexID&1,(gl_VertexID>>1)&1); vec3 p=vec3(uCaixa.x+q.x*uCaixa.z,uCaixa.y-q.y*uCaixa.w,0.1); vUv=q; vX=p.x; gl_Position=tela(olho(p)); }`;
+const LETRA_FS = `#version 300 es
+precision highp float; in vec2 vUv; in float vX; uniform sampler2D uTex; uniform float uT,uLuz,uNivel; out vec4 o;${COR}
+void main(){ float a=texture(uTex,vUv,-0.6).a;
+  float y=clamp((vUv.y-0.2)/0.6,0.0,1.0), onda=exp(-q2((vX-(fract(uT*0.28)*2.6-1.3))*6.0));
+  vec3 c=mix(mix(quente(),gelo(),0.25)*0.72,mix(gelo(),azul(),0.55)*0.62,y*y*(3.0-2.0*y))+quente()*onda*0.5; c*=(1.0+uNivel*0.25);
+  o=vec4(c*a*uLuz,a*uLuz); }`;
+
 function sorteio(s: number) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
+const FONTE_PALAVRA = '800 200px "Geist Variable","Bahnschrift","Segoe UI",sans-serif';
 /** Células bem encaixadas dentro das letras (disco de Poisson): x, y e o lado. */
-export function celulas(palavra: string, n: number, larg: number, alt: number, fonte = '800 200px "Geist Variable","Bahnschrift","Segoe UI",sans-serif') {
+export function celulas(palavra: string, n: number, larg: number, alt: number, fonte = FONTE_PALAVRA) {
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, esp = '10px';
   const arma = () => { g.font = fonte; (g as unknown as { letterSpacing: string }).letterSpacing = esp; };
   arma(); const w = Math.ceil(g.measureText(palavra).width) + 24, h = 260; c.width = w; c.height = h; arma();
@@ -297,7 +312,7 @@ export class Palco {
   private malha: Mesh; private no: Float32Array; private ar: Float32Array; private pulso: Float32Array;
   private cel = new Float32Array(CEL * 12); private vel = new Float32Array(CEL * 3); private alvo = new Float32Array(CEL * 5);
   private palavra = ''; private usadas = 0; private idade = 9; private veu = 0; private corre = 0; private cam = 0; private foco = 0;
-  private holo: Desenho | null = null; private some = 1; private holoPronto = new Map<Desenho, Malha>(); private luzGeral = 0;
+  private holo: Figura | null = null; private some = 1; private holoPronto = new Map<Figura, Malha>(); private luzGeral = 0;
   private tex!: WebGLTexture; private vazio!: WebGLVertexArrayObject;
   /** onde a bola está na tela, 0..1 (para quem põe rótulo ao lado) */
   bola = { x: 0.5, y: 0.5, raio: 0.25 };
@@ -310,7 +325,7 @@ export class Palco {
 
   private constructor(private gl: WebGL2RenderingContext, rotulos: string[]) {
     gl.getExtension('OES_texture_float_linear');
-    const P: [string, string, string][] = [['fio', FIO_VS, FIO_FS], ['pacote', PACOTE_VS, PACOTE_FS], ['traco', TRACO_VS, TRACO_FS], ['texto', TEXTO_VS, TEXTO_FS], ['cel', CEL_VS, CEL_FS], ['segm', SEGM_VS, SEGM_FS], ['anel', ANEL_VS, ANEL_FS], ['jato', JATO_VS, JATO_FS], ['po', PO_VS, PO_FS], ['nucleo', NUCLEO_VS, NUCLEO_FS], ['nevoa', CHEIA, NEVOA_FS], ['desce', CHEIA, DESCE_FS], ['sobe', CHEIA, SOBE_FS], ['risco', CHEIA, RISCO_FS], ['lente', CHEIA, LENTE_FS]];
+    const P: [string, string, string][] = [['fio', FIO_VS, FIO_FS], ['pacote', PACOTE_VS, PACOTE_FS], ['traco', TRACO_VS, TRACO_FS], ['texto', TEXTO_VS, TEXTO_FS], ['cel', CEL_VS, CEL_FS], ['letra', LETRA_VS, LETRA_FS], ['segm', SEGM_VS, SEGM_FS], ['anel', ANEL_VS, ANEL_FS], ['jato', JATO_VS, JATO_FS], ['po', PO_VS, PO_FS], ['nucleo', NUCLEO_VS, NUCLEO_FS], ['nevoa', CHEIA, NEVOA_FS], ['desce', CHEIA, DESCE_FS], ['sobe', CHEIA, SOBE_FS], ['risco', CHEIA, RISCO_FS], ['lente', CHEIA, LENTE_FS]];
     for (const [n, v, f] of P) this.pr[n] = this.programa(n, v, f);
     this.vazio = gl.createVertexArray()!;
     this.malha = makeMesh(400, 130, 3, 0);
@@ -359,12 +374,12 @@ export class Palco {
     this.me.traco = this.vao(new Float32Array(t), [4, 4]);
   }
   private textos(rotulos: string[]) {
-    const gl = this.gl, c = document.createElement('canvas'), g = c.getContext('2d')!, W = (c.width = 2048), H = (c.height = 1024), d: number[] = [], r = sorteio(3); let x = 8, y = 40;
+    const gl = this.gl, c = document.createElement('canvas'), g = c.getContext('2d')!, W = (c.width = 4096), H = (c.height = 1024), d: number[] = [], r = sorteio(3); let x = 12, y = 64; // letras no tamanho em que aparecem numa tela 4K: esticadas, borravam
     g.fillStyle = '#fff'; g.textBaseline = 'middle';
-    const poe = (s: string, px: number, py: number, pz: number, alt: number, ini: number, ouro = 0, some = 0, forte = false) => { g.font = `${forte ? 700 : 500} 30px "Cascadia Mono",Consolas,monospace`; const w = Math.ceil(g.measureText(s).width) + 8; if (x + w > W - 8) { x = 8; y += 48; } if (y > H - 40) return; g.fillText(s, x + 4, y); d.push(px, py, pz, (w * alt) / 44, alt, x / W, (y + 22) / H, w / W, 44 / H, ini, ouro, some); x += w + 14; };
+    const poe = (s: string, px: number, py: number, pz: number, alt: number, ini: number, ouro = 0, some = 0, forte = false) => { g.font = `${forte ? 700 : 600} 64px "Bahnschrift","Geist Variable","Segoe UI",sans-serif`; const w = Math.ceil(g.measureText(s).width) + 16; if (x + w > W - 12) { x = 12; y += 104; } if (y > H - 52) return; g.fillText(s, x + 8, y); d.push(px, py, pz, (w * alt) / 92, alt, x / W, (y + 46) / H, w / W, 92 / H, ini, ouro, some); x += w + 28; };
     for (const k of Object.keys(PONTOS) as (keyof typeof PONTOS)[]) { const q = PONTOS[k]; poe(NOMES[k], q[0] + 0.026, q[1] - 0.001, q[2] + 0.02, 0.036, k === 'voz' ? -1 : 0.55, 0, k === 'decisao' ? 1 : 0, true); }
-    const n = rotulos.length ? 25 : 0; for (let i = 0; i < n; i++) { const k = 1 - (2 * (i + 0.5)) / n, alvo = i === 10; poe(rotulos[i % Math.max(1, rotulos.length)] ?? '', REGUA + 0.06 * (1 - k * k) + 0.032, k * 0.56, 0.06 * Math.cos(k * 1.5), alvo ? 0.034 : 0.022, 0.55 + r() * 0.2, alvo ? 1 : 0, alvo ? 2 : 0, alvo); }
-    this.tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    rotulos = rotulos.filter((x) => x.length <= 20); const n = rotulos.length ? 25 : 0; for (let i = 7; i < n; i++) { const k = 1 - (2 * (i + 0.5)) / n, alvo = i === 11; poe(rotulos[i % Math.max(1, rotulos.length)] ?? '', REGUA + 0.06 * (1 - k * k) + 0.032, k * 0.56, 0.06 * Math.cos(k * 1.5), alvo ? 0.034 : 0.022, 0.55 + r() * 0.2, alvo ? 1 : 0, alvo ? 2 : 0, alvo); }
+    this.tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     this.me.texto = this.vao(new Float32Array(d), [4, 4, 4]);
   }
   private aneis() {
@@ -382,18 +397,30 @@ export class Palco {
     if (p === this.palavra) return; const antes = this.usadas, r = sorteio(p.length * 31 + 7); this.palavra = p; this.idade = 0; this.usadas = 0;
     const livre = (i: number) => { const a = r() * TAU, R = 0.3 + 0.35 * r(); this.alvo.set([R * Math.cos(a) * 1.25, 0.04 + R * Math.sin(a) * 0.72, r() * 0.5 - 0.3, 0.0035 + 0.002 * r(), r() * 0.3], i * 5); };
     if (!p) { for (let i = 0; i < CEL; i++) livre(i); return; }
-    const { pts, lado } = celulas(p, CEL * 0.9, 0.94, 0.17), n = Math.min(CEL, pts.length / 2), o = Array.from({ length: n }, (_, i) => i);
+    const { pts, lado } = celulas(p, CEL * 0.9, 0.84, 0.14), n = Math.min(CEL, pts.length / 2), o = Array.from({ length: n }, (_, i) => i);
     for (let i = n - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [o[i], o[j]] = [o[j], o[i]]; }
-    this.usadas = n;
+    this.usadas = n; this.molda(p);
     for (let i = 0; i < CEL; i++) {
       if (i >= n) { livre(i); continue; }
-      const x = pts[o[i] * 2]; this.alvo.set([x, pts[o[i] * 2 + 1] - 0.235, 0.1 + (r() < 0.12 ? r() * 0.02 : 0), lado * (0.86 + 0.24 * r()), 0.02 + (x + 0.55) * 0.16 + r() * 0.06], i * 5);
+      const x = pts[o[i] * 2]; this.alvo.set([x, pts[o[i] * 2 + 1] - 0.245, 0.1 + (r() < 0.12 ? r() * 0.02 : 0), lado * (0.86 + 0.24 * r()), 0.02 + (x + 0.55) * 0.16 + r() * 0.06], i * 5);
       if (i >= antes && this.cel[i * 12 + 4] < 0.05) { this.cel[i * 12] = (r() - 0.5) * 0.5; this.cel[i * 12 + 1] = 0.1 + (r() - 0.5) * 0.4; this.cel[i * 12 + 2] = -0.2 + r() * 0.4; }
       for (let e = 0; e < 3; e++) this.vel[i * 3 + e] += (r() - 0.5) * 1.1;
     }
   }
+  private letra: WebGLTexture | null = null; private caixa: [number, number, number, number] = [0, 0, 0, 0];
+  /** A mesma palavra do enxame, no mesmo lugar, desenhada na resolução da tela. */
+  private molda(p: string) {
+    const gl = this.gl, c = document.createElement('canvas'), g = c.getContext('2d')!, arma = (px: number) => { g.font = FONTE_PALAVRA.replace('200px', `${px}px`); (g as unknown as { letterSpacing: string }).letterSpacing = `${px / 20}px`; };
+    arma(200); const w = Math.ceil(g.measureText(p).width) + 24, f = Math.min(2.6, 4000 / w), k = Math.min(0.84 / w, 0.14 / 146); c.width = Math.ceil(w * f); c.height = Math.ceil(260 * f); arma(200 * f); g.fillStyle = '#fff'; g.fillText(p, 12 * f, 200 * f);
+    this.letra ??= gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.letra); gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, a, b);
+    this.caixa = [(-w / 2) * k, 127 * k - 0.245, w * k, 260 * k];
+  }
   /** Escolhe o aparelho que o holograma desenha; null o desfaz em pó. */
-  mostra(d: Desenho | null) { if (d && d !== this.holo) { this.holo = d; this.some = 0; if (!this.holoPronto.has(d)) this.holoPronto.set(d, this.vao(segmentos(d), [4, 4, 2])); } this.sair = !d; }
+  mostra(d: Figura | null) {
+    if (d && !this.holoPronto.has(d)) { const p = d.startsWith('ic:') ? pecaDe(d.slice(3)) : segmentos(d as Desenho); if (p) this.holoPronto.set(d, this.vao(p, [4, 4, 2])); else d = null; }
+    if (d && d !== this.holo) { this.holo = d; this.some = 0; } this.sair = !d;
+  }
   private sair = true;
   /** fios que saem de cada neurônio */
   private viz: number[][] = [];
@@ -441,7 +468,7 @@ export class Palco {
   /** `seco`: só anda a simulação, sem desenhar (gravação fora do tempo real) */
   render(q: Quadro, seco = false) {
     const gl = this.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, asp = W / H, ec = q.escala ?? 1, LW = W / ec, LH = H / ec, E = (k: number, v: number) => (v) * (1 - Math.exp(-k * q.dt));
-    this.corre += q.dt * (0.5 + 1.8 * q.atividade + 1.3 * q.nivel); this.cam += E(2, q.pan * 0.1 - this.cam); this.veu += E(5, (this.palavra || this.holo && this.some < 0.5 ? 0.99 : q.abre < 0.5 ? 0.9 : 0.1) - this.veu);
+    this.corre += q.dt * (0.5 + 1.8 * q.atividade + 1.3 * q.nivel); this.cam += E(2, q.pan * 0.1 - this.cam); this.veu += E(5, (this.palavra || this.holo && this.some < 0.5 ? 1 : q.abre < 0.5 ? 0.9 : 0.1) - this.veu);
     this.some = Math.min(1, Math.max(0, this.some + (this.sair ? q.dt / 0.9 : 0))); this.luzGeral += E(3, 1 - this.luzGeral);
     this.move(q); this.esfera(q);
     const sub = (m: Malha, d: Float32Array) => { gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, d); }; sub(this.me.cel, this.cel); sub(this.me.bola, this.ar);
@@ -472,8 +499,8 @@ export class Palco {
     // holograma
     if (this.holo && this.some < 1 && q.desenho > 0) {
       const m = this.holoPronto.get(this.holo)!, pos: V3 = [0, 0.115, 0.06], raio = 0.205, mostra = Math.min(1, q.desenho * 3) * (1 - this.some);
-      u = usa('anel', true); gl.uniform3fv(u.uPos, [0, pos[1] - raio * 1.16, pos[2]]); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, 0, 0); gl.uniform1f(u.uMostra, mostra); fita(this.me.anelB, 242);
-      u = usa('segm', true); gl.uniform1i(u.uTipo, 1); gl.uniform3fv(u.uPos, pos); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uVira, (q.tomba?.[1] ?? 0) * 2 + (this.holo === 'luz' || this.holo === 'robo' ? q.t * 0.35 : 0.42 * Math.sin(q.t * 0.5) + 0.4)); gl.uniform1f(u.uAlto, ALTURA[this.holo] + (q.tomba?.[0] ?? 0)); gl.uniform1f(u.uDes, q.desenho); gl.uniform1f(u.uSome, this.some); gl.uniform1f(u.uLuz, 0.85); fita(m, 4);
+      u = usa('anel', true, 0); gl.uniform3fv(u.uPos, [0, pos[1] - raio * 1.16, pos[2]]); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, 0, 0); gl.uniform1f(u.uMostra, mostra); fita(this.me.anelB, 242);
+      u = usa('segm', true, 0); gl.uniform1i(u.uTipo, 1); gl.uniform3fv(u.uPos, pos); gl.uniform1f(u.uRaio, raio); gl.uniform1f(u.uVira, (q.tomba?.[1] ?? 0) * 2 + (this.holo === 'luz' || this.holo === 'robo' ? q.t * 0.35 : this.holo.startsWith('ic:') ? 0.5 * Math.sin(q.t * 0.55) : 0.42 * Math.sin(q.t * 0.5) + 0.4)); gl.uniform1f(u.uAlto, (ALTURA[this.holo as Desenho] ?? 0.1) + (q.tomba?.[0] ?? 0)); gl.uniform1f(u.uDes, q.desenho); gl.uniform1f(u.uSome, this.some); gl.uniform1f(u.uLuz, 0.85); fita(m, 4);
     }
     // bola
     const bola = q.bola ?? 1, fb = bola * Math.min(1, 0.3 + this.luzGeral);
@@ -482,7 +509,9 @@ export class Palco {
     gl.uniform1i(u.uTipo, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R * 0.84 * (1 + 0.1 * Math.sin(q.t * 0.33) + 0.04 * Math.sin(q.t * 0.11 + 1))); gl.uniform1f(u.uLuz, fb * (0.5 + 0.25 * q.atividade) * (1 - 0.35 * k)); fita(this.me.bola, 18);
     u = usa('anel', true, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, ...(q.tomba ?? [0, 0])); gl.uniform1f(u.uMostra, bola * bola * (0.42 + 0.9 * q.nivel + 1.1 * q.atividade)); fita(this.me.anelA, 242);
     if (q.jato && q.jato < 1) { gl.blendFunc(gl.ONE, gl.ONE); u = usa('jato', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uJato, q.jato); fita(this.me.jato, 146); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-    usa('cel', true); fita(this.me.cel, 4);
+    const firme = this.usadas ? Math.min(1, Math.max(0, (this.idade - 0.42) / 0.4)) : 0;
+    u = usa('cel', true); gl.uniform1f(u.uFirme, firme * firme * (3 - 2 * firme)); fita(this.me.cel, 4);
+    if (firme && this.letra) { u = usa('letra', true); textura(0, this.letra, u.uTex); gl.uniform4f(u.uCaixa, ...this.caixa); gl.uniform1f(u.uLuz, firme); gl.bindVertexArray(this.vazio); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     usa('po', false); gl.bindVertexArray(this.me.po.v); gl.drawArrays(gl.POINTS, 0, this.me.po.n);
 
     // brilho: desce a pirâmide e volta somando cada tamanho
@@ -493,7 +522,7 @@ export class Palco {
     gl.uniform1f(u.uModo, 1); gl.uniform3fv(u.uBola, uvB); textura(0, pir[2].tx); cheia(fx);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = nv - 1; i > 0; i--) { u = usa('sobe', true); textura(0, pir[i].tx, u.uTex); gl.uniform2f(u.uPx, 0.5 / pir[i].w, 0.5 / pir[i].h); gl.uniform1f(u.uPeso, 0.85); cheia(pir[i - 1]); }
-    gl.disable(gl.BLEND); u = usa('lente', true); textura(0, cena.tx, u.uCena); textura(1, pir[0].tx, u.uBrilho); textura(2, r1.tx, u.uRisco); textura(3, nev.tx, u.uNevoa); textura(4, fx.tx, u.uFeixe); cheia(null); gl.activeTexture(gl.TEXTURE0);
+    gl.disable(gl.BLEND); u = usa('lente', true); gl.uniform1f(u.uFirme, firme); textura(0, cena.tx, u.uCena); textura(1, pir[0].tx, u.uBrilho); textura(2, r1.tx, u.uRisco); textura(3, nev.tx, u.uNevoa); textura(4, fx.tx, u.uFeixe); cheia(null); gl.activeTexture(gl.TEXTURE0);
   }
   /** Solta a memória da placa. O contexto fica: o mesmo canvas pode ser usado de novo. */
   dispose() {
@@ -501,6 +530,6 @@ export class Palco {
     for (const { p } of Object.values(this.pr)) gl.deleteProgram(p);
     for (const a of Object.values(this.al)) { gl.deleteFramebuffer(a.fb); gl.deleteTexture(a.tx); }
     for (const m of [...Object.values(this.me), ...this.holoPronto.values()]) { gl.deleteVertexArray(m.v); gl.deleteBuffer(m.b); }
-    gl.deleteTexture(this.tex); gl.deleteVertexArray(this.vazio);
+    gl.deleteTexture(this.tex); gl.deleteTexture(this.letra); gl.deleteVertexArray(this.vazio);
   }
 }

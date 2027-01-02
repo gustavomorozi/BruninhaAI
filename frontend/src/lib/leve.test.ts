@@ -13,5 +13,6 @@ describe('Nitidez', () => {
   it('parada vai na resolução cheia; tela comum nunca passa da própria', () => {
     expect(new Nitidez(true).escala(2, true, false, 0)).toBe(2); expect(new Nitidez(false).escala(1, false, false, 16)).toBe(1);
   });
+  it('passado o aperto, volta a ficar nítida sozinha', () => { const n = new Nitidez(true); for (let i = 0, e = 1.5; i < 400; i++) e = n.escala(2, false, false, e * 50); expect(roda(n, false, 33, 20)).toBe(1); expect(roda(n, false, 33, 1200)).toBeGreaterThan(1.2); });
   it('uma travada isolada não conta', () => { const n = new Nitidez(true); roda(n, false, 33, 50); n.escala(2, false, false, 900); expect(roda(n, false, 33, 20)).toBe(1.5); });
 });
