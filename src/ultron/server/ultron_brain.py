@@ -29,6 +29,7 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -785,7 +786,7 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
     try:
         t = time.time()
         with model_guard.begin(url, messages, model, headers) as guard:  # redaction and budget
-            body["messages"] = guard.messages
+            body["messages"] = _signed(url, guard.messages)
             r = httpx.post(
                 url,
                 json=body,
@@ -816,6 +817,24 @@ def _chat(messages: list[dict[str, Any]], tools: bool) -> dict[str, Any]:
 
 
 _TURN = threading.local()  # how long the current request may still take
+
+
+# Gemini 3 answers 400 when a tool call comes back without the signature it was sent
+# with. This is Google's stand-in for a call that has none (model_guard keeps only the
+# fields we use). Only the first call of a message carries it.
+_NO_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def _signed(url: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The messages, with every tool call signed when they go to Google."""
+    if urlparse(url).hostname != "generativelanguage.googleapis.com":
+        return messages
+    return [
+        {**m, "tool_calls": [{**m["tool_calls"][0], "extra_content": _NO_SIGNATURE}, *m["tool_calls"][1:]]}
+        if m.get("tool_calls")
+        else m
+        for m in messages
+    ]
 
 
 def _pensar(prompt: str) -> str:
@@ -858,7 +877,7 @@ def _chat_stream(  # -> Generator[str, None, dict]
     guard = None
     try:
         guard = model_guard.begin(url, messages, model_id, headers)  # redaction and budget
-        body["messages"] = guard.messages
+        body["messages"] = _signed(url, guard.messages)
         with httpx.stream(
             "POST",
             url,

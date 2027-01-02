@@ -95,3 +95,21 @@ def _pede(monkeypatch, url: str, mensagens=PERGUNTA) -> dict:
     monkeypatch.delenv("ULTRON_BRAIN_EFFORT", raising=False)
     list(b._chat_stream(mensagens, model=b.CLOUD_MODEL))
     return pedidos[0]
+
+
+GOOGLE = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+
+@pytest.mark.parametrize(("url", "assinada"), [(GOOGLE, True), (NVIDIA, False)])
+def test_ferramenta_volta_assinada_so_para_o_google(monkeypatch, url, assinada):
+    chamadas = [
+        {"id": str(i), "type": "function", "function": {"name": "get_weather", "arguments": "{}"}} for i in range(2)
+    ]
+    conversa = [
+        *PERGUNTA,
+        {"role": "assistant", "content": "", "tool_calls": chamadas},
+        {"role": "tool", "tool_call_id": "0", "content": "sol"},
+    ]
+    enviado = _pede(monkeypatch, url, conversa)["messages"][1]["tool_calls"]
+    assert ("extra_content" in enviado[0]) is assinada and "extra_content" not in enviado[1]
+    assert "extra_content" not in chamadas[0]  # a conversa guardada não muda
