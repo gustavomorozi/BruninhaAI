@@ -37,6 +37,10 @@ site de documentação e o preparo do servidor de estatísticas.
 
 - **Servidor e eco**: `src/ultron/cli/daemon_cmd.py` não confunde mais outro programa com o
   servidor no Windows; em `assistant_tools.py`, uma ordem parecida com a última resposta não é eco.
+- **Correções trazidas depois da importação** (até 01/01/2027): do
+  [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) e do
+  [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), ambos Apache-2.0. Cada uma é um commit,
+  com o autor e o link do original: `git log --grep "^Adaptado do Open"`.
 
 ## Alterado no GLaSSIST
 
