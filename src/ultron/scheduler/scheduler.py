@@ -305,10 +305,11 @@ class TaskScheduler:
             d = self._store.get_task(task.id)
             if d is not None:
                 d["last_run"] = finished_at
-                next_run = self._compute_next_run(ScheduledTask.from_dict(d))
-                d["next_run"] = next_run
-                if next_run is None:
-                    d["status"] = "completed"
+                # Cancellation can happen while the model runs outside the lock.
+                if d["status"] != "cancelled":
+                    d["next_run"] = self._compute_next_run(ScheduledTask.from_dict(d))
+                    if d["next_run"] is None:
+                        d["status"] = "completed"
                 self._store.update_task(d)
 
         # Publish end event

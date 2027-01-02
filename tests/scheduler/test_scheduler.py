@@ -338,6 +338,30 @@ class TestExecuteTask:
         assert start_call[0][0] == "scheduler_task_start"
         assert end_call[0][0] == "scheduler_task_end"
 
+    @pytest.mark.parametrize(
+        ("kind", "value"),
+        [("once", "2026-01-01"), ("interval", "60"), ("cron", "0 * * * *")],
+    )
+    def test_cancel_during_execution_preserves_cancellation(self, store, kind, value):
+        system = MagicMock()
+        scheduler = TaskScheduler(store, system=system)
+        task = scheduler.create_task("running", kind, value)
+
+        def cancel_while_running(*args, **kwargs):
+            scheduler.cancel_task(task.id)
+            return "finished"
+
+        system.ask.side_effect = cancel_while_running
+        scheduler._execute_task(task)
+
+        updated = store.get_task(task.id)
+        assert updated["status"] == "cancelled"
+        assert updated["next_run"] is None
+        assert updated["last_run"] is not None
+        logs = store.get_run_logs(task.id)
+        assert len(logs) == 1
+        assert logs[0]["result"] == "finished"
+
     def test_execute_once_task_completed_after_run(self, store):
         sched = TaskScheduler(store, poll_interval=1)
         task = sched.create_task("one-shot", "once", "2026-01-01T00:00:00+00:00")
