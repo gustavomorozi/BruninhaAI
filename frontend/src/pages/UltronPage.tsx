@@ -2356,7 +2356,7 @@ export function UltronPage() {
               <ListChecks size={15} aria-hidden /> Scripts
             </button>
             {(casa || roteiros) && (
-              <button className={`jv-troca-escuta ${surda ? 'jv-surda' : ''}`} aria-pressed={surda} onClick={() => void escuta(!surda)}>
+              <button className={`jv-troca-escuta ${surda ? 'jv-surda' : ''}`} onClick={() => void escuta(!surda)}>
                 {surda ? <MicOff size={15} aria-hidden /> : <Mic size={15} aria-hidden />} {surda ? 'Desligada' : 'Ouvindo'}
               </button>
             )}
@@ -2393,7 +2393,7 @@ export function UltronPage() {
       )}
       {(phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)))) && (
         <button type="button" className={`jv-cancelar ${vision ? 'jv-cancelar-baixo' : ''}`} onClick={cancelar} title="Esquece o que ouviu e para na hora">
-          <X size={22} aria-hidden /> Cancelar
+          <X size={17} aria-hidden /> Cancelar
         </button>
       )}
       <div className="jv-splash" aria-hidden>
@@ -2414,15 +2414,11 @@ export function UltronPage() {
             <span>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             <small>{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
           </div>
-          <button
-            className={`jv-icon ${vision ? 'jv-icon-on' : ''}`}
-            onClick={() => void alternarVisao(!vision)}
-            aria-label={vision ? 'Sair do modo visão' : 'Modo visão'}
-            aria-pressed={vision}
-            title={`Modo visão: mostre qualquer coisa a ${NOME} pela webcam`}
-          >
-            <Eye size={18} />
-          </button>
+          {vision && (
+            <button className="jv-icon jv-icon-on" onClick={() => void alternarVisao(false)} aria-label="Sair do modo visão" title="Sair do modo visão">
+              <Eye size={18} />
+            </button>
+          )}
           <button className="jv-icon" onClick={openActions} aria-label="Registro de atividade" title={`Tudo o que a ${NOME} fez`}>
             <History size={18} />
           </button>
@@ -2486,38 +2482,46 @@ export function UltronPage() {
             <span className="jv-dot" />
             {statusText}
           </div>
-          <div className="jv-mode-pills">
+          <div className="jv-controles" role="group" aria-label="Modos e microfone">
             {!onPhone() && (
               <button
-                className={`jv-vis-pill ${surda ? 'jv-surda' : ''}`}
-                onClick={() => void escuta(!surda)}
-                aria-pressed={surda}
-                title="Fecha o microfone desta tela e o do ícone perto do relógio. Só volta quando você tocar de novo."
-              >
-                {surda ? <Mic size={16} aria-hidden /> : <MicOff size={16} aria-hidden />} {surda ? 'Voltar a ouvir' : 'Parar de ouvir'}
-              </button>
-            )}
-            {!onPhone() && (
-              <button
-                className={`jv-vis-pill ${settings.autoListen ? 'jv-on' : ''}`}
+                className={`jv-modo ${settings.autoListen ? 'jv-on' : ''}`}
                 onClick={() => toggleHandsFree(!settings.autoListen)}
                 aria-pressed={!!settings.autoListen}
-                title="Modo mãos livres: começa a ouvir sozinho, sem apertar Espaço."
+                title="Mãos livres: começa a ouvir sozinho, sem apertar Espaço."
               >
-                <Mic size={16} aria-hidden /> {settings.autoListen ? 'Mãos livres ligado' : 'Mãos livres'}
+                <b><Mic size={16} aria-hidden /> Mãos livres</b>
+                <small>Ouve sem apertar nada</small>
               </button>
             )}
-            <button className={`jv-vis-pill ${vision ? 'jv-on' : ''}`} onClick={() => void alternarVisao(!vision)} aria-pressed={vision}>
-              <Eye size={16} aria-hidden /> {vision ? 'Sair da visão' : 'Modo visão'}
+            <button
+              className={`jv-modo ${vision ? 'jv-on' : ''}`}
+              onClick={() => void alternarVisao(!vision)}
+              aria-pressed={vision}
+              title={`Modo visão: mostre qualquer coisa a ${NOME} pela webcam`}
+            >
+              <b><Eye size={16} aria-hidden /> Visão</b>
+              <small>Mostre algo pela câmera</small>
             </button>
             {!onPhone() && (
               <button
-                className={`jv-vis-pill ${pilot ? 'jv-on' : ''}`}
+                className={`jv-modo ${pilot ? 'jv-on' : ''}`}
                 onClick={togglePilot}
                 aria-pressed={!!pilot}
                 title={`Modo piloto: diga à ${NOME} o que fazer e ela usa seu mouse e teclado. Esc duas vezes para.`}
               >
-                <Crosshair size={16} aria-hidden /> {pilot ? `Piloto · ${(pilot === 'ready' ? 'pronto' : pilot).slice(0, 28)}` : 'Modo piloto'}
+                <b><Crosshair size={16} aria-hidden /> Piloto</b>
+                <small>{pilot ? (pilot === 'ready' ? 'Pronto: diga o que fazer' : pilot) : 'Ela usa mouse e teclado'}</small>
+              </button>
+            )}
+            {!onPhone() && (
+              <button
+                className={`jv-modo jv-modo-mudo ${surda ? 'jv-surda' : ''}`}
+                onClick={() => void escuta(!surda)}
+                title="Fecha o microfone desta tela e o do ícone perto do relógio. Só volta quando você tocar de novo."
+              >
+                <b>{surda ? <Mic size={16} aria-hidden /> : <MicOff size={16} aria-hidden />} {surda ? 'Voltar a ouvir' : 'Parar de ouvir'}</b>
+                <small>{surda ? 'O microfone está fechado' : 'Fecha o microfone'}</small>
               </button>
             )}
           </div>
@@ -2677,7 +2681,7 @@ export function UltronPage() {
 
       <form className="jv-bar" onSubmit={sendTyped}>
         <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? 'Parar de ouvir' : 'Começar a ouvir'}>
-          {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
+          {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : surda ? <MicOff size={20} /> : <Mic size={20} />}
         </button>
         <label className="sr-only" htmlFor="jv-input">Mensagem para a {NOME}</label>
         <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Digite um comando…" autoComplete="off" />
@@ -3166,8 +3170,8 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 
 .jv-support h2{margin:4px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
 .jv-pair code{user-select:all;word-break:break-all;color:var(--acc)}
-.jv-cancelar{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;
-  border:0;border-radius:999px;background:#c62828;color:#fff;font:700 18px/1 inherit;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:manipulation}
+.jv-cancelar{position:fixed;left:50%;top:66px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 20px 0 16px;
+  border:0;border-radius:999px;background:#c62828;color:#fff;font-weight:600;font-size:15px;line-height:1;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.4);touch-action:manipulation}
 .jv-cancelar-baixo{top:auto;bottom:96px}
 .jv-cancelar:hover{background:#a91f1f}
 .jv-cancelar:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -3222,15 +3226,28 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-sev-info{color:#8fb9c9}
 /* --meio: o espaço livre entre os dois painéis laterais; nada do centro passa por baixo deles */
 .jv-core-wrap{--meio:calc(100vw - 2*min(340px,27vw) - 80px);display:flex;flex-direction:column;align-items:center;gap:14px}
-.jv-core{position:relative;width:min(56vh,46vw,520px,var(--meio));aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.jv-core{position:relative;width:min(50vh,46vw,520px,var(--meio));aspect-ratio:1;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 .jv-rings{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--acc);overflow:visible;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--acc) 55%,transparent))}
 .jv-rings g{transform-origin:200px 200px;will-change:transform}
 .jv-canvas{position:absolute;inset:0;width:100%;height:100%}
 .jv-humanoid{position:absolute;inset:0;z-index:0;pointer-events:none}
-.jv-mode-pills{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:var(--meio)}
-.jv-vis-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;border:1px solid var(--acc);
-  background:rgba(0,0,0,.45);color:#fff;font:600 13px/1 inherit;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
-.jv-vis-pill:hover,.jv-vis-pill.jv-on{background:var(--acc-fill);color:var(--acc-on);box-shadow:0 0 18px var(--acc)}
+.jv-controles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:min(620px,var(--meio));padding:4px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.jv-controles:has(>:only-child){grid-template-columns:1fr;width:auto}
+.jv-modo{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:44px;padding:10px 6px;border:1px solid transparent;border-radius:14px;background:none;color:var(--text);text-align:center;cursor:pointer;transition:background .2s}
+.jv-modo b{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;line-height:1.2;white-space:nowrap}
+.jv-modo small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12.5px;line-height:1.3;color:var(--muted);text-wrap:balance}
+.jv-modo svg{flex:none;color:var(--muted)}
+.jv-modo:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.jv-modo.jv-on{background:color-mix(in srgb,var(--acc) 26%,transparent);border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+.jv-modo.jv-on svg{color:var(--acc)}
+.jv-modo.jv-on small{color:var(--text)}
+.jv-modo.jv-surda :is(svg,small){color:inherit}
+.jv-vision-full .jv-modo small{display:none}
+@media (min-width:1241px){
+  .jv-modo-mudo{position:relative}
+  .jv-modo-mudo::before{content:'';position:absolute;left:-3px;top:14px;bottom:14px;width:1px;background:var(--line)}
+}
+@media (max-width:1240px){.jv-controles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .jv-icon-on{color:var(--acc-on);background:var(--acc-fill)}
 .jv-vision-full{background:transparent}
 .jv-vision-full .jv-grid,.jv-vision-full .jv-humanoid{display:none}
@@ -3404,8 +3421,13 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
   .jv-core-wrap{--meio:100%}
   .jv-right{display:none}
   .jv-log{position:static;order:2;width:100%;max-height:28vh}
-  .jv-core{width:min(70vw,46vh)}
+  .jv-core{width:min(70vw,34vh)}
   .jv-clock{display:none}
+}
+@media (max-width:700px){
+  .jv-top{padding-top:66px}
+  .jv-top .jv-url{display:none}
+  .jv-cancelar{top:122px}
 }
 @media (prefers-reduced-motion:reduce){
   .jv-rings g,.jv-dots,.jv-dot{animation:none!important}
