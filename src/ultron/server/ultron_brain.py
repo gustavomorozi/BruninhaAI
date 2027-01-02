@@ -1449,10 +1449,13 @@ _INSTANT: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         # "what tests would you run on yourself?": describe them, don't start them
+        # "what regression tests do you run?", "list your self tests"
         re.compile(
             r"(?!.*\b(progress|status|result|done|report|percent)\b)"
             r"(?=.*\b(what|which|list|explain|describe)\b)"
-            r"(?=.*\b(regression|tests?|checks?)\b).{5,300}",
+            r"(?=.*\b(regression|self.?test|tests?|checks?)\b)"
+            r"(?=.*\b(yourself|upon you|on you|your( own)?|you (run|check|would)|self.?test)\b)"
+            r".{5,300}",
             re.I | re.S,
         ),
         lambda m: ("self_dev", {"action": "list"}),
