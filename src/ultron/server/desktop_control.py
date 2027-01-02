@@ -308,6 +308,11 @@ def focus(hwnd: int) -> bool:
     return _user32.GetForegroundWindow() == hwnd
 
 
+def HALT() -> bool:
+    """Pilot sets this to its stop switch for a run: once true, no more real input."""
+    return False
+
+
 def press(combo: str) -> None:
     """Press e.g. 'f12', 'ctrl+shift+i' with real key events."""
     keys = [k.strip().lower() for k in combo.split("+") if k.strip()]
@@ -319,6 +324,8 @@ def press(combo: str) -> None:
             vks.append(ord(k.upper()))
         else:
             raise ValueError(f"Unknown key: {k}")
+    if HALT():
+        return
     for vk in vks:
         _user32.keybd_event(vk, 0, 0, 0)
     for vk in reversed(vks):
@@ -378,6 +385,8 @@ def click_at(x: int, y: int, *, double: bool = False, right: bool = False) -> No
     down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
     if GLIDE:
         _glide(int(x), int(y))
+        if HALT():  # Esc while the pointer was flying there
+            return
         CURSOR.update(x=x, y=y, state="click", click_t=time.time())
     _user32.SetCursorPos(int(x), int(y))
     time.sleep(0.05)
@@ -408,6 +417,8 @@ def type_text(text: str, newline: str = "enter") -> str | None:
 
     tabbed = False
     for ch in text:
+        if HALT():
+            return None
         tabbed = tabbed or ch == "\t"
         # A tab may have moved the focus onto a button that Enter or Space presses.
         if (ch == "\n" or (tabbed and ch == " ")) and (refused := _focus_refused()):

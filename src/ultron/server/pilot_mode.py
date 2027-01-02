@@ -16,6 +16,7 @@ import ctypes
 import json
 import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -275,6 +276,38 @@ def _post(httpx, url: str, body: dict[str, Any], headers: dict[str, str]):  # no
                 yield delta
 
 
+def _until_stopped(chunks, stop: _Stop):  # noqa: ANN001  -> Iterator[str]
+    """The AI's text as it comes, but give up the moment Pilot is stopped: a slow
+    AI must not hold up Esc. The read goes on in its own thread until its next piece."""
+    got: queue.Queue[tuple[str, Any]] = queue.Queue()
+    left = threading.Event()
+
+    def read() -> None:
+        try:
+            for piece in chunks:
+                if left.is_set():
+                    return
+                got.put(("text", piece))
+            got.put(("end", None))
+        except Exception as exc:  # raised again below, in Pilot's own thread
+            got.put(("error", exc))
+
+    threading.Thread(target=read, daemon=True, name="pilot-ai").start()
+    try:
+        while not stop.why:
+            try:
+                kind, value = got.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if kind == "error":
+                raise value
+            if kind == "end":
+                return
+            yield value
+    finally:
+        left.set()
+
+
 def _lines(chunks):  # -> Iterator[str]
     """Whole commands from a stream of text pieces, each as soon as it is complete:
     one per line, but the text of a type command may run over several."""
@@ -372,6 +405,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
         return
     stop = _Stop()
     STATE.update(step=0, since=time.time(), took=0.0)
+    desktop_control.HALT = lambda: bool(stop.why)  # Esc also ends a long typing
     desktop_control.GLIDE = True  # the pointer flies to each target, so you see it move
     if hasattr(desktop_control, "CURSOR"):  # the floating cursor starts at the pointer
         from ultron import pilot_cursor
@@ -439,7 +473,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
                 },
             ]
             acted = False
-            for line in _lines(_stream(msgs)):
+            for line in _lines(_until_stopped(_stream(msgs), stop)):
                 step = parse(line)
                 if step is None:
                     continue
@@ -510,6 +544,7 @@ def run(conv: str, said: str, run_tool=None):  # noqa: ANN001, PLR0912, PLR0915 
         )
     finally:
         desktop_control.GLIDE = False
+        desktop_control.HALT = lambda: False
         stop.close()
         STATE["at"] = time.time()  # the idle clock starts after the run
         STATE["took"] = STATE["at"] - STATE["since"]
