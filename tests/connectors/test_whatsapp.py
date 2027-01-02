@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -96,7 +96,7 @@ def test_parse_formats_of_other_phones(tmp_path: Path, chat: str) -> None:
 
     assert doc.participants == ["Alice", "Bob"]
     assert doc.content == "[2024-01-15 22:30] Alice: Hi\n[2024-01-15 22:31] Bob: Hello"
-    assert doc.timestamp == datetime(2024, 1, 15, 22, 30, tzinfo=timezone.utc)
+    assert doc.timestamp == datetime(2024, 1, 15, 22, 30).astimezone()
 
 
 @pytest.mark.parametrize(
@@ -117,7 +117,7 @@ def test_day_and_month_order_is_the_same_for_the_whole_chat(
 
     (doc,) = WhatsAppConnector(export_path=str(tmp_path)).sync()
 
-    assert doc.timestamp == expected.replace(tzinfo=timezone.utc)
+    assert doc.timestamp == expected.astimezone()
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +177,30 @@ def test_since_filtering_includes_recent_chats(tmp_path: Path) -> None:
 
     assert len(docs) == 1
     assert docs[0].title == "Work Group"
+
+
+def test_times_are_read_in_the_local_time_zone(tmp_path: Path) -> None:
+    """A message sent after the last sync is new in every time zone."""
+    _write_chat(tmp_path, "Alice.txt", "1/15/24, 2:00 PM - Alice: Hi\n")
+    sent = datetime(2024, 1, 15, 14, 0).astimezone()
+    conn = WhatsAppConnector(export_path=str(tmp_path))
+
+    (doc,) = conn.sync(since=sent - timedelta(minutes=1))
+    assert doc.timestamp == sent
+    assert doc.timestamp.utcoffset() == timedelta(0)
+    assert doc.content == "[2024-01-15 14:00] Alice: Hi"
+    assert not list(conn.sync(since=sent + timedelta(minutes=1)))
+    # digest_collect passes a local time without a zone.
+    assert list(conn.sync(since=datetime(2024, 1, 15, 13, 59)))
+    assert not list(conn.sync(since=datetime(2024, 1, 15, 14, 1)))
+
+
+def test_a_date_at_the_end_of_the_calendar_does_not_stop_the_sync(
+    tmp_path: Path,
+) -> None:
+    _write_chat(tmp_path, "Alice.txt", "12/31/9999, 11:59 PM - Alice: Hi\n")
+
+    assert list(WhatsAppConnector(export_path=str(tmp_path)).sync())
 
 
 # ---------------------------------------------------------------------------

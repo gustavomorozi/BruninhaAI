@@ -68,22 +68,27 @@ def _is_day_first(matches: List[re.Match[str]]) -> bool:
 
 
 def _parse_timestamp(m: re.Match[str], *, day_first: bool) -> Optional[datetime]:
-    """Turn the timestamp of a matched line into a UTC-aware datetime."""
+    """Turn the timestamp of a matched line into an aware datetime.
+
+    Exports show the phone's local time without an offset, so read it in this
+    computer's time zone.
+    """
     first, second, year = int(m["first"]), int(m["second"]), int(m["year"])
     day, month = (first, second) if day_first else (second, first)
     hour = int(m["hour"])
     if m["half"]:
         hour = hour % 12 + (12 if m["half"] in "Pp" else 0)
     try:
-        return datetime(
+        ts = datetime(
             year if year > 99 else 2000 + year,
             month,
             day,
             hour,
             int(m["minute"]),
-            tzinfo=timezone.utc,
-        )
-    except ValueError:
+        ).astimezone()
+        ts.astimezone(timezone.utc)  # a date at the edge of the range fails here
+        return ts
+    except (ValueError, OverflowError, OSError):
         logger.debug("Could not parse WhatsApp timestamp: %r", m["timestamp"])
         return None
 
@@ -163,12 +168,8 @@ class WhatsAppConnector(BaseConnector):
         self._items_total = len(txt_files)
         synced = 0
 
-        since_utc: Optional[datetime] = None
-        if since is not None:
-            if since.tzinfo is None:
-                since_utc = since.replace(tzinfo=timezone.utc)
-            else:
-                since_utc = since
+        # A since without a time zone is local time, like the export's times.
+        since_utc = since.astimezone(timezone.utc) if since is not None else None
 
         for txt_file in txt_files:
             doc = self._parse_export_file(txt_file, since=since_utc)
@@ -315,7 +316,7 @@ class WhatsAppConnector(BaseConnector):
             content=content,
             title=chat_name,
             participants=sorted(participants),
-            timestamp=earliest_ts or datetime.now(tz=timezone.utc),
+            timestamp=(earliest_ts or datetime.now()).astimezone(timezone.utc),
             metadata={
                 "chat_name": chat_name,
                 "export_file": str(path),
