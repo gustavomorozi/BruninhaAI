@@ -185,9 +185,50 @@ TOOLS = [
 NAMES = {t["function"]["name"] for t in TOOLS}
 
 
-def _like(words: str) -> str:
-    """A LIKE pattern for these words taken literally ("%" is not "everything")."""
-    return "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+# Thai, Lao, Burmese, Khmer, Japanese and Chinese put no spaces between words.
+_NO_SPACES = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff]")
+
+
+def _same_word(a: str, b: str) -> bool:
+    """Whether two neighbouring characters belong to one word. Marks count, as
+    Hindi vowel signs are marks (and not ``\\w``)."""
+    return all(unicodedata.category(c)[0] in "LMN" and not _NO_SPACES.match(c) for c in (a, b))
+
+
+def _mentions(text: str, words: str) -> bool:
+    """Whether *text* has *words* as whole words, or their plural in -s: "rato" is not
+    in "contrato". The model often ends *words* with a full stop that *text* doesn't have."""
+    text = text.casefold()
+    words = words.casefold().rstrip(" .!?\u2026\u0964\u3002\uff01\uff1f") or words
+    at = text.find(words)
+    while at >= 0:
+        rest = text[at + len(words):]
+        if rest[:1] == "s" and _same_word(words[-1], "a"):
+            rest = rest[1:]
+        if not (at > 0 and _same_word(text[at - 1], words[0])) and not (rest and _same_word(words[-1], rest[0])):
+            return True
+        at = text.find(words, at + 1)
+    return False
+
+
+def _no_accents(text: str) -> str:
+    """*text* without accents: a recognizer may write "medico" for "médico"."""
+    return re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text))
+
+
+def _named(rows: list[tuple[int, str]], words: str) -> list[tuple[int, str]]:
+    """The rows (id, text) that *words* name: as said, else without accents, else the
+    only one that has every word ("meu armário número" -> "Meu armário é o número 12")."""
+    if not any(c.isalnum() for c in words):  # "." is in most of them
+        return []
+    if gone := [r for r in rows if _mentions(r[1], words)]:
+        return gone
+    plain = [(r, _no_accents(r[1])) for r in rows]
+    words = _no_accents(words)
+    if gone := [r for r, text in plain if _mentions(text, words)]:
+        return gone
+    gone = [r for r, text in plain if all(_mentions(text, w) for w in words.split())]
+    return gone if len(gone) == 1 else []  # not clear which one
 
 
 def _in_speech(fact: str, said: str) -> bool:
@@ -300,12 +341,15 @@ def pop_events() -> list[dict[str, Any]]:
 
 
 def _parse_when(at: str | None, in_minutes: Any) -> datetime | None:
+    raw = str(at or "").strip().replace("T", " ")
     if in_minutes not in (None, ""):
         try:
-            return datetime.now() + timedelta(minutes=float(in_minutes))
+            minutes = float(in_minutes)
         except (TypeError, ValueError):
             return None
-    raw = str(at or "").strip().replace("T", " ")
+        # Some models fill in both; a 0 next to a time only means "not used".
+        if minutes or not raw:
+            return datetime.now() + timedelta(minutes=minutes)
     for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%H:%M"):
         try:
             when = datetime.strptime(raw[:19], fmt)
@@ -720,10 +764,10 @@ def run(name: str, args: dict[str, Any], said: str, approved: bool = False) -> A
         if not words or not _asked(said, r"\b(forget|delete|remove|erase|bhool|esque\w+|apag\w+|remov\w+|exclu\w+)\b"):
             return "Only forget things when the user asks."
         with _lock, db() as con:
-            n = con.execute(
-                "DELETE FROM memory WHERE fact LIKE ? ESCAPE '\\'", (_like(words),)
-            ).rowcount
-        return _pt(f"Esqueci {n} item(ns).", f"Forgot {n} thing(s).") if n else _pt("Eu não tinha nada parecido guardado.", "I had nothing like that saved.")
+            gone = _named(con.execute("SELECT id, fact FROM memory ORDER BY id").fetchall(), words)
+            con.executemany("DELETE FROM memory WHERE id=?", [(i,) for i, _ in gone])
+        facts = "; ".join(fact for _, fact in gone)  # said back, so a slip is noticed
+        return _pt(f"Esqueci: {facts}", f"Forgot: {facts}") if gone else _pt("Eu não tinha nada parecido guardado.", "I had nothing like that saved.")
 
     if name == "recall":
         return {"remembered": memory_facts(200)}
@@ -760,20 +804,23 @@ def run(name: str, args: dict[str, Any], said: str, approved: bool = False) -> A
         }
 
     if name == "cancel_reminder":
-        key = str(args.get("id_or_text", "")).strip()
-        if not key or not _asked(said, r"\b(cancel|delete|remove|esque\w+|apag\w+|remov\w+|exclu\w+|tir[ae]\w*|desmarc\w+)\b"):
+        key = str(args.get("id_or_text") or "").strip()
+        if not key or not _asked(said, r"\b(cancel\w*|delete|remove|esque\w+|apag\w+|remov\w+|exclu\w+|tir[ae]\w*|desmarc\w+)\b"):
             return "Only cancel reminders when the user asks, saying which one."
         with _lock, db() as con:
-            if key.isdigit():
-                n = con.execute(
-                    "UPDATE reminders SET done=1 WHERE done=0 AND id=?", (int(key),)
-                ).rowcount
-            else:
-                n = con.execute(
-                    "UPDATE reminders SET done=1 WHERE done=0 AND text LIKE ? ESCAPE '\\'",
-                    (_like(key),),
-                ).rowcount
-        return _pt(f"Cancelei {n} lembrete(s).", f"Cancelled {n} reminder(s).") if n else _pt("Não achei esse lembrete.", "No matching reminder.")
+            rows = con.execute("SELECT id, text FROM reminders WHERE done=0 ORDER BY due").fetchall()
+            gone = [r for r in rows if r[0] == int(key)] if key.isdigit() else _named(rows, key)
+            con.executemany("UPDATE reminders SET done=1 WHERE id=?", [(i,) for i, _ in gone])
+        if gone:  # named, so a slip is noticed
+            texts = "; ".join(text for _, text in gone)
+            return _pt(f"Cancelei: {texts}", f"Cancelled: {texts}")
+        if not rows:
+            return _pt("Não há lembretes para cancelar.", "There are no reminders to cancel.")
+        left = "; ".join(text for _, text in rows)
+        return _pt(
+            f"Não achei esse lembrete e não cancelei nenhum. Os lembretes são: {left}",
+            f"No matching reminder, so nothing was cancelled. The reminders are: {left}",
+        )
 
     if name == "calendar_events":
         return _untrusted(
