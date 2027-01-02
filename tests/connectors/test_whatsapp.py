@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from ultron.connectors.whatsapp import WhatsAppConnector
 from ultron.core.registry import ConnectorRegistry
 
@@ -61,6 +63,61 @@ def test_parse_single_export_file(tmp_path: Path) -> None:
     # Content should contain the messages
     assert "how are you" in doc.content
     assert "Working on the project" in doc.content
+
+
+@pytest.mark.parametrize(
+    "chat",
+    [
+        pytest.param(
+            "15/01/2024, 22:30 - Alice: Hi\n15/01/2024, 22:31 - Bob: Hello\n",
+            id="android-24-hour",
+        ),
+        pytest.param(
+            "15.01.24, 22:30 - Alice: Hi\n15.01.24, 22:31 - Bob: Hello\n",
+            id="android-german",
+        ),
+        pytest.param(
+            "[15/01/2024, 22:30:05] Alice: Hi\n"
+            "\u200e[15/01/2024, 22:31:40] Bob: Hello\n",
+            id="iphone-24-hour",
+        ),
+        pytest.param(
+            "[1/15/24, 10:30:05\u202fPM] Alice: Hi\n"
+            "[1/15/24, 10:31:40\u202fPM] Bob: Hello\n",
+            id="iphone-12-hour",
+        ),
+    ],
+)
+def test_parse_formats_of_other_phones(tmp_path: Path, chat: str) -> None:
+    """Exports with a 24-hour clock and from an iPhone are read as well."""
+    _write_chat(tmp_path, "Chat.txt", chat)
+
+    (doc,) = WhatsAppConnector(export_path=str(tmp_path)).sync()
+
+    assert doc.participants == ["Alice", "Bob"]
+    assert doc.content == "[2024-01-15 22:30] Alice: Hi\n[2024-01-15 22:31] Bob: Hello"
+    assert doc.timestamp == datetime(2024, 1, 15, 22, 30, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("chat", "expected"),
+    [
+        ("3/2/24, 9:00 AM - A: x\n15/2/24, 9:00 AM - A: y\n", datetime(2024, 2, 3, 9)),
+        ("3/2/24, 9:00 AM - A: x\n3/15/24, 9:00 AM - A: y\n", datetime(2024, 3, 2, 9)),
+        ("3/2/24, 9:00 AM - A: x\n", datetime(2024, 3, 2, 9)),
+        ("3/2/24, 21:00 - A: x\n", datetime(2024, 2, 3, 21)),
+        ("3/2/24, 12:05 AM - A: x\n", datetime(2024, 3, 2, 0, 5)),
+    ],
+)
+def test_day_and_month_order_is_the_same_for_the_whole_chat(
+    tmp_path: Path, chat: str, expected: datetime
+) -> None:
+    """3/2 is 3 February in a chat that also has 15/2, and 2 March with 3/15."""
+    _write_chat(tmp_path, "Chat.txt", chat)
+
+    (doc,) = WhatsAppConnector(export_path=str(tmp_path)).sync()
+
+    assert doc.timestamp == expected.replace(tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------------------
