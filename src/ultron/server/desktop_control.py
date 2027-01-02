@@ -129,12 +129,16 @@ _RISKY = re.compile(
 _TEXT_BOXES = {"Edit", "Document", "ComboBox"}
 _RISKY_KEYS = {
     "alt+f4",
+    "ctrl+a",
     "ctrl+w",
     "ctrl+shift+w",
     "shift+delete",
     "delete",
     "ctrl+shift+delete",
     "ctrl+alt+delete",
+    "backspace",
+    "shift+backspace",
+    "ctrl+backspace",
     "win+l",
     "win+r",  # Run: a command line
     "win+x",
