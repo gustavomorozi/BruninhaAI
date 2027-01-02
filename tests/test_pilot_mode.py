@@ -197,3 +197,17 @@ def test_open_app_understands_edge_browser(monkeypatch):
         "open_app", {"name": "the Edge browser"}, "open the edge browser"
     )
     assert asked == ["edge"] and out == "Opened the Edge browser."
+
+
+def test_typed_text_may_run_over_several_lines():
+    reply = 'type "one\ntwo\nthree"\npress enter\n'
+    for size in (1, 7, 100):  # however the stream is cut
+        chunks = [reply[i : i + size] for i in range(0, len(reply), size)]
+        got = [p.parse(line) for line in p._lines(chunks)]
+        assert got[0] == ("type", {"text": "one\ntwo\nthree", "id": None})
+        assert got[1] == ("press", {"keys": "enter"}) and len(got) == 2
+
+
+def test_a_quote_that_never_closes_types_nothing():
+    lines = list(p._lines(['type "one\ntwo\n', "press enter"]))
+    assert [p.parse(line) for line in lines] == [None]

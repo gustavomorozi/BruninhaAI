@@ -73,8 +73,9 @@ Never type passwords, PINs or card numbers. If you can't do it, say why, then do
 
 _CMD = re.compile(
     r"^(?P<cmd>open|click|point|type|press|scroll|wait|say|done)\b\s*(?P<rest>.*)$",
-    re.I,
+    re.I | re.S,
 )
+_OPEN_TYPE = re.compile(r'^\s*type\b[^"]*"(?:[^"\\]|\\.)*$', re.I | re.S)
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _NUM = re.compile(r"#(\d+)")
 _SITE = re.compile(r"^(https?://|www\.)|^[\w-]+(\.[\w-]+)+(/\S*)?$")
@@ -267,15 +268,21 @@ def _post(httpx, url: str, body: dict[str, Any], headers: dict[str, str]):  # no
 
 
 def _lines(chunks):  # -> Iterator[str]
-    """Whole lines from a stream of text pieces, each as soon as it is complete."""
-    buf = ""
+    """Whole commands from a stream of text pieces, each as soon as it is complete:
+    one per line, but the text of a type command may run over several."""
+    buf = held = ""
     for piece in chunks:
         buf += piece
         while "\n" in buf:
             line, buf = buf.split("\n", 1)
-            yield line
-    if buf.strip():
-        yield buf
+            held += line
+            if _OPEN_TYPE.match(held):
+                held += "\n"
+                continue
+            yield held
+            held = ""
+    if (held + buf).strip():
+        yield held + buf
 
 
 def _do(  # noqa: ANN001
