@@ -168,11 +168,11 @@ uniform vec3 uPos; uniform float uRaio,uVira,uAlto,uDes,uAceso,uT,uSome; uniform
 vec3 poe(vec3 p){ if(uTipo==1){ float g=cos(uVira),s=sin(uVira); p=vec3(p.x*g+p.z*s,p.y,-p.x*s+p.z*g); g=cos(uAlto); s=sin(uAlto); p=vec3(p.x,p.y*g-p.z*s,p.y*s+p.z*g);
     float e=uSome*uSome; p+=e*vec3(h1(a.w+p.y)-0.5,h1(b.w*3.0+p.x)-0.2,h1(p.z+a.w)-0.5)*1.6; } return uPos+p*uRaio; }
 void main(){ float k=float(gl_VertexID/2),l=float(gl_VertexID%2)*2.0-1.0,f; vec3 A=a.xyz,B=b.xyz; float larg=mod(c.y,10.0);
-  vec3 p,q; if(uTipo==0){ k/=4.0; vec3 m=(A+B)*0.5+cross(normalize(A-B+1e-5),normalize(A+1e-5))*length(A-B)*a.w*1.1; 
+  vec3 p,q; if(uTipo==0){ k/=8.0; larg=0.5; vec3 m=(A+B)*0.5+cross(normalize(A-B+1e-5),normalize(A+1e-5))*length(A-B)*a.w*1.1; 
       float u=1.0-k,k2=k+0.05,u2=1.0-k2; p=u*u*A+2.0*u*k*m+k*k*B; q=u2*u2*A+2.0*u2*k2*m+k2*k2*B; }
   else { k=min(k,1.0); p=mix(A,B,k); q=p+(B-A)*0.5; if(k>0.5){ q=p; p=B; q=B+(B-A)*0.5; } }
   vec3 o=olho(poe(p)); gl_Position=fita(o,olho(poe(q)),l,larg,f,vLado); vMeio=abs(vLado); vK=step(9.5,c.y); vY=p.y;
-  if(uTipo==0){ float z=(o.z-uPos.z)/uRaio; vA=c.x*f*(0.22+1.35*smoothstep(-0.8,0.8,z)); vK=smoothstep(0.05,0.75,z); float u=k; vH=b.w>0.0?exp(-q2v((b.w*1.3-0.1-u)*5.0))*3.0:0.0; }
+  if(uTipo==0){ float z=(o.z-uPos.z)/uRaio; vA=c.x*f*(0.3+2.2*smoothstep(-0.7,0.8,z)); vK=smoothstep(0.05,0.75,z); float u=k; vH=b.w>0.0?exp(-q2v((b.w*1.3-0.1-u)*5.0))*3.0:0.0; }
   else { float t=mix(a.w,b.w,k); vH=exp(-q2v((uDes-t)*26.0))*step(uDes,0.999)*4.0; vA=c.x*f*step(t,uDes)*mix(1.0,uAceso,vK)*(1.0-uSome); } }`;
 const SEGM_FS = `#version 300 es
 precision highp float; in float vLado,vMeio,vA,vH,vK,vY; uniform highp int uTipo; uniform float uT,uLuz; out vec4 o;${COR}
@@ -478,8 +478,9 @@ export class Palco {
     // bola
     const bola = q.bola ?? 1, fb = bola * Math.min(1, 0.3 + this.luzGeral);
     u = usa('nucleo', true); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uLuz, fb); gl.bindVertexArray(this.vazio); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    u = usa('segm', true, 0.4); gl.uniform1i(u.uTipo, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R * 0.84 * (1 + 0.1 * Math.sin(q.t * 0.33) + 0.04 * Math.sin(q.t * 0.11 + 1))); gl.uniform1f(u.uLuz, fb * (0.5 + 0.25 * q.atividade) * (1 - 0.35 * k)); fita(this.me.bola, 10);
-    u = usa('anel', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, ...(q.tomba ?? [0, 0])); gl.uniform1f(u.uMostra, bola * bola * (0.42 + 0.9 * q.nivel + 1.1 * q.atividade)); fita(this.me.anelA, 242);
+    u = usa('segm', true, 0); // bola sempre em foco: desfocada, parecia baixa resolução
+    gl.uniform1i(u.uTipo, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R * 0.84 * (1 + 0.1 * Math.sin(q.t * 0.33) + 0.04 * Math.sin(q.t * 0.11 + 1))); gl.uniform1f(u.uLuz, fb * (0.5 + 0.25 * q.atividade) * (1 - 0.35 * k)); fita(this.me.bola, 18);
+    u = usa('anel', true, 0); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uBase, 1); gl.uniform2f(u.uTomba, ...(q.tomba ?? [0, 0])); gl.uniform1f(u.uMostra, bola * bola * (0.42 + 0.9 * q.nivel + 1.1 * q.atividade)); fita(this.me.anelA, 242);
     if (q.jato && q.jato < 1) { gl.blendFunc(gl.ONE, gl.ONE); u = usa('jato', true, 0.5); gl.uniform3fv(u.uPos, B); gl.uniform1f(u.uRaio, R); gl.uniform1f(u.uJato, q.jato); fita(this.me.jato, 146); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     usa('cel', true); fita(this.me.cel, 4);
     usa('po', false); gl.bindVertexArray(this.me.po.v); gl.drawArrays(gl.POINTS, 0, this.me.po.n);

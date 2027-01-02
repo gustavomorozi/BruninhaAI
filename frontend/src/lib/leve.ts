@@ -48,9 +48,9 @@ export const contaComoConversa = (fase: string, pedeNome: boolean, chamada: bool
  *  Parada, a figura é desenhada uma vez só: aí vai na resolução cheia da tela. */
 export class Nitidez {
   private viva = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, degraus: [1.5, 1.25, 1], limite: 54 };
-  private calma = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, degraus: [1.5, 1.25, 1], limite: 110 };
+  private calma = { i: 0, soma: 0, n: 0, lento: 0, antes: 0, fixo: false, degraus: [2, 1.5, 1.25, 1], limite: 110 };
   private antes: unknown = null;
-  constructor(leve: boolean) { if (!leve) { this.viva.degraus = [2, 1.5, 1.25, 1]; this.calma.degraus = [2, 1.5, 1.25, 1]; this.calma.limite = this.viva.limite = 40; } }
+  constructor(leve: boolean) { if (!leve) { this.viva.degraus = [2, 1.5, 1.25, 1]; this.calma.limite = this.viva.limite = 40; } }
   escala(dpr: number, parada: boolean, calma: boolean, ms: number): number {
     if (parada) { this.antes = null; return Math.min(dpr, 2); }
     const r = calma ? this.calma : this.viva;

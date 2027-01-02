@@ -2314,7 +2314,7 @@ export function UltronPage() {
           escala: esc, giro: giroRef.current.m, tomba: giroRef.current.tomba,
           t: t / 1000, dt, abre: cena.abre, nivel: p === 'idle' ? 0 : lvl, atividade: p === 'thinking' ? 1 : p === 'speaking' ? 0.45 : 0.05,
           pan: -0.5 + cena.desenho * 0.8, desenho: cena.desenho, aceso: cena.aceso, erro: cena.erro, impacto, jato: ini?.jato, bola: ini?.bola,
-          casa: { x: (cx.left + cx.width / 2 - fundo.left) / fundo.width, y: (cx.top + cx.height / 2 - fundo.top) / fundo.height, raio: (cx.height * 0.3095) / fundo.height },
+          casa: { x: (cx.left + cx.width / 2 - fundo.left) / fundo.width, y: (cx.top + cx.height / 2 - fundo.top) / fundo.height, raio: (cx.height * 0.25) / fundo.height },
         });
         raiz?.toggleAttribute('data-palco-aberto', cena.abre > 0.15);
         return;

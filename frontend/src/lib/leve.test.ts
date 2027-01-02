@@ -7,7 +7,7 @@ describe('Nitidez', () => {
     const n = new Nitidez(true);
     expect(roda(n, false, 33)).toBe(1.5);
     let e = 1.5; for (let i = 0; i < 400; i++) e = n.escala(2, false, false, e * 50); // custa por pixel
-    expect(e).toBe(1); expect(roda(n, true, 66)).toBe(1.5);
+    expect(e).toBe(1); expect(roda(n, true, 66)).toBe(2);
   });
   it('se o atraso não é da nitidez, volta a ficar nítida', () => { expect(roda(new Nitidez(true), false, 80)).toBe(1.5); });
   it('parada vai na resolução cheia; tela comum nunca passa da própria', () => {
