@@ -323,7 +323,10 @@ def _preview(msg: email.message.Message, limit: int = 300) -> str:
     for part in msg.walk() if msg.is_multipart() else [msg]:
         if part.get_content_type() == "text/plain" and not part.get_filename():
             raw = part.get_payload(decode=True) or b""
-            body = raw.decode(part.get_content_charset() or "utf-8", "replace")
+            try:
+                body = raw.decode(part.get_content_charset() or "utf-8", "replace")
+            except (LookupError, ValueError):  # a charset Python can't decode
+                body = raw.decode("utf-8", "replace")
             return re.sub(r"\s+", " ", body).strip()[:limit]
     return ""
 
