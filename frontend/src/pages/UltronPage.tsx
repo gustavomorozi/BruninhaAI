@@ -2433,6 +2433,9 @@ export function UltronPage() {
     }).then((tema) => { if (temaRef.current.pedido === pedidoAgora) temaRef.current.tema = tema; }, () => undefined); // sem desenho, a bola segue sozinha
   }, [cinema, settings.hologramas, pedidoAgora]);
   const agindo = phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)));
+  // a bola e o "Aguardando" ficam cobertos nestas telas: o texto vai para o rodapé
+  const foraDaBola = casa || roteiros || look === 'humanoid' || vision;
+  const frase = ouviu && <><span>“{ouviu.texto}”</span><small>{ouviu.nome ? 'é comigo' : `não ouvi “${NOME}”`}</small></>;
   const listening = (!!streamRef.current || phoneEarsRef.current) && phase !== 'idle';
   const ligandoMic =
     !!settings.autoListen &&
@@ -2584,7 +2587,7 @@ export function UltronPage() {
           />
         </>
       )}
-      {agindo && cinema && (
+      {agindo && (
         <div className="jv-faixa" data-fase={phase}>
           <span className="jv-faixa-som" aria-hidden><i /><i /><i /><i /></span>
           <p>
@@ -2594,10 +2597,8 @@ export function UltronPage() {
           <button type="button" onClick={cancelar} title="Esquece o que ouviu e para na hora"><X size={20} aria-hidden /> Cancelar</button>
         </div>
       )}
-      {agindo && !cinema && (
-        <button type="button" className={`jv-cancelar ${vision ? 'jv-cancelar-baixo' : ''}`} onClick={cancelar} title="Esquece o que ouviu e para na hora">
-          <X size={22} aria-hidden /> Cancelar
-        </button>
+      {ouviu && !agindo && !surda && foraDaBola && (
+        <p className="jv-ouviu jv-ouviu-fixo" key={ouviu.texto} role="status">{frase}</p>
       )}
       {cinema && abrindo && (
         <div ref={aberturaRef} className="jv-abertura" onPointerDown={() => (pulaRef.current = true)} aria-hidden>
@@ -2725,9 +2726,7 @@ export function UltronPage() {
             {/* remounted when the orb style changes: a canvas keeps its first context type */}
             <canvas key={`${settings.orb}-${leve}`} ref={canvasRef} className="jv-canvas" />
           </button>
-          {ouviu && !agindo && !surda && (
-            <p className="jv-ouviu" key={ouviu.texto}>“{ouviu.texto}”<small>{ouviu.nome ? 'é comigo' : `não ouvi “${NOME}”`}</small></p>
-          )}
+          {ouviu && !agindo && !surda && !foraDaBola && <p className="jv-ouviu" key={ouviu.texto}>{frase}</p>}
           <div className="jv-status" role="status">
             <span className="jv-dot" />
             {statusText}
@@ -3425,6 +3424,7 @@ const CSS = `
 .jv-cinema .jv-status{font-size:17px;gap:10px;transition:opacity .35s}.jv-cinema .jv-status em{font-style:normal;font-weight:400;color:var(--muted)}
 .jv-faixa{position:fixed;left:50%;bottom:24px;z-index:73;display:flex;align-items:center;gap:16px;box-sizing:border-box;width:min(760px,calc(100vw - 32px));height:74px;padding:7px 7px 7px 22px;transform:translateX(-50%);border:1px solid var(--fio);border-radius:37px;background:color-mix(in srgb,var(--acc) 10%,#01030af0);animation:jv-faixa .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes jv-faixa{from{opacity:0;transform:translate(-50%,14px)}}
+.jv:not(.jv-cinema) .jv-faixa{--fio:var(--line);bottom:18px}.jv-agindo:not(.jv-cinema) .jv-bar{visibility:hidden}.jv-vision-full .jv-faixa{bottom:96px}
 .jv-faixa p{flex:1;min-width:0;margin:0;display:grid;gap:4px;line-height:1.2}
 .jv-faixa strong{font-size:17px;font-weight:600;color:#fff}
 .jv-faixa p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:var(--muted)}
@@ -3473,11 +3473,6 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 
 .jv-support h2{margin:4px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
 .jv-pair code{user-select:all;word-break:break-all;color:var(--acc)}
-.jv-cancelar{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;
-  border:0;border-radius:999px;background:#c62828;color:#fff;font:700 18px/1 inherit;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:manipulation}
-.jv-cancelar-baixo{top:auto;bottom:96px}
-.jv-cancelar:hover{background:#a91f1f}
-.jv-cancelar:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
 .jv-splash .jv-brand{font-size:34px}
 .jv-splash .jv-url,.jv-top .jv-url{text-transform:none;letter-spacing:.1em}
@@ -3642,6 +3637,8 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-rings{transition:opacity .4s;opacity:.22}
 .jv-status{display:flex;align-items:center;gap:10px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.35em;text-transform:uppercase;color:var(--acc)}
 .jv-ouviu{position:relative;top:-8px;display:flex;align-items:flex-end;justify-content:center;gap:10px;height:0;margin:0 0 -12px;padding:0;overflow:visible;white-space:nowrap;font-size:19px;line-height:1.3;color:var(--text);animation:jv-ouviu 6s ease both;pointer-events:none}
+.jv-ouviu span{overflow:hidden;text-overflow:ellipsis}
+.jv-ouviu-fixo{position:fixed;left:0;right:0;top:auto;bottom:24px;z-index:73;align-items:center;width:fit-content;max-width:calc(100vw - 32px);box-sizing:border-box;height:auto;margin:0 auto;padding:12px 22px;border:1px solid var(--line);border-radius:26px;background:rgba(3,10,24,.94)}
 .jv-ouviu small{font-size:14px;line-height:1.7;color:var(--muted)}
 @keyframes jv-ouviu{0%{opacity:0;transform:translateY(6px)}5%,82%{opacity:1;transform:none}100%{opacity:0}}
 .jv-live{min-height:1.6em;max-width:min(560px,var(--meio));margin:0;text-align:center;font-size:17px;color:var(--text);opacity:.9}
