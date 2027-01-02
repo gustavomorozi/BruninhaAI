@@ -7,7 +7,7 @@ to make them trivially mockable in tests.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional
 from urllib.parse import quote
 
@@ -337,8 +337,8 @@ class GCalendarConnector(BaseConnector):
         Parameters
         ----------
         since:
-            Only return events starting after this datetime.  Defaults to
-            24 hours ago when ``None``.
+            Return events ending after this instant. Naive datetimes use local
+            time. Defaults to 24 hours ago when ``None``.
         cursor:
             ``nextPageToken`` from a previous sync to resume pagination.
         """
@@ -366,8 +366,8 @@ class GCalendarConnector(BaseConnector):
 
         # Default to 24 hours ago so we don't dump the entire calendar history
         if since is None:
-            since = datetime.now() - timedelta(days=1)
-        time_min = since.strftime("%Y-%m-%dT%H:%M:%SZ")
+            since = datetime.now(timezone.utc) - timedelta(days=1)
+        time_min = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         synced = 0
 

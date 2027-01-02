@@ -136,6 +136,19 @@ def test_sync_yields_events(
     mock_events.assert_called_once()
 
 
+@patch("ultron.connectors.gcalendar._gcal_api_calendars_list")
+@patch("ultron.connectors.gcalendar._gcal_api_events_list")
+def test_sync_converts_since_to_utc(mock_events, mock_calendars, connector, tmp_path):
+    """The lower bound must represent the same instant across a date boundary."""
+    _make_credentials(tmp_path)
+    mock_calendars.return_value = _CALENDARS_RESPONSE
+    mock_events.return_value = {"items": []}
+
+    list(connector.sync(since=datetime.fromisoformat("2024-03-15T01:00:00+05:30")))
+
+    assert mock_events.call_args.kwargs["time_min"] == "2024-03-14T19:30:00Z"
+
+
 def test_parse_event_timestamp_handles_all_day_events() -> None:
     """All-day events use their calendar date, not the current wall clock."""
     from ultron.connectors.gcalendar import _parse_event_timestamp  # noqa: PLC0415
