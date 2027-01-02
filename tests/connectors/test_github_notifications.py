@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -98,6 +98,26 @@ def test_sync_yields_documents(connector):
     issue_doc = docs[1]
     assert issue_doc.title == "Bug: memory leak in long sessions"
     assert issue_doc.metadata["reason"] == "mention"
+
+
+@pytest.mark.parametrize(
+    "since",
+    [
+        datetime(2026, 4, 1, 10, 30, 15, 261272, tzinfo=timezone.utc),
+        datetime(2026, 4, 1, 5, 30, 15, tzinfo=timezone(timedelta(hours=-5))),
+        datetime(2026, 4, 1, 10, 30, 15, tzinfo=timezone.utc)
+        .astimezone()
+        .replace(tzinfo=None),
+    ],
+    ids=["utc", "other zone", "local without a zone"],
+)
+def test_sync_sends_since_as_utc(connector, since):
+    with patch(
+        "ultron.connectors.github_notifications._github_api_get", return_value=[]
+    ) as get:
+        list(connector.sync(since=since))
+
+    assert get.call_args.kwargs["params"]["since"] == "2026-04-01T10:30:15Z"
 
 
 def test_disconnect(connector):
