@@ -2392,7 +2392,7 @@ export function UltronPage() {
         </>
       )}
       {(phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)))) && (
-        <button type="button" className="jv-cancelar" onClick={cancelar} title="Esquece o que ouviu e para na hora">
+        <button type="button" className={`jv-cancelar ${vision ? 'jv-cancelar-baixo' : ''}`} onClick={cancelar} title="Esquece o que ouviu e para na hora">
           <X size={22} aria-hidden /> Cancelar
         </button>
       )}
@@ -3166,8 +3166,9 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 
 .jv-support h2{margin:4px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
 .jv-pair code{user-select:all;word-break:break-all;color:var(--acc)}
-.jv-cancelar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;
+.jv-cancelar{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;
   border:0;border-radius:999px;background:#c62828;color:#fff;font:700 18px/1 inherit;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:manipulation}
+.jv-cancelar-baixo{top:auto;bottom:96px}
 .jv-cancelar:hover{background:#a91f1f}
 .jv-cancelar:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
