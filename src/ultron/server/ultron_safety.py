@@ -44,7 +44,7 @@ _PATTERNS = [
 # "password: hunter2", "PIN is 4821", "api key = abc..."
 _LABELLED = re.compile(
     r"(?i)\b(password|passcode|passwd|pwd|pin|cvv|cvc|secret|api[ _-]?key|access[ _-]?token|auth[ _-]?token)"
-    r"(\s*(?:is|:|=|-)\s*)(\S+)"
+    r"(\s*(?:is|:|=|-)\s*)([^\s&]+)"
 )
 # "Your OTP is 482913", "verification code: 5521"
 _OTP = re.compile(
@@ -57,6 +57,16 @@ _SEM_ACENTO = re.compile(
     r"(?!(?:o|a|os|as|um|uma|de|do|da|que|depois|muito|para|pra|"
     r"n[aã]o|se|como|quando|meu|minha|seu|sua|eu|ele|ela|usu[aá]rio|login|e-?mail|nome|senha|c[oó]digo|chave)\b)(?![\[<])([^\s,;]+)"
 )
+# Cookie / Set-Cookie headers, and session cookies outside one.
+_COOKIE_HEADER = re.compile(r"(?im)^([ \t]*(?:set-)?cookie[ \t]*:[ \t]*).*$")
+_COOKIE_PAIR = re.compile(
+    r"(?i)\b(sessionid|session_id|sid|hsid|ssid|apisid|sapisid|__secure-[a-z0-9_-]+|"
+    r"xs|s|nid|launch_token|connect\.sid|csrf_token|csrftoken|_gh_sess|"
+    r"__requestverificationtoken)(\s*=\s*)([^;&\s\"']+)"
+)
+_COOKIE_TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]+")
+_BEARER = re.compile(r"(?i)\b(bearer[ \t]+)([A-Za-z0-9._~+/=-]{8,})")
+_AUTH_HEADER = re.compile(r"(?im)^([ \t]*authorization[ \t]*:[ \t]*)(.+)$")
 _CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 
 
@@ -68,6 +78,23 @@ def _luhn(digits: str) -> bool:
             d = d * 2 - 9 if d > 4 else d * 2
         total, alt = total + d, not alt
     return total % 10 == 0
+
+
+def _is_cookie_value(value: str) -> bool:
+    """A token with letters and digits, or long and opaque: not the 5 in "s = 5"."""
+    if not _COOKIE_TOKEN.fullmatch(value):
+        return False
+    mixed = any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
+    return mixed or len(value) >= 16
+
+
+def _looks_like_credential(value: str) -> bool:
+    """A token, not a word ("bearer certificates"): a digit, mixed case, or very long."""
+    return (
+        any(c.isdigit() for c in value)
+        or value not in (value.lower(), value.upper())
+        or len(value) >= 32
+    )
 
 
 def _env_secrets() -> list[str]:
@@ -100,6 +127,15 @@ def redact(text: str) -> str:
         text = text.replace(value, HIDDEN)
     for pat in _PATTERNS:
         text = pat.sub(HIDDEN, text)
+    text = _COOKIE_HEADER.sub(lambda m: f"{m.group(1)}{HIDDEN}", text)
+    for pat, real in ((_COOKIE_PAIR, _is_cookie_value), (_BEARER, _looks_like_credential)):
+        text = pat.sub(
+            lambda m, real=real: m.group(0)[: m.start(m.lastindex) - m.start()] + HIDDEN
+            if real(m.group(m.lastindex))
+            else m.group(0),
+            text,
+        )
+    text = _AUTH_HEADER.sub(lambda m: f"{m.group(1)}{HIDDEN}", text)
     text = _SEM_ACENTO.sub(lambda m: f"{m.group(1)}{HIDDEN}", text)
     text = _LABELLED.sub(lambda m: f"{m.group(1)}{m.group(2)}{HIDDEN}", text)
     text = _OTP.sub(lambda m: f"{m.group(1)}{m.group(2)}{HIDDEN}", text)
