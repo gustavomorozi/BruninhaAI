@@ -104,6 +104,18 @@ def _endpoint(model: str) -> tuple[str, dict[str, str], str]:
     return f"{base}/chat/completions", {"Authorization": f"Bearer {key}"}, model
 
 
+def _uses_direct_cloud_router_for_brain() -> bool:
+    """Whether the provider ULTRON_PROVIDER names can answer without OmniRoute: a key
+    alone is not a route, as with no provider named the brain asks OmniRoute."""
+    name = os.environ.get("ULTRON_PROVIDER", "").strip().lower()
+    if name not in PROVIDERS:
+        return False
+    from ultron.server.cloud_router import _load_keys
+
+    key_name = PROVIDERS[name][1]
+    return bool(os.environ.get(key_name) or _load_keys().get(key_name))
+
+
 LOCAL_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
 LOCAL_MODEL = os.environ.get("OMNIROUTE_LOCAL_FALLBACK", "qwen3.5:2b")
 
