@@ -2168,6 +2168,11 @@ class UltronApp:
         threading.Thread(target=self._boot, daemon=True, name="ultron-boot").start()
         self.icon.run_detached()  # tray runs in the background; the widget needs the main thread
         Widget(self).run()
+        if self.done:
+            # Daemon threads still hold native PortAudio/ctranslate2/COM state; Py_FinalizeEx
+            # crashes with 0xc0000374 on Windows, causing watchdog() to restart after Quit.
+            logging.shutdown()
+            os._exit(0)
 
 
 def watchdog() -> None:
