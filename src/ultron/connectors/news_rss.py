@@ -10,6 +10,7 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import logging
 import socket
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ import httpx
 from ultron.connectors._stubs import BaseConnector, Document, SyncStatus
 from ultron.core.config import DEFAULT_CONFIG_DIR
 from ultron.core.registry import ConnectorRegistry
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_CONFIG_PATH = str(DEFAULT_CONFIG_DIR / "connectors" / "news_rss.json")
 _MAX_REDIRECTS = 5
@@ -346,11 +349,14 @@ class NewsRSSConnector(BaseConnector):
                 continue
 
             try:
-                xml_text = _fetch_feed(feed_url)
-            except (httpx.HTTPError, ValueError):
+                items = _parse_rss_items(_fetch_feed(feed_url))
+            except (httpx.HTTPError, ValueError, ET.ParseError) as exc:
+                # Only the error type: the message can hold a private feed URL.
+                logger.warning(
+                    "Skipping RSS feed %r: %s", feed_name, type(exc).__name__
+                )
                 continue
 
-            items = _parse_rss_items(xml_text)
             for item in items:
                 pub_dt = _parse_pub_date(item["pubDate"])
 

@@ -171,6 +171,36 @@ def test_sync_filters_by_since(connector):
     assert docs[1].title == "Article Three"
 
 
+def test_sync_skips_a_feed_that_is_not_xml(tmp_path, caplog):
+    """A feed that now serves a web page doesn't take the other feeds down."""
+    import json
+
+    from ultron.connectors.news_rss import NewsRSSConnector
+
+    config_path = tmp_path / "news_rss.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "feeds": [
+                    {"name": "Moved Feed", "url": "https://example.com/moved"},
+                    {"name": "Test Feed", "url": "https://example.com/rss.xml"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    c = NewsRSSConnector(config_path=str(config_path))
+
+    with patch(
+        "ultron.connectors.news_rss._fetch_feed",
+        side_effect=["<!DOCTYPE html><html><br></html>", _SAMPLE_RSS],
+    ):
+        docs = list(c.sync())
+
+    assert [d.title for d in docs] == ["Article One", "Article Two", "Article Three"]
+    assert "Moved Feed" in caplog.text
+
+
 def test_disconnect(connector):
     connector.disconnect()
     assert connector.is_connected() is False
