@@ -58,3 +58,6 @@ src/ultron/widget_orb, from Open Ultron (Apache License 2.0).
 
 satellite/frontend/vendor/three.min.js is three.js r128, Copyright 2010-2021
 three.js authors, MIT License. License text: licenses/threejs/LICENSE.
+
+frontend/public/tracos.json holds icon outlines from Lucide (https://lucide.dev),
+ISC License; some derive from Feather, MIT License. License text: licenses/lucide/LICENSE.

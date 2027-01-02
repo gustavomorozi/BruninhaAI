@@ -3395,6 +3395,15 @@ def mic_off() -> bool:
         return False
 
 
+@ultron_router.post("/v1/ultron/desenho")
+def ultron_desenho(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """O objeto que representa o pedido, para o holograma da tela."""
+    _check(request, json_body=True)
+    from ultron.server import desenho
+
+    return desenho.representa(str(body.get("pedido") or ""))
+
+
 @ultron_router.post("/v1/ultron/diario")
 def ultron_diario(request: Request, body: dict[str, Any]) -> dict[str, Any]:
     """A tela conta por que aceitou ou ignorou uma fala (ver diario_escuta)."""
@@ -3530,7 +3539,34 @@ async def ultron_wait_call(request: Request, visto: int = -1, som: int = -1) -> 
     return {k: _CHAMADA[k] for k in ("n", "fora", "som")}
 
 
+_BANDEJA = {"at": 0.0}  # a última vez que o programa da bandeja perguntou (ele tem o próprio ouvido)
+_OUVIDO: dict[str, Any] = {"texto": "", "nome": False, "at": 0.0}  # o que o ouvido da bandeja entendeu por último
 _TELA: dict[str, Any] = {"acesa": True, "at": 0.0}  # o monitor, contado pelo programa da bandeja
+
+
+@ultron_router.post("/v1/ultron/ouvido")
+def ultron_ouvido_novo(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """O programa da bandeja conta o que entendeu. Fica só na memória, por segundos."""
+    _check(request, json_body=True)
+    _local_only(request)
+    from ultron.server import desenho, home_assistant_brain
+
+    texto = str(body.get("texto") or "").strip()[:120]
+    if mic_off() or desenho._SEGREDO.search(texto) or home_assistant_brain._PORTAO.search(texto):
+        texto = ""
+    _OUVIDO.update(texto=texto, nome=bool(body.get("nome")), at=time.time())
+    return {"ok": True}
+
+
+@ultron_router.get("/v1/ultron/ouvido")
+def ultron_ouvido(request: Request) -> dict[str, Any]:
+    """O que acabou de ser ouvido, para a tela mostrar; some em segundos."""
+    _check(request)
+    _local_only(request)
+    if not _OUVIDO["texto"] or time.time() - _OUVIDO["at"] > 7:
+        _OUVIDO["texto"] = ""
+        return {}
+    return dict(_OUVIDO)
 
 
 @ultron_router.get("/v1/ultron/events")
@@ -3546,6 +3582,8 @@ def ultron_events(
 
     if client == "hud" and listening:
         assistant_tools._HUD_LISTENING["at"] = _time.time()
+    if client == "desktop":
+        _BANDEJA["at"] = _time.time()
     if client == "desktop" and tela is not None:
         _TELA.update(acesa=tela, at=_time.time())
     # A HUD tab that isn't listening leaves events for the desktop app to speak.
@@ -3557,6 +3595,8 @@ def ultron_events(
         "events": assistant_tools.pop_events() if take else [],
         "hud_listening": _time.time() - assistant_tools._HUD_LISTENING["at"] < 8,
         "mic_off": mic_off(),
+        # com a tela sem ouvir, quem atende pelo nome é o programa da bandeja
+        "ouvido_bandeja": not mic_off() and _time.time() - _BANDEJA["at"] < 15,
         # aviso velho não vale: sem o programa da bandeja, a tela conta como acesa
         "tela_apagada": not _TELA["acesa"] and _time.time() - _TELA["at"] < 15,
         "look": sentinel_mode.look(),

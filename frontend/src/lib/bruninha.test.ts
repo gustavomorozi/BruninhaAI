@@ -91,7 +91,7 @@ describe('privacidade do microfone', () => {
     };
     // ouvido contínuo do navegador
     const commit = trecho('const commit = () => {', 'isOwnerVoice(');
-    expect(commit).toMatch(/!chamou\(said\)\)\s+return void segundaChance\([^;]*comEla \|\| diario\('ignorada'/);
+    expect(commit).toMatch(/!chamou\(said\)\) \{\s+mostraOuviu\(said\);\s+return void segundaChance\([^;]*comEla \|\| diario\('ignorada'/);
     // a segunda chance: só ordem, nunca portão, só no modelo deste PC, e só segue se o som tiver o nome
     const chance = trecho('const segundaChance = async', 'const commit = () => {');
     expect(chance).toMatch(/!\(pareceOrdem\(said\) \|\| conhecida\) \|\| PORTAO\.test\(said\)/);
@@ -104,14 +104,19 @@ describe('privacidade do microfone', () => {
     // esperando o pedido, o nome repetido não vira outro "Oi" por cima dele
     const socorro = trecho("nota('ignorada', 'o navegador não ouviu, nem o modelo local')", "nota('aceita', 'pelo modelo local')");
     expect(socorro).toMatch(/wakeWord && chamou\(said\) && nomeSolto\(pedido\(said\)\)\) return nota\('ignorada'/);
+    // o que aparece na tela some sozinho, não é guardado e nunca é portão nem senha
+    const mostra = trecho('const mostraOuviu = useCallback(', '}, []);');
+    expect(mostra).toMatch(/secreto\(t\) \|\| PORTAO\.test\(t\)/);
+    expect(mostra).toMatch(/setOuviu\(null\), 6000/);
+    expect(mostra).not.toMatch(/setLog|say\(|localStorage|fetch\(/);
     // caminho comum aos dois ouvidos
     const comum = trecho('const handleHeard = useCallback(', 'await respond(said)');
-    const antes = comum.slice(0, comum.indexOf('!chamou(said)) return resume();'));
+    const antes = comum.slice(0, comum.indexOf('!chamou(said)) {'));
     expect(antes).not.toBe(comum.slice(0, -1));
     expect(antes.replace(/const ignore = [\s\S]*?resume\(\);\s*\};/, '')).not.toMatch(/setLog|say\(|respond\(|ignore\(|localStorage|fetch\(/);
     // Whisper
     const whisper = trecho('const { text } = await transcribeAudio(', 'isOwnerBlob(blob)');
-    expect(whisper).toMatch(/!chamou\(said\)[^\n]*return resume\(\);/);
+    expect(whisper).toMatch(/!chamou\(said\)[^\n]*\{\s+mostraOuviu\(said\);\s+return resume\(\);/);
     expect(whisper).not.toMatch(/setLog|say\(|respond\(|handleHeard\(/);
   });
 });

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import collections
 import ctypes
+import difflib
 import functools
 import json
 import logging
@@ -811,6 +812,25 @@ def quick(model, audio: np.ndarray, hint: str = "") -> tuple[str, float, float]:
     return text.strip(), out.scores[0], out.no_speech_prob
 
 
+OUVIDO = {"texto": ""}  # the last words written, still to be shown on the screen
+
+
+def show_heard(called: bool = False) -> None:
+    """Tell the window what was understood, so the person sees why she didn't answer. It only
+    goes to this PC's server, which keeps it in memory for seconds and never in a file."""
+    text, OUVIDO["texto"] = OUVIDO["texto"].strip()[:120], ""
+    if not text:
+        return
+
+    def send() -> None:
+        try:
+            httpx.post(f"{API}/v1/ultron/ouvido", json={"texto": text, "nome": called}, timeout=3)
+        except Exception:
+            pass
+
+    threading.Thread(target=send, daemon=True).start()
+
+
 def sure(text: str, logprob: float, silence: float, floor: float = -1.0) -> bool:
     """Whisper believes in what it wrote: noise gives words with a low probability, a high
     chance of "no speech", or the same thing over and over."""
@@ -830,6 +850,26 @@ def has_speech(audio: np.ndarray) -> bool:
         return True
 
 
+def sounds_like(text: str, name: str) -> bool:
+    """One of the first words is close to *name*, as Whisper spells it when nobody helps."""
+    alvo = "".join(_words(name))
+    return any(
+        len(w) > 3 and difflib.SequenceMatcher(None, w, alvo).ratio() >= 0.5 for w in _words(text)[:4]
+    )
+
+
+AGAIN_S = 45.0  # "I didn't get it" is said aloud at most once in this long
+
+
+def room_noise(frames: list, noise: float) -> float:
+    """The noise of the room after a capture. Speech has gaps, so its quiet moments show the
+    room; a fan or a mic turned up has none, and then that level is the new silence. Without
+    this a steady noise over the bar was taken for speech forever."""
+    if len(frames) < 25:  # 2 s: too short to tell
+        return noise
+    return max(noise, float(np.percentile([_level(c) for c in frames], 20)))
+
+
 class Ears:
     """Hears everything, answers only when called.
 
@@ -845,6 +885,7 @@ class Ears:
         self.teach = threading.Event()  # record the owner's voice now
         self.mic_name = ""
         self.refused_at = 0.0
+        self.again_at = -AGAIN_S
 
     def _models(self):
         from faster_whisper import WhisperModel
@@ -867,6 +908,7 @@ class Ears:
             len(audio) / SR, "yes" if maybe else "no", time.time() - t,
         )
         _log_text("Burst", heard)
+        OUVIDO["texto"] = heard
         return maybe
 
     @staticmethod
@@ -881,6 +923,17 @@ class Ears:
         extra = os.environ.get("ULTRON_STT_HOTWORDS", "").strip()
         hint = "" if called is False else brand.name()
         text, logprob, silence = quick(stt, audio, f"{hint} {extra}".strip())
+        # The name can also be among the extra words: this look has to be without any hint of it.
+        extra = " ".join(w for w in extra.split() if _words(w) != _words(brand.name()))
+        if len(re.findall(rf"\b{re.escape(brand.name())}\b", text, re.I)) >= 3:
+            # Told to expect the name, Whisper writes it over and over: for a short real call,
+            # but also in noise and in pure silence, with a high score. Without the hint a real
+            # one still sounds like the name ("Brominha", "Brania"); noise does not.
+            plain, score, quiet = quick(stt, audio, extra)
+            spelled = chamado.tem_nome(chamado.corrigir(plain, *_names()), *_names())
+            if spelled or not sounds_like(plain, brand.name()):
+                text, logprob, silence = plain, score, quiet
+            called = called or False  # that second look is already done
         if hint:
             text = chamado.uma_vez(chamado.corrigir(text, *_names()), hint)
         named = chamado.tem_nome(text, *_names())
@@ -899,6 +952,7 @@ class Ears:
             len(audio) / SR, "yes" if named else "no", "yes" if good else "no", time.time() - t,
         )
         _log_text("Heard", text)
+        OUVIDO["texto"] = text
         return text, good
 
     def run(self) -> None:
@@ -994,7 +1048,13 @@ class Ears:
                     self._answer(mic, stt, frames, noise, called=False)
                     mic.clear()
                 else:
+                    OUVIDO["texto"] = ""
                     self._overhear(mic, wake, stt, frames, noise)
+                    if self.app.deaf or self._echoing(1.5) or self._own_voice(OUVIDO["texto"]):
+                        OUVIDO["texto"] = ""  # switched off meanwhile, or it was her own voice
+                    show_heard()
+                if not self._echoing(1.5):  # her own voice is not the room
+                    noise = room_noise(frames, noise)
             else:
                 pre.append(chunk)
                 noise = noise * 0.98 + level * 0.02 if not mouth.speaking else noise
@@ -1077,6 +1137,7 @@ class Ears:
     def _called(self, mic: Mic, stt, frames: list, noise: float, written: tuple | None) -> None:
         """Her name, confirmed: from here on it shows. *written*: the text, if the person
         already stopped talking."""
+        show_heard(called=True)
         self.app.mouth.stop()
         self.app.set_state("hearing")
         if written:  # said and done, or just taking a breath
@@ -1160,6 +1221,12 @@ class Ears:
     def _say_again(self) -> None:
         from ultron.server import personalidade
 
+        # Once is help, over and over is noise calling her: then she keeps quiet.
+        if time.monotonic() - self.again_at < AGAIN_S:
+            self.again_at = time.monotonic()
+            self.app.conversing = False
+            return
+        self.again_at = time.monotonic()
         self.app.mouth.say(personalidade.reacao("nao_entendi"))
         self.app.conversing = True
 
@@ -1183,6 +1250,7 @@ class Ears:
 
     def _deliver(self, request: str, audio: np.ndarray) -> None:
         app = self.app
+        OUVIDO["texto"] = ""  # it was for her: the answer shows it
         if _LEARN.search(request):
             # Replacing a voiceprint that guards her takes the owner, for sure.
             score = voice_id.score(audio, self.mic_name) if voice_id.active() else 1.0
@@ -1504,6 +1572,8 @@ def orb_view(
     if not ready:
         if error:
             return ("thinking", error) if error_age < BOOT_ERROR_S else ("hide", "")
+        if hud_front:  # the window has its own opening: never two at once
+            return "hide", ""
         step = BOOT["step"] if waited < BOOT_SECONDS else _tr(
             "Está demorando mais que o normal", "This is taking longer than usual"
         )
@@ -1824,13 +1894,14 @@ class Widget:
             self.looked = now
             self.hud = _hud_window()
             self.heard = hud_state(self.hud)
+            self.open = bool(self.hud) and not ctypes.windll.user32.IsIconic(self.hud)
             self.front = bool(self.hud) and ctypes.windll.user32.GetForegroundWindow() == self.hud
         if now - self.checked >= 1:  # name, colour, place: no restart needed
             self.checked = now
             self._layout()
             app.refresh()
         look, words = orb_view(
-            app.state or "starting", self.heard, self.front, app.ready, now - app.started,
+            app.state or "starting", self.heard, self.front or (not app.ready and self.open), app.ready, now - app.started,
             BOOT["error"], now - app.failed_at,
         )
         talking = app.state in ("hearing", "thinking", "speaking", "follow") or bool(self.heard)

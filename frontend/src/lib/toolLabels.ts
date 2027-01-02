@@ -57,3 +57,6 @@ export function toolLabel(name: string, label?: string): string {
   const s = name.replace(/_/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/** Tudo o que ela sabe fazer, para quem quiser listar. */
+export const rotulos = (): string[] => [...new Set(Object.values(LABELS))];

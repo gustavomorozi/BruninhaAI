@@ -39,7 +39,7 @@ export function transcriptStandbyHint(
       ? `Mãos livres ligado — diga “${nome}” e depois fale. Você também pode apertar Espaço ou digitar abaixo.`
       : 'Mãos livres ligado — fale quando quiser, sem apertar Espaço. Você também pode digitar abaixo.';
   }
-  return 'Aperte Espaço, toque no núcleo ou ligue o modo Mãos livres para falar. Você também pode digitar abaixo.';
+  return 'Aperte Espaço, toque na bola ou ligue o modo Mãos livres para falar. Você também pode digitar abaixo.';
 }
 
 /** Guarda que o aviso de privacidade do microfone já foi aceito. */

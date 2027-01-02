@@ -28,11 +28,15 @@ def test_fala_normal_nao_e_erro(texto):
     assert not cerebro._SPOKEN_ERROR.search(texto)
 
 
-def test_interruptor_de_escuta_fica_em_disco(isolado):
+def test_interruptor_de_escuta_fica_em_disco(isolado, monkeypatch):
     app = FastAPI()
     app.include_router(ultron_brain.ultron_router)
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         assert c.get("/v1/ultron/events").json()["mic_off"] is False
+        # a tela só diz que o outro ouvido atende quando o programa da bandeja deu sinal há pouco
+        monkeypatch.setitem(ultron_brain._BANDEJA, "at", 0.0)
+        assert c.get("/v1/ultron/events").json()["ouvido_bandeja"] is False
+        assert c.get("/v1/ultron/events?client=desktop").json()["ouvido_bandeja"] is True
         assert c.post("/v1/ultron/escuta", json={"desligada": True}).json() == {"desligada": True}
         assert ultron_brain.mic_off() and c.get("/v1/ultron/events").json()["mic_off"] is True
         assert c.post("/v1/ultron/escuta", json={"desligada": "sim"}).status_code == 400
@@ -72,3 +76,22 @@ def test_religar_so_da_tela_deste_pc_e_com_a_trava(isolado, monkeypatch):
         assert c.post("/v1/ultron/escuta", json={"desligada": False}).status_code == 403
         monkeypatch.setattr(owner_lock, "locked", lambda: False)
         assert c.post("/v1/ultron/escuta", json={"desligada": False}).status_code == 200
+
+
+def test_ouvido_aparece_por_segundos_e_nunca_mostra_segredo(isolado, monkeypatch):
+    app = FastAPI()
+    app.include_router(ultron_brain.ultron_router)
+    relogio = [1000.0]
+    monkeypatch.setattr(ultron_brain.time, "time", lambda: relogio[0])
+    monkeypatch.setattr(ultron_brain, "mic_off", lambda: False)
+    with TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000)) as c:
+        def ouve(texto):
+            assert c.post("/v1/ultron/ouvido", json={"texto": texto, "nome": False}).status_code == 200
+            return c.get("/v1/ultron/ouvido").json()
+
+        assert ouve("O que é isso?")["texto"] == "O que é isso?"
+        relogio[0] += 8
+        assert c.get("/v1/ultron/ouvido").json() == {}
+        assert ouve("a senha é tal") == {}
+        monkeypatch.setattr(ultron_brain, "mic_off", lambda: True)
+        assert ouve("escuta desligada") == {}

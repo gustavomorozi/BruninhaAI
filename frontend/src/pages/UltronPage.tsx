@@ -21,8 +21,7 @@ import {
   Square,
   X,
   House,
-  ListChecks,
-} from 'lucide-react';
+  ListChecks, PanelsTopLeft } from 'lucide-react';
 import { authHeaders, fetchSpeechHealth, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, onPhone, saveLink, speakNative, stopNative, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
@@ -48,8 +47,11 @@ import { CSS_ARRASTO } from '../lib/arrastarViva';
 import { VozViva, criarViva, type LadoViva, type TamanhoViva } from '../components/VozViva';
 import { lerPonte, pedidoDeTela } from '../lib/casa';
 import { tituloDaJanela } from '../lib/titulo';
-import { learnToolLabel, toolLabel } from '../lib/toolLabels';
+import { learnToolLabel, toolLabel, rotulos } from '../lib/toolLabels';
 import { NeuralOrb } from '../lib/neuralOrb';
+import { Palco } from '../lib/palco';
+import { descobre, type Tema } from '../lib/assunto';
+import { Diretor, Giro, Inicio, roteiro, saudacao, secreto, temAparelho } from '../lib/direcao';
 import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -58,7 +60,8 @@ import { esperaChamadas, segundosDeContinuacao } from '../lib/chamada';
 import { AvisoDoNome, ESCUTA_MS, pediuEscuta, seguraEscuta, SO_NOME_MS, SO_NOME_DEPOIS_MS, tocarSomDoNome } from '../lib/somNome';
 import { anotaEscuta, gravaVoz, recorta, type Trecho } from '../lib/diarioEscuta';
 import { CampoNome } from '../components/CampoNome';
-import { contaComoConversa, definirLeve, estaParada, modoLeve, QUADRO_PARADO_MS } from '../lib/leve';
+import { contaComoConversa, definirLeve, estaParada, modoLeve, Nitidez, QUADRO_PARADO_MS } from '../lib/leve';
+import { tocarAbertura, type SomAbertura } from '../lib/somAbertura';
 import { Boasvindas, boasvindasConcluida } from '../components/onboarding/Boasvindas';
 import { aoMudarCasa, permitido } from '../lib/ajustes';
 
@@ -114,7 +117,11 @@ type Settings = {
   bargeIn: boolean; // talking while Ultron speaks interrupts it
   palavraParar: string; // dita enquanto ela fala, ela se cala na hora
   girarSempre: boolean; // esperando o nome, a figura segue girando (desligado: repousa e o PC esquenta menos)
-  orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
+  orb: 'cinema' | 'neural' | 'classic'; // cinema = palco em WebGL, neural = v3 particle orb, classic = filament web
+  paineis: boolean; // no palco, transcrição à esquerda e sistema à direita
+  somAbertura: boolean; // a abertura do palco tem som
+  mostraOuvido: boolean; // escreve por segundos o que entendeu quando não respondeu
+  hologramas: boolean; // no palco, desenha o aparelho e escreve o resultado enquanto ela fala
 };
 
 const DEFAULTS: Settings = {
@@ -140,7 +147,11 @@ const DEFAULTS: Settings = {
   bargeIn: true,
   palavraParar: PALAVRA_PARAR,
   girarSempre: true,
-  orb: 'classic',
+  orb: 'cinema',
+  mostraOuvido: true,
+  hologramas: true,
+  paineis: true,
+  somAbertura: true,
 };
 
 const LOCAL_MODEL = 'qwen3.5:2b';
@@ -199,7 +210,9 @@ function loadSettings(): Settings {
     // Move old saved settings onto the server's voice once.
     if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
-    if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
+    if (!['cinema', 'neural', 'classic'].includes(saved.orb)) delete saved.orb;
+    // 'classic' era o padrão antes do palco: quem nunca viu a opção nova passa para ela uma vez.
+    if (saved.orb === 'classic' && saved.hologramas === undefined) delete saved.orb;
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
@@ -537,6 +550,15 @@ export function UltronPage() {
   const bargeRef = useRef<() => void>(() => {}); // stop speaking + listen (set below)
   const [awakeUntil, setAwakeUntil] = useState(0);
   const [heardLive, setHeardLive] = useState('');
+  const [ouviu, setOuviu] = useState<{ texto: string; nome?: boolean } | null>(null); // última fala que não virou pedido; nunca é guardada
+  const ouviuRelogio = useRef(0);
+  const mostraOuviu = useCallback((texto: string, nome = false) => {
+    const t = texto.trim();
+    if (!settingsRef.current.mostraOuvido || surdaRef.current || t.length < 2 || secreto(t) || PORTAO.test(t)) return;
+    window.clearTimeout(ouviuRelogio.current);
+    setOuviu({ texto: t.length > 90 ? `${t.slice(0, 88)}…` : t, nome });
+    ouviuRelogio.current = window.setTimeout(() => setOuviu(null), 6000);
+  }, []);
 
   const update = (patch: Partial<Settings>) =>
     setSettings((s) => {
@@ -564,6 +586,36 @@ export function UltronPage() {
   const look: Look = leve ? 'orb' : lookSalvo; // o modo leve não carrega o humanoide
   const lookRef = useRef<Look>('orb');
   lookRef.current = look;
+  const [abrindo, setAbrindo] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const aberturaRef = useRef<HTMLDivElement>(null);
+  const [ouvidoFora, setOuvidoFora] = useState(false); // o programa da bandeja está ouvindo pelo nome
+  const giroRef = useRef(new Giro());
+  const arrastoRef = useRef<{ x: number; y: number; andou: number } | null>(null);
+  const somRef = useRef<SomAbertura | null>(null);
+  // Só toca se o navegador deixar tocar sem clique; senão o som sairia atrasado, no primeiro toque.
+  useEffect(() => {
+    if (!abrindo || settingsRef.current.orb !== 'cinema' || !settingsRef.current.somAbertura) return;
+    const ctx = new AudioContext();
+    let vivo = true;
+    void Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]).then(() => {
+      if (vivo && ctx.state === 'running' && inicioRef.current) somRef.current = tocarAbertura(ctx, inicioRef.current.falta);
+    });
+    return () => {
+      vivo = false;
+      somRef.current?.para();
+      somRef.current = null;
+      setTimeout(() => void ctx.close(), 3000); // deixa o acorde terminar
+    };
+  }, [abrindo]);
+  const pulaRef = useRef(false);
+  const inicioRef = useRef(abrindo ? new Inicio() : null);
+  const conectadoRef = useRef(false);
+  const detalhes = settings.paineis;
+  const [semPalco, setSemPalco] = useState(false); // a placa não dá conta: fica a bola clássica
+  const cinema = settings.orb === 'cinema' && look === 'orb' && !semPalco;
+  const palcoRef = useRef<HTMLCanvasElement>(null);
+  const conversaRef = useRef({ pedido: '', resposta: '' });
+  const temaRef = useRef<{ pedido: string; tema: Tema | null }>({ pedido: '', tema: null }); // o objeto que representa o pedido atual
   const setLook = (v: Look) => {
     setLookState(v);
     fetch(`${hub()}/v1/ultron/sentinel?on=${v === 'humanoid'}`, { method: 'POST', headers: authHeaders() }).catch(() => undefined);
@@ -896,8 +948,10 @@ export function UltronPage() {
       // Sem "Ultron" na frase (TV, conversa): descarta calado, antes de gastar CPU com a voz.
       // Exceção: "e desliga o ar", logo depois de um pedido aceito, é o resto dele.
       const emenda = settingsRef.current.wakeWord && !chamou(said) && ehEmenda(said, inicio, aceitaRef.current);
-      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said))
+      if (!emenda && settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !semNome(said) && !chamou(said)) {
+        mostraOuviu(said);
         return void segundaChance(said, ring, inicio, fronteira).then((comEla) => comEla || diario('ignorada', `sem o nome e fora do prazo${cortado}`, said, inicio));
+      }
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       // No mic audio for this sentence still asks the server (#81).
       aceitaRef.current = Date.now();
@@ -1540,6 +1594,7 @@ export function UltronPage() {
         .then((d) => {
           if (d?.look === 'humanoid' || d?.look === 'orb') setLookState(d.look);
           telaApagadaRef.current = !!d?.tela_apagada;
+          setOuvidoFora(!!d?.ouvido_bandeja);
           if (typeof d?.mic_off === 'boolean') doServidorRef.current(d.mic_off);
           setPilot(d?.pilot_on ? d.pilot_status || 'ready' : '');
           // "learn my voice" said to the desktop app: open the voice setup here
@@ -1592,9 +1647,12 @@ export function UltronPage() {
         // Only the first question needs the wake word; follow-ups within
         // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        // sem a palavra: descarta calado, não guarda nem mostra a frase
+        // sem a palavra: descarta calado e não guarda; a tela mostra por segundos o que entendeu
         const confirma = semNome(said);
-        if (!awake && !confirma && !chamou(said)) return resume();
+        if (!awake && !confirma && !chamou(said)) {
+          mostraOuviu(said);
+          return resume();
+        }
         if (!awake) orbBeat('wakeAt');
         said = pedido(said) ?? said;
         if (soAvisoOnline(said)) return resume();
@@ -1607,7 +1665,7 @@ export function UltronPage() {
       setDigitado(false);
       await respond(said);
     },
-    [interrupt, orbBeat, respond, resume],
+    [interrupt, mostraOuviu, orbBeat, respond, resume],
   );
   // enquanto a fala vem do microfone de um controle, o desta tela não responde junto
   const foraRef = useRef(0);
@@ -1628,8 +1686,11 @@ export function UltronPage() {
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
       const { text } = await transcribeAudio(blob, 'utterance.webm');
       const said = semAviso((text || '').trim());
-      // Sem a palavra: descarta calado, sem conferir a voz nem mostrar a frase.
-      if (settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !chamou(said) && !STOP_WORDS.test(said) && !semNome(said)) return resume();
+      // Sem a palavra: descarta calado, sem conferir a voz; a tela só mostra por segundos.
+      if (settingsRef.current.wakeWord && Date.now() >= awakeRef.current && !chamou(said) && !STOP_WORDS.test(said) && !semNome(said)) {
+        mostraOuviu(said);
+        return resume();
+      }
       // O modelo conhece o nome de antemão e, no barulho, escreve só ele: nome sem pedido não é resposta.
       if (settingsRef.current.wakeWord && chamou(said) && nomeSolto(pedido(said))) {
         anotaEscuta({ evento: 'ignorada', motivo: 'só o nome, no ouvido reserva' });
@@ -1651,7 +1712,7 @@ export function UltronPage() {
       say({ role: 'system', text: `Não entendi: ${(e as Error).message}` });
       resume();
     }
-  }, [avisaQueOuviu, go, handleHeard, orbBeat, resume, say, stopRecorder]);
+  }, [avisaQueOuviu, go, handleHeard, mostraOuviu, orbBeat, resume, say, stopRecorder]);
 
   // ---------------------------------------------------------------- session
   const tentativaRef = useRef(0); // cada pedido de microfone; parar ou pedir de novo invalida o anterior
@@ -1664,6 +1725,23 @@ export function UltronPage() {
   // "Parar de ouvir": fecha o microfone desta tela e o da bandeja até tocar no botão de novo.
   const [surda, setSurda] = useState(() => localStorage.getItem('bruninha.surda') === '1');
   const surdaRef = useRef(surda);
+  // O ouvido da bandeja conta ao servidor o que entendeu; a tela busca enquanto é ele que ouve.
+  useEffect(() => {
+    if (!ouvidoFora || surda || !settings.mostraOuvido || onPhone()) return;
+    let visto = 0;
+    const id = window.setInterval(() => {
+      if (document.hidden || telaApagadaRef.current) return;
+      fetch(`${hub()}/v1/ultron/ouvido`, { headers: authHeaders() })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d?.texto || d.at === visto) return;
+          visto = d.at;
+          mostraOuviu(d.texto, !!d.nome);
+        })
+        .catch(() => undefined);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [ouvidoFora, surda, settings.mostraOuvido, mostraOuviu]);
   const avisouOutraRef = useRef(false);
   const startMic = useCallback(async () => {
     if (surdaRef.current) return;
@@ -2136,9 +2214,18 @@ export function UltronPage() {
     const canvas = canvasRef.current!;
     // The v3 neural orb needs WebGL2; without it (or if chosen in Settings) the classic web is drawn.
     const orb = settingsRef.current.orb === 'neural' && !leve ? NeuralOrb.create(canvas) : null;
-    const g = orb ? null : canvas.getContext('2d');
+    const tela = cinema ? palcoRef.current : null;
+    const palco = tela ? Palco.create(tela, rotulos()) : null;
+    if (cinema && !palco) setSemPalco(true);
+    const perdeu = (e: Event) => { e.preventDefault(); setSemPalco(true); };
+    tela?.addEventListener('webglcontextlost', perdeu);
+    const diretor = new Diretor();
+    let quadroPalco = 0;
+    let faseAntes = '';
+    let impacto = 0;
+    const g = orb || palco ? null : canvas.getContext('2d');
     const buf = new Float32Array(1024);
-    const mesh = orb ? null : leve ? makeMesh(400, 130, 3, 45) : makeMesh();
+    const mesh = orb || palco ? null : leve ? makeMesh(400, 130, 3, 45) : makeMesh();
     const orbParams = new OrbParams();
     const orbDemo = new URLSearchParams(window.location.search).has('orbdemo'); // tour of every state
     let orbState: OrbState = 'idle';
@@ -2156,6 +2243,7 @@ export function UltronPage() {
     };
 
     const desenharViva = criarViva();
+    const nitidez = new Nitidez(leve);
     let lento: number | undefined;
     let ultimaVoz = performance.now();
     let ultimaConversa = ultimaVoz;
@@ -2169,14 +2257,15 @@ export function UltronPage() {
       const apagada = telaApagadaRef.current;
       const girar = settingsRef.current.girarSempre && !apagada;
       // parada: ~12 quadros por segundo e animações do CSS congeladas; com voz, volta ao normal
-      const parada = estaParada(phaseRef.current, apagada ? Infinity : t - (leve ? ultimaConversa : ultimaVoz), girar);
+      const girando = giroRef.current.mexendo; // a pessoa está virando a bola
+      const parada = !girando && estaParada(phaseRef.current, apagada ? Infinity : t - (leve ? ultimaConversa : ultimaVoz), girar);
       raiz?.toggleAttribute('data-parada', parada);
       raiz?.toggleAttribute('data-leve', leve);
       // com barulho no ambiente a escuta segue rápida, só que sem desenhar
       if (parada) lento = window.setTimeout(() => frame(performance.now()), t - ultimaVoz > 1500 ? QUADRO_PARADO_MS : 30);
       else raf = requestAnimationFrame(frame);
       // PC fraco: 30 quadros estáveis; esperando o nome, metade disso, a não ser que deva girar sempre
-      const calma = !girar && (phaseRef.current === 'idle' || phaseRef.current === 'listening') && t - ultimaVoz > 1500;
+      const calma = !girar && !girando && (phaseRef.current === 'idle' || phaseRef.current === 'listening') && t - ultimaVoz > 1500;
       if (leve && !parada && t - ultimoQuadro < (calma ? 64 : 30)) return;
       ultimoQuadro = t;
       atualizarTitulo();
@@ -2225,9 +2314,49 @@ export function UltronPage() {
       const size = canvas.clientWidth;
       // PC fraco sem ninguém falando: a figura fica como está. A escuta segue acima, e
       // qualquer voz, cor ou tamanho novo volta a desenhar.
-      const figura = `${corAtual()} ${size} ${dpr} ${lookRef.current}`;
+      const figura = `${corAtual()} ${size} ${dpr} ${lookRef.current} ${window.innerWidth} ${window.innerHeight}`;
       if (leve && parada && figura === figuraParada) return;
       figuraParada = parada ? figura : '';
+      if (palco && tela) {
+        const dt = quadroPalco ? Math.min(0.1, (t - quadroPalco) / 1000) : 0;
+        quadroPalco = t;
+        const esc = nitidez.escala(dpr, parada, calma, dt * 1000), w = Math.round(tela.clientWidth * esc), h = Math.round(tela.clientHeight * esc);
+        if (!w || !h) return;
+        if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; }
+        if (p !== faseAntes) {
+          if (faseAntes) palco.dispara(p === 'thinking' ? 46 : 16);
+          if (p === 'thinking' || p === 'speaking') impacto = 0.6;
+          faseAntes = p;
+        } else if (p === 'thinking' || Math.random() < 0.03 + lvl * 0.9) palco.dispara(1);
+        impacto *= Math.exp(-5 * dt);
+        // abertura: acontece uma vez; a porcentagem só fecha quando o servidor responde
+        const ini = inicioRef.current?.passo(dt, conectadoRef.current, pulaRef.current);
+        if (ini) {
+          if (ini.clarao) { if (!pulaRef.current) somRef.current?.junta(); impacto = 1; palco.dispara(60); }
+          const el = aberturaRef.current;
+          if (el) {
+            el.style.setProperty('--pct', `${ini.pct}%`);
+            el.toggleAttribute('data-pronta', ini.pronta);
+            const txt = ini.pronta ? saudacao(new Date().getHours(), settingsRef.current.callMe) : `Ligando ${ini.pct}%`;
+            if (el.lastElementChild && el.lastElementChild.textContent !== txt) el.lastElementChild.textContent = txt;
+          }
+          if (ini.fim) { inicioRef.current = null; setAbrindo(false); }
+        }
+        const cena = diretor.passo(dt, p, settingsRef.current.hologramas, roteiro(conversaRef.current.pedido, conversaRef.current.resposta, temaRef.current.pedido === conversaRef.current.pedido ? temaRef.current.tema : null));
+        const cx = canvas.getBoundingClientRect(), fundo = tela.getBoundingClientRect();
+        palco.pinta(corAtual());
+        palco.escreve(cena.palavra);
+        palco.mostra(cena.mostra);
+        giroRef.current.passo(dt);
+        palco.render({
+          escala: esc, giro: giroRef.current.m, tomba: giroRef.current.tomba,
+          t: t / 1000, dt, abre: cena.abre, nivel: p === 'idle' ? 0 : lvl, atividade: p === 'thinking' ? 1 : p === 'speaking' ? 0.45 : 0.05,
+          pan: -0.5 + cena.desenho * 0.8, desenho: cena.desenho, aceso: cena.aceso, erro: cena.erro, impacto, jato: ini?.jato, bola: ini?.bola,
+          casa: { x: (cx.left + cx.width / 2 - fundo.left) / fundo.width, y: (cx.top + cx.height / 2 - fundo.top) / fundo.height, raio: (cx.height * 0.25) / fundo.height },
+        });
+        raiz?.toggleAttribute('data-palco-aberto', cena.abre > 0.15);
+        return;
+      }
       if (canvas.width !== Math.round(size * dpr)) {
         canvas.width = canvas.height = Math.round(size * dpr);
       }
@@ -2282,10 +2411,31 @@ export function UltronPage() {
       cancelAnimationFrame(raf);
       window.clearTimeout(lento);
       orb?.dispose();
+      tela?.removeEventListener('webglcontextlost', perdeu);
+      palco?.dispose();
+      raiz?.removeAttribute('data-palco-aberto');
     };
-  }, [finishUtterance, startRecorder, stopRecorder, settings.orb, leve]);
+  }, [finishUtterance, startRecorder, stopRecorder, settings.orb, leve, cinema]);
 
   // ------------------------------------------------------------------- view
+  conectadoRef.current = !!stats;
+  const ultimoPedido = log.map((l) => l.role).lastIndexOf('user');
+  conversaRef.current = { pedido: log[ultimoPedido]?.text ?? '', resposta: ultimoPedido < 0 ? '' : log.slice(ultimoPedido + 1).filter((l) => l.role === 'ultron').map((l) => l.text).join(' ') };
+  // Holograma de qualquer assunto: assim que o pedido chega, acha o objeto que o representa.
+  const pedidoAgora = phase === 'thinking' || phase === 'speaking' ? conversaRef.current.pedido : '';
+  useEffect(() => {
+    if (!cinema || !settings.hologramas || !pedidoAgora || secreto(pedidoAgora) || temAparelho(pedidoAgora)) return;
+    if (temaRef.current.pedido === pedidoAgora) return;
+    temaRef.current = { pedido: pedidoAgora, tema: null };
+    void descobre(pedidoAgora, async (pedido) => {
+      const r = await fetch(`${hub()}/v1/ultron/desenho`, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ pedido }), signal: AbortSignal.timeout(10_000) });
+      return r.ok ? r.json() : null;
+    }).then((tema) => { if (temaRef.current.pedido === pedidoAgora) temaRef.current.tema = tema; }, () => undefined); // sem desenho, a bola segue sozinha
+  }, [cinema, settings.hologramas, pedidoAgora]);
+  const agindo = phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)));
+  // a bola e o "Aguardando" ficam cobertos nestas telas: o texto vai para o rodapé
+  const foraDaBola = casa || roteiros || look === 'humanoid' || vision;
+  const frase = ouviu && <><span>“{ouviu.texto}”</span><small>{ouviu.nome ? 'é comigo' : `não ouvi “${NOME}”`}</small></>;
   const listening = (!!streamRef.current || phoneEarsRef.current) && phase !== 'idle';
   const ligandoMic =
     !!settings.autoListen &&
@@ -2295,7 +2445,7 @@ export function UltronPage() {
     !micMutedRef.current &&
     !precisaAviso(settings.ears, avisoAceito());
   const statusText = {
-    idle: surda && !onPhone() ? 'Escuta desligada' : !ligandoMic ? 'Em espera' : micNegadoRef.current ? 'Microfone bloqueado' : 'Ligando o microfone…',
+    idle: surda && !onPhone() ? 'Escuta desligada' : !ligandoMic ? (ouvidoFora && !onPhone() ? `Aguardando “${NOME}”` : 'Em espera') : micNegadoRef.current ? 'Microfone bloqueado' : 'Ligando o microfone…',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
         ? `Aguardando “${NOME}”`
@@ -2306,9 +2456,54 @@ export function UltronPage() {
     speaking: 'Falando',
   }[phase];
 
+  const relogio = (
+    <div className="jv-clock" aria-label="Hora atual">
+      <span>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+      <small>{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
+    </div>
+  );
+
+  const modos = (
+    <div className="jv-mode-pills">
+      {!onPhone() && (
+        <button
+          className={`jv-vis-pill ${surda ? 'jv-surda' : ''}`}
+          onClick={() => void escuta(!surda)}
+          aria-pressed={surda}
+          title="Fecha o microfone desta tela e o do ícone perto do relógio. Só volta quando você tocar de novo."
+        >
+          {surda ? <Mic size={16} aria-hidden /> : <MicOff size={16} aria-hidden />} <span>{surda ? 'Voltar a ouvir' : 'Parar de ouvir'}{cinema && <small>{surda ? 'Microfone desligado' : 'Desliga o microfone'}</small>}</span>
+        </button>
+      )}
+      {!onPhone() && (
+        <button
+          className={`jv-vis-pill ${settings.autoListen ? 'jv-on' : ''}`}
+          onClick={() => toggleHandsFree(!settings.autoListen)}
+          aria-pressed={!!settings.autoListen}
+          title="Modo mãos livres: começa a ouvir sozinho, sem apertar Espaço."
+        >
+          <Mic size={16} aria-hidden /> <span>{settings.autoListen && !cinema ? 'Mãos livres ligado' : 'Mãos livres'}{cinema && <small>{settings.autoListen ? `Diga “${NOME}” e fale` : 'Fale sem apertar'}</small>}</span>
+        </button>
+      )}
+      <button className={`jv-vis-pill ${vision ? 'jv-on' : ''}`} onClick={() => void alternarVisao(!vision)} aria-pressed={vision}>
+        <Eye size={16} aria-hidden /> <span>{vision && !cinema ? 'Sair da visão' : 'Modo visão'}{cinema && <small>{vision ? 'Câmera ligada' : 'Ela vê pela câmera'}</small>}</span>
+      </button>
+      {!onPhone() && (
+        <button
+          className={`jv-vis-pill ${pilot ? 'jv-on' : ''}`}
+          onClick={togglePilot}
+          aria-pressed={!!pilot}
+          title={`Modo piloto: diga à ${NOME} o que fazer e ela usa seu mouse e teclado. Esc duas vezes para.`}
+        >
+          <Crosshair size={16} aria-hidden /> {cinema ? <span>Modo piloto<small>{pilot ? (pilot === 'ready' ? 'Diga o que fazer' : pilot.slice(0, 28)) : 'Ela controla o PC'}</small></span> : pilot ? `Piloto · ${(pilot === 'ready' ? 'pronto' : pilot).slice(0, 28)}` : 'Modo piloto'}
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div
-      className={`jv jv-${phase} jv-look-${look} ${vision && visionFloat === 'none' ? 'jv-vision-full' : ''} ${vision && visionFloat === 'app' ? 'jv-vision-mini' : ''}`}
+      className={`jv jv-${phase} jv-look-${look} ${cinema ? 'jv-cinema' : ''} ${agindo ? 'jv-agindo' : ''} ${cinema && abrindo ? 'jv-abrindo' : ''} ${cinema && detalhes ? 'jv-detalhes' : ''} ${vision && visionFloat === 'none' ? 'jv-vision-full' : ''} ${vision && visionFloat === 'app' ? 'jv-vision-mini' : ''}`}
     >
       {vision && (
         <VisionMode
@@ -2342,6 +2537,7 @@ export function UltronPage() {
         </div>
       )}
       <style>{CSS}</style>
+      {cinema && <canvas ref={palcoRef} className="jv-palco" aria-hidden />}
       <div className="jv-grid" aria-hidden />
       {!onPhone() && (
         <>
@@ -2391,38 +2587,60 @@ export function UltronPage() {
           />
         </>
       )}
-      {(phase === 'thinking' || phase === 'speaking' || (phase === 'listening' && (!!heardLive || (settings.wakeWord && now.getTime() < awakeUntil)))) && (
-        <button type="button" className={`jv-cancelar ${vision ? 'jv-cancelar-baixo' : ''}`} onClick={cancelar} title="Esquece o que ouviu e para na hora">
-          <X size={22} aria-hidden /> Cancelar
-        </button>
+      {agindo && (
+        <div className="jv-faixa" data-fase={phase}>
+          <span className="jv-faixa-som" aria-hidden><i /><i /><i /><i /></span>
+          <p>
+            <strong>{phase === 'thinking' ? 'Pensando' : phase === 'speaking' ? 'Respondendo' : 'Ouvindo'}</strong>
+            <span>{phase === 'speaking' ? conversaRef.current.resposta : phase === 'thinking' ? conversaRef.current.pedido : heardLive || 'pode falar'}</span>
+          </p>
+          <button type="button" onClick={cancelar} title="Esquece o que ouviu e para na hora"><X size={20} aria-hidden /> Cancelar</button>
+        </div>
       )}
-      <div className="jv-splash" aria-hidden>
+      {ouviu && !agindo && !surda && foraDaBola && (
+        <p className="jv-ouviu jv-ouviu-fixo" key={ouviu.texto} role="status">{frase}</p>
+      )}
+      {cinema && abrindo && (
+        <div ref={aberturaRef} className="jv-abertura" onPointerDown={() => (pulaRef.current = true)} aria-hidden>
+          <strong>{NOME}</strong>
+          <i />
+          <span />
+        </div>
+      )}
+      {!cinema && <div className="jv-splash" aria-hidden>
         <div className="jv-brand">{PRODUTO}</div>
         <div className="jv-sub jv-url">{REPO}</div>
-      </div>
+      </div>}
 
       <header className="jv-top">
-        <div>
-          <div className="jv-brand">{PRODUTO}</div>
-          <div className="jv-sub">
-            {link === 'pc' ? 'Interface neural · online' : link === 'synced' ? 'Celular · ligado ao PC' : 'Celular · independente'}
+        {/* no palco o nome já está na barra da janela */}
+        {cinema ? relogio : (
+          <div>
+            <div className="jv-brand">{PRODUTO}</div>
+            <div className="jv-sub">
+              {link === 'pc' ? 'Interface neural · online' : link === 'synced' ? 'Celular · ligado ao PC' : 'Celular · independente'}
+            </div>
+            <div className="jv-sub jv-url">{REPO}</div>
           </div>
-          <div className="jv-sub jv-url">{REPO}</div>
-        </div>
+        )}
         <div className="jv-top-right">
-          <div className="jv-clock" aria-label="Hora atual">
-            <span>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-            <small>{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
-          </div>
-          <button
-            className={`jv-icon ${vision ? 'jv-icon-on' : ''}`}
-            onClick={() => void alternarVisao(!vision)}
-            aria-label={vision ? 'Sair do modo visão' : 'Modo visão'}
-            aria-pressed={vision}
-            title={`Modo visão: mostre qualquer coisa a ${NOME} pela webcam`}
-          >
-            <Eye size={18} />
-          </button>
+          {!cinema && relogio}
+          {!cinema && (
+            <button
+              className={`jv-icon ${vision ? 'jv-icon-on' : ''}`}
+              onClick={() => void alternarVisao(!vision)}
+              aria-label={vision ? 'Sair do modo visão' : 'Modo visão'}
+              aria-pressed={vision}
+              title={`Modo visão: mostre qualquer coisa a ${NOME} pela webcam`}
+            >
+              <Eye size={18} />
+            </button>
+          )}
+          {cinema && (
+            <button className={`jv-icon ${detalhes ? 'jv-icon-on' : ''}`} onClick={() => update({ paineis: !detalhes })} aria-label="Painéis" aria-pressed={detalhes} title="Mostrar transcrição e sistema">
+              <PanelsTopLeft size={18} />
+            </button>
+          )}
           <button className="jv-icon" onClick={openActions} aria-label="Registro de atividade" title={`Tudo o que a ${NOME} fez`}>
             <History size={18} />
           </button>
@@ -2456,7 +2674,7 @@ export function UltronPage() {
           )}
           <div className="jv-body" inert={folded.log}>
           <div ref={logRef} className="jv-log-body" aria-live="polite">
-            {!log.some((l) => l.role !== 'system') && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord, NOME)}</p>}
+            {!log.some((l) => l.role !== 'system') && <p className="jv-hint">{ouvidoFora && !surda && !onPhone() && !settings.autoListen ? `Diga “${NOME}” e fale. Você também pode tocar na bola, apertar Espaço ou digitar abaixo.` : transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord, NOME)}</p>}
             {log.map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
               <p key={i} className={`jv-line jv-${l.role}`}>
                 <b>{l.role === 'user' ? 'Você' : l.role === 'ultron' ? NOME : 'Sistema'}</b>
@@ -2468,7 +2686,33 @@ export function UltronPage() {
         </aside>
 
         <div className="jv-core-wrap">
-          <button className="jv-core" onClick={onOrb} aria-label={phase === 'idle' ? 'Começar a ouvir' : phase === 'listening' ? 'Parar de ouvir' : 'Interromper'}>
+          <button
+            className="jv-core"
+            onClick={() => {
+              // arrastar só vira a bola; tocar é que chama
+              const andou = arrastoRef.current?.andou ?? 0;
+              arrastoRef.current = null;
+              if (andou < 8) onOrb();
+            }}
+            {...(cinema && {
+              title: 'Toque para falar; segure e arraste para girar',
+              onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+                if (e.button) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                arrastoRef.current = { x: e.clientX, y: e.clientY, andou: 0 };
+                giroRef.current.segura();
+              },
+              onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+                const a = arrastoRef.current;
+                if (!a || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                const r = e.currentTarget.clientWidth * 0.32, dx = e.clientX - a.x, dy = e.clientY - a.y;
+                arrastoRef.current = { x: e.clientX, y: e.clientY, andou: a.andou + Math.hypot(dx, dy) };
+                giroRef.current.arrasta(dx / r, dy / r);
+              },
+              onPointerUp: () => giroRef.current.solta(),
+              onPointerCancel: () => giroRef.current.solta(),
+            })}
+            aria-label={phase === 'idle' ? 'Começar a ouvir' : phase === 'listening' ? 'Parar de ouvir' : 'Interromper'}>
             <svg viewBox="0 0 400 400" className="jv-rings" aria-hidden>
               <g className="r1"><circle cx="200" cy="200" r="192" strokeWidth="9" strokeDasharray="1.4 5.3" opacity=".55" /></g>
               <g className="r1"><circle cx="200" cy="200" r="192" strokeWidth="16" strokeDasharray="2.5 98" /></g>
@@ -2482,45 +2726,13 @@ export function UltronPage() {
             {/* remounted when the orb style changes: a canvas keeps its first context type */}
             <canvas key={`${settings.orb}-${leve}`} ref={canvasRef} className="jv-canvas" />
           </button>
+          {ouviu && !agindo && !surda && !foraDaBola && <p className="jv-ouviu" key={ouviu.texto}>{frase}</p>}
           <div className="jv-status" role="status">
             <span className="jv-dot" />
             {statusText}
+            {cinema && phase === 'idle' && !surda && <em>{ouvidoFora && !onPhone() ? 'é só falar o nome' : 'toque na bola ou aperte Espaço'}</em>}
           </div>
-          <div className="jv-mode-pills">
-            {!onPhone() && (
-              <button
-                className={`jv-vis-pill ${surda ? 'jv-surda' : ''}`}
-                onClick={() => void escuta(!surda)}
-                aria-pressed={surda}
-                title="Fecha o microfone desta tela e o do ícone perto do relógio. Só volta quando você tocar de novo."
-              >
-                {surda ? <Mic size={16} aria-hidden /> : <MicOff size={16} aria-hidden />} {surda ? 'Voltar a ouvir' : 'Parar de ouvir'}
-              </button>
-            )}
-            {!onPhone() && (
-              <button
-                className={`jv-vis-pill ${settings.autoListen ? 'jv-on' : ''}`}
-                onClick={() => toggleHandsFree(!settings.autoListen)}
-                aria-pressed={!!settings.autoListen}
-                title="Modo mãos livres: começa a ouvir sozinho, sem apertar Espaço."
-              >
-                <Mic size={16} aria-hidden /> {settings.autoListen ? 'Mãos livres ligado' : 'Mãos livres'}
-              </button>
-            )}
-            <button className={`jv-vis-pill ${vision ? 'jv-on' : ''}`} onClick={() => void alternarVisao(!vision)} aria-pressed={vision}>
-              <Eye size={16} aria-hidden /> {vision ? 'Sair da visão' : 'Modo visão'}
-            </button>
-            {!onPhone() && (
-              <button
-                className={`jv-vis-pill ${pilot ? 'jv-on' : ''}`}
-                onClick={togglePilot}
-                aria-pressed={!!pilot}
-                title={`Modo piloto: diga à ${NOME} o que fazer e ela usa seu mouse e teclado. Esc duas vezes para.`}
-              >
-                <Crosshair size={16} aria-hidden /> {pilot ? `Piloto · ${(pilot === 'ready' ? 'pronto' : pilot).slice(0, 28)}` : 'Modo piloto'}
-              </button>
-            )}
-          </div>
+          {!cinema && modos}
           <p className="jv-live" aria-live="polite">{heardLive && `“${heardLive}”`}</p>
         </div>
 
@@ -2675,6 +2887,8 @@ export function UltronPage() {
         </div>
       </main>
 
+      <div className="jv-doca">
+      {cinema && modos}
       <form className="jv-bar" onSubmit={sendTyped}>
         <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? 'Parar de ouvir' : 'Começar a ouvir'}>
           {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
@@ -2685,6 +2899,7 @@ export function UltronPage() {
           <Send size={18} />
         </button>
       </form>
+      </div>
 
       {actions && (
         <div className="jv-scrim" onClick={() => setActions(null)}>
@@ -2819,10 +3034,28 @@ export function UltronPage() {
             <label>
               Núcleo
               <select value={settings.orb} onChange={(e) => update({ orb: e.target.value as Settings['orb'] })}>
+                <option value="cinema">Cinema (neurônios com luz de cinema e abertura)</option>
                 <option value="neural">Orbe neural (nuvem de poeira, reage a cada estado)</option>
                 <option value="classic">Web clássico (mais leve, sem WebGL)</option>
               </select>
             </label>
+
+            <label className="jv-check">
+              <input type="checkbox" checked={settings.mostraOuvido} onChange={(e) => update({ mostraOuvido: e.target.checked })} />
+              Mostrar o que ouvi (escreve por segundos a fala que não virou pedido; não guarda)
+            </label>
+            {settings.orb === 'cinema' && (
+              <label className="jv-check">
+                <input type="checkbox" checked={settings.hologramas} onChange={(e) => update({ hologramas: e.target.checked })} />
+                Hologramas (desenha o aparelho e escreve o resultado enquanto fala)
+              </label>
+            )}
+            {settings.orb === 'cinema' && (
+              <label className="jv-check">
+                <input type="checkbox" checked={settings.somAbertura} onChange={(e) => update({ somAbertura: e.target.checked })} />
+                Som da abertura (os dois lados se juntando)
+              </label>
+            )}
 
             <label className="jv-check">
               <input
@@ -2833,7 +3066,7 @@ export function UltronPage() {
                   setLeve(e.target.checked);
                 }}
               />
-              Modo leve (PC fraco: sem humanoide, orbe clássico, gestos desligados)
+              Modo leve (PC fraco: sem humanoide, desenho mais leve, gestos desligados)
             </label>
 
             <label className="jv-check">
@@ -3123,7 +3356,7 @@ const CSS = `
 .jv *{box-sizing:border-box}
 .jv[data-parada] *,.jv[data-parada] *::before,.jv[data-parada] *::after{animation-play-state:paused}
 /* entrada curta nunca congela: parada no primeiro quadro, a janela ficaria aberta e invisível */
-.jv[data-parada] :is(.jv-splash,.jv-sum,.jv-checks li,.jv-feed li,.jv-scrim,.jv-drawer){animation-play-state:running}
+.jv[data-parada] :is(.jv-splash,.jv-sum,.jv-checks li,.jv-feed li,.jv-scrim,.jv-drawer,.jv-faixa,.jv-ouviu){animation-play-state:running}
 .jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-rings g,.jv[data-leve]:not(.jv-thinking):not(.jv-speaking) .jv-dot{animation:none!important}
 .jv[data-leve] .jv-rings,.jv[data-leve] .jv-track svg,.jv[data-leve] .jv-ring .fg{filter:none!important}
 .jv-troca{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:71;display:flex;padding:3px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--bg) 84%,transparent)}
@@ -3156,6 +3389,80 @@ const CSS = `
 .jv-viva-txt canvas{display:block;width:100%;height:34px}
 .jv-viva-txt p{margin:8px 0 0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
 .jv-viva-txt .jv-viva-eu{font-size:14px;color:var(--acc)}
+.jv-palco{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.jv-cinema{background:#01030a;font-family:"Geist Variable","Segoe UI",system-ui,sans-serif}
+.jv-cinema .jv-grid,.jv-cinema .jv-rings,.jv-cinema .jv-canvas{visibility:hidden}
+.jv-cinema{--lado:min(300px,23vw);--borda:max(32px,calc((100vw - 1560px)/2));--curva:20px;--fio:color-mix(in srgb,var(--acc) 30%,transparent);font-family:"Bahnschrift","Geist Variable","Segoe UI",system-ui,sans-serif}
+.jv-cinema .jv-core{width:min(calc(100vh - 272px),60vw,860px);touch-action:none;cursor:grab}.jv-cinema .jv-core:active{cursor:grabbing}
+.jv-cinema .jv-core-wrap{gap:12px;--meio:min(900px,94vw)}
+.jv-cinema.jv-detalhes .jv-core{width:min(calc(100vh - 272px),calc(100vw - 2*var(--lado) - 2*var(--borda) - 48px))}
+.jv-cinema .jv-stage{padding:0 var(--borda)}
+.jv-cinema :is(.jv-log,.jv-right){width:var(--lado);top:8px;bottom:20px;max-height:none;transition:opacity .6s,transform .6s cubic-bezier(.2,.8,.2,1),visibility .6s}
+.jv-cinema .jv-log{left:var(--borda)}.jv-cinema .jv-right{right:var(--borda);gap:24px;padding:0}
+.jv-cinema:is(:not(.jv-detalhes),[data-palco-aberto]) :is(.jv-log,.jv-right){opacity:0;visibility:hidden}
+.jv-cinema[data-palco-aberto] .jv-log{transform:translateX(-40px)}.jv-cinema[data-palco-aberto] .jv-right{transform:translateX(40px)}
+.jv-cinema :is(.jv-log,.jv-right>.jv-panel){padding:0;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none}
+.jv-cinema :is(.jv-log,.jv-right>.jv-panel)::before,.jv-cinema :is(.jv-log,.jv-right>.jv-panel)::after{display:none}
+.jv-cinema :is(.jv-log,.jv-right) *{font-family:inherit;letter-spacing:0;text-transform:none}
+.jv-cinema :is(.jv-log,.jv-right) h2{font-size:17px;font-weight:600;line-height:1.2;color:#fff}
+.jv-cinema :is(.jv-log,.jv-right) .jv-fold{min-height:36px;padding:0 0 8px;margin:0 0 12px;border-bottom:1px solid var(--fio)}
+.jv-cinema :is(.jv-line,.jv-hint){font-size:15.5px;line-height:1.5}.jv-cinema .jv-line b{font-size:13.5px}
+.jv-cinema .jv-right dl{gap:8px 12px;border-top:0;padding-top:4px}.jv-cinema .jv-right dl :is(dt,dd){font-size:14.5px;line-height:1.35}
+.jv-cinema .jv-meters *{font-size:14.5px}.jv-cinema .jv-sys .jv-meters{grid-template-columns:1fr;gap:14px}
+.jv-cinema :is(.jv-status,.jv-clock,.jv-clock small,.jv-troca button){font-family:inherit;letter-spacing:0;text-transform:none}
+.jv-cinema .jv-top{height:84px;padding:0 var(--borda)}
+.jv-cinema .jv-clock{flex-direction:row;align-items:baseline;gap:12px;margin:0}
+.jv-cinema .jv-clock span{font-size:30px;font-weight:400;line-height:1;font-variant-numeric:tabular-nums}
+.jv-cinema .jv-clock small{font-size:15.5px}
+.jv-cinema .jv-top-right{gap:4px;margin-right:-11px;transition:opacity .35s}
+.jv-cinema .jv-icon{border-color:transparent;border-radius:50%}.jv-cinema .jv-icon svg{width:21px;height:21px}
+.jv-cinema .jv-icon-on{background:color-mix(in srgb,var(--acc) 26%,transparent);color:#fff}
+.jv-cinema .jv-troca{top:19px;padding:5px;height:46px;box-sizing:border-box;border-color:var(--fio);border-radius:23px;background:color-mix(in srgb,var(--acc) 8%,#01030a)}
+.jv-cinema .jv-troca::before{top:5px;left:5px;width:84px;height:34px;border-radius:17px;box-shadow:none;background:color-mix(in srgb,var(--acc) 42%,transparent)}
+.jv-cinema .jv-troca-ha::before{transform:translateX(84px)}.jv-cinema .jv-troca-st::before{transform:translateX(168px);width:112px}
+.jv-cinema .jv-troca button{width:84px;height:34px;min-height:0;font-size:16px;line-height:1}.jv-cinema .jv-troca .jv-troca-larga{width:112px}.jv-cinema .jv-troca button.jv-troca-escuta{width:auto}
+.jv-cinema .jv-status{font-size:17px;gap:10px;transition:opacity .35s}.jv-cinema .jv-status em{font-style:normal;font-weight:400;color:var(--muted)}
+.jv-faixa{position:fixed;left:50%;bottom:24px;z-index:73;display:flex;align-items:center;gap:16px;box-sizing:border-box;width:min(760px,calc(100vw - 32px));height:74px;padding:7px 7px 7px 22px;transform:translateX(-50%);border:1px solid var(--fio);border-radius:37px;background:color-mix(in srgb,var(--acc) 10%,#01030af0);animation:jv-faixa .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes jv-faixa{from{opacity:0;transform:translate(-50%,14px)}}
+.jv:not(.jv-cinema) .jv-faixa{--fio:var(--line);bottom:18px}.jv-agindo:not(.jv-cinema) .jv-bar{visibility:hidden}.jv-vision-full .jv-faixa{bottom:96px}
+.jv-faixa p{flex:1;min-width:0;margin:0;display:grid;gap:4px;line-height:1.2}
+.jv-faixa strong{font-size:17px;font-weight:600;color:#fff}
+.jv-faixa p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:var(--muted)}
+.jv-faixa button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;height:58px;padding:0 26px 0 22px;border:1px solid rgba(255,120,120,.5);border-radius:29px;background:rgba(235,64,64,.2);color:#ffdcdc;font:600 17px/1 inherit;font-family:inherit;cursor:pointer;touch-action:manipulation;transition:background .18s,color .18s}
+.jv-faixa button:hover,.jv-faixa button:active{background:#d93636;color:#fff}
+.jv-faixa button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.jv-faixa-som{flex:none;display:flex;align-items:center;gap:4px;height:26px}
+.jv-faixa-som i{width:4px;height:100%;border-radius:2px;background:var(--acc);transform:scaleY(.25);animation:jv-som 1s ease-in-out infinite alternate}
+.jv-faixa-som i:nth-child(2){animation-duration:.72s}.jv-faixa-som i:nth-child(3){animation-duration:.86s}.jv-faixa-som i:nth-child(4){animation-duration:.64s}
+.jv-faixa[data-fase=thinking] i{animation-duration:1.5s}
+@keyframes jv-som{to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.jv-faixa,.jv-faixa-som i{animation:none}.jv-faixa-som i{transform:scaleY(.6)}}
+.jv-agindo.jv-cinema :is(.jv-live,.jv-status){visibility:hidden}
+.jv-cinema[data-palco-aberto] :is(.jv-status,.jv-live,.jv-clock,.jv-top-right){opacity:0;pointer-events:none}
+.jv-vision-full .jv-palco{display:none}
+.jv-doca{display:contents}
+.jv-cinema .jv-doca{position:relative;z-index:1;display:flex;align-items:stretch;gap:6px;box-sizing:border-box;width:auto;margin:0 var(--borda) 24px;padding:6px;border:1px solid var(--fio);border-radius:var(--curva);background:color-mix(in srgb,var(--acc) 8%,#01030ae0)}
+.jv-cinema:is(.jv-agindo,[data-palco-aberto]) .jv-doca{opacity:0;visibility:hidden}
+.jv-cinema .jv-mode-pills{flex:1 1 62%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:none}
+.jv-cinema .jv-vis-pill{justify-content:flex-start;gap:11px;min-width:0;min-height:60px;padding:8px 12px;border-color:transparent;border-radius:calc(var(--curva) - 7px);background:none;color:#fff;font-family:inherit;font-size:16.5px;font-weight:600;line-height:1.2;text-align:left;text-transform:none;letter-spacing:0}
+.jv-cinema .jv-vis-pill svg{flex:none;width:22px;height:22px;color:var(--acc)}
+.jv-cinema .jv-vis-pill span{min-width:0}.jv-cinema .jv-vis-pill small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px;font-size:14px;font-weight:400;color:var(--muted)}
+.jv-cinema .jv-vis-pill:hover{background:color-mix(in srgb,var(--acc) 12%,transparent);color:#fff;box-shadow:none}
+.jv-cinema .jv-vis-pill.jv-on{background:color-mix(in srgb,var(--acc) 30%,transparent);color:#fff;box-shadow:none}
+.jv-cinema .jv-vis-pill.jv-on :is(small,svg){color:#fff}
+.jv-cinema .jv-bar{flex:1 1 38%;width:auto;min-width:0;margin:0;padding:0 6px;gap:4px;border:0;border-radius:calc(var(--curva) - 7px);background:color-mix(in srgb,var(--acc) 9%,transparent);backdrop-filter:none}
+.jv-cinema .jv-bar input{font-family:inherit;font-size:17px}
+.jv-cinema .jv-bar .jv-mic{border-radius:10px}
+@media (max-width:1240px){.jv-cinema .jv-doca{flex-direction:column}.jv-cinema .jv-bar{min-height:56px}.jv-cinema .jv-core,.jv-cinema.jv-detalhes .jv-core{width:min(calc(100vh - 336px),calc(100vw - 2*var(--lado) - 2*var(--borda) - 48px))}}
+@media (max-width:1023px){.jv-cinema :is(.jv-log,.jv-right){display:none}.jv-cinema .jv-core,.jv-cinema.jv-detalhes .jv-core{width:min(86vw,calc(100vh - 400px))}.jv-cinema .jv-status{flex-wrap:wrap;justify-content:center}}
+@media (max-width:760px){.jv-cinema{--borda:16px}.jv-cinema .jv-mode-pills{grid-template-columns:1fr 1fr}.jv-cinema .jv-clock small{display:none}}
+.jv-cinema>:is(.jv-top,.jv-stage,.jv-troca,.jv-doca){transition:opacity .9s}
+.jv-abrindo>:is(.jv-top,.jv-stage,.jv-troca,.jv-doca){opacity:0}
+.jv-abertura{position:fixed;inset:0;z-index:74;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:7vh;color:#fff}
+.jv-abertura strong{font-size:36px;font-weight:600;line-height:1.2}
+.jv-abertura i{width:min(260px,60vw);height:2px;border-radius:2px;background:linear-gradient(90deg,var(--acc) var(--pct,0%),color-mix(in srgb,var(--acc) 20%,transparent) 0);transition:opacity .3s}
+.jv-abertura span{min-height:1.5em;color:var(--text);font-size:16px;font-variant-numeric:tabular-nums}
+.jv-abertura[data-pronta] i{opacity:0}.jv-abertura[data-pronta] span{font-size:20px}
 ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
   background-image:linear-gradient(color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc) 6%,transparent) 1px,transparent 1px);
   background-size:56px 56px;mask-image:radial-gradient(ellipse at center,#000 25%,transparent 75%)}
@@ -3166,11 +3473,6 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 
 .jv-support h2{margin:4px 0 0;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
 .jv-pair code{user-select:all;word-break:break-all;color:var(--acc)}
-.jv-cancelar{position:fixed;left:50%;top:78px;transform:translateX(-50%);z-index:73;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 30px;
-  border:0;border-radius:999px;background:#c62828;color:#fff;font:700 18px/1 inherit;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:manipulation}
-.jv-cancelar-baixo{top:auto;bottom:96px}
-.jv-cancelar:hover{background:#a91f1f}
-.jv-cancelar:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .jv-splash{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);pointer-events:none;animation:jv-splash 2.6s ease forwards}
 .jv-splash .jv-brand{font-size:34px}
 .jv-splash .jv-url,.jv-top .jv-url{text-transform:none;letter-spacing:.1em}
@@ -3254,6 +3556,7 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-look-humanoid{background:#020203;--panel:rgba(4,4,6,.28)}
 .jv-top,.jv-stage,.jv-bar{z-index:1}
 .jv-limpar{position:absolute;top:13px;right:44px;display:flex;align-items:center;gap:5px;min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--muted);cursor:pointer;font:inherit;font-size:12px}
+.jv-cinema .jv-limpar{top:-1px;border-color:transparent;font-size:13.5px}
 .jv-limpar:hover,.jv-limpar:focus-visible{color:var(--acc);border-color:var(--acc)}
 .jv-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:28px;padding:0;border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;text-align:left}
 .jv-fold h2{margin:0!important}
@@ -3333,6 +3636,11 @@ ${CSS_ARRASTO}.jv-grid{position:absolute;inset:0;pointer-events:none;
 .jv-idle .jv-rings{opacity:.12}
 .jv-rings{transition:opacity .4s;opacity:.22}
 .jv-status{display:flex;align-items:center;gap:10px;font:600 13px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.35em;text-transform:uppercase;color:var(--acc)}
+.jv-ouviu{position:relative;top:-8px;display:flex;align-items:flex-end;justify-content:center;gap:10px;height:0;margin:0 0 -12px;padding:0;overflow:visible;white-space:nowrap;font-size:19px;line-height:1.3;color:var(--text);animation:jv-ouviu 6s ease both;pointer-events:none}
+.jv-ouviu span{overflow:hidden;text-overflow:ellipsis}
+.jv-ouviu-fixo{position:fixed;left:0;right:0;top:auto;bottom:24px;z-index:73;align-items:center;width:fit-content;max-width:calc(100vw - 32px);box-sizing:border-box;height:auto;margin:0 auto;padding:12px 22px;border:1px solid var(--line);border-radius:26px;background:rgba(3,10,24,.94)}
+.jv-ouviu small{font-size:14px;line-height:1.7;color:var(--muted)}
+@keyframes jv-ouviu{0%{opacity:0;transform:translateY(6px)}5%,82%{opacity:1;transform:none}100%{opacity:0}}
 .jv-live{min-height:1.6em;max-width:min(560px,var(--meio));margin:0;text-align:center;font-size:17px;color:var(--text);opacity:.9}
 .jv-dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
 .jv-listening .jv-dot,.jv-speaking .jv-dot{animation:jv-blink 1.2s ease-in-out infinite}
