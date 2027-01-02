@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMENDA_MS, ehEmenda, JaPedidas, ordemPelaMetade, pareceOrdem } from './emenda';
+import { EMENDA_MS, ehEmenda, JaPedidas, ordemPelaMetade, pareceOrdem, semRestoDoNome } from './emenda';
 
 describe('emenda: o resto do pedido, dito depois da pausa', () => {
   it('aceita a continuação logo em seguida', () => {
@@ -36,4 +36,11 @@ it('frase já pedida com o nome é lembrada, sem ligar para acento e pontuação
   for (const t of ['cheguei', 'cheguei to em casa agora', 'oi', '']) expect(j.tem(t)).toBe(false);
   for (let i = 0; i < 300; i++) j.lembra(`frase ${i}`);
   expect(j.tem('cheguei to em casa')).toBe(false);
+});
+
+it('o nome que virou pedaço dele ainda vale conferir no som', () => {
+  expect(semRestoDoNome('linha moto rosa', 'Bruninha')).toBe('moto rosa');
+  expect(semRestoDoNome('Ninha, modo azul', 'Bruninha')).toBe('modo azul');
+  for (const f of ['minha mãe chegou', 'cozinha limpa', 'caralho azul', 'linha', 'linha um dois três quatro cinco seis sete']) expect(semRestoDoNome(f, 'Bruninha')).toBeNull();
+  expect(semRestoDoNome('dia bonito', 'Lia')).toBeNull();
 });

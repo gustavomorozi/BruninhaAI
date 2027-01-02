@@ -40,7 +40,7 @@ import {
   CONFERIR_MIC_MS,
   transcriptStandbyHint,
 } from '../lib/handsFree';
-import { ehEmenda, JaPedidas, ordemPelaMetade, pareceOrdem, RESTO_MS } from '../lib/emenda';
+import { ehEmenda, JaPedidas, ordemPelaMetade, pareceOrdem, RESTO_MS, semRestoDoNome } from '../lib/emenda';
 import { SeletorCor } from '../components/SeletorCor';
 import { corAtual, definirTema } from '../lib/tema';
 import { aceitaSemNome, podeUsarNavegador, temPendencia, tentativaValida, semAviso, deveInterromper, bandejaFalando, avisoDaEscuta, podeReligar, soAvisoOnline, pedeParaDeOuvir, estaPresa, toqueNoDesenho, respondePergunta, terminaEmPergunta, pedeRepetir, RESPOSTA_MS } from '../lib/voz';
@@ -820,7 +820,8 @@ export function UltronPage() {
     // o modelo local confere no som se o nome foi dito. Portão não tem segunda chance.
     const segundaChance = async (said: string, ring: typeof pcmRef.current, inicio: number, fronteira: number): Promise<boolean> => {
       const freio = freioChanceRef.current;
-      const conhecida = jaPedidasRef.current.tem(said);
+      const semResto = semRestoDoNome(said, getMarca().name);
+      const conhecida = jaPedidasRef.current.tem(said) || semResto !== null;
       if (!ring || !inicio || !(pareceOrdem(said) || conhecida) || PORTAO.test(said) || freio.ocupado || !(conhecida || freio.livre(Date.now()))) return false;
       const vez = vezRef.current;
       // o texto do navegador pode chegar uns 4 s depois da fala
@@ -840,7 +841,7 @@ export function UltronPage() {
         diario('aceita', 'o navegador perdeu o nome', said, inicio);
         aceitaRef.current = Date.now();
         avisaQueOuviu();
-        heardRef.current(`${getMarca().name}, ${said}`);
+        heardRef.current(`${getMarca().name}, ${semResto ?? said}`);
         return true;
       } catch {
         return false; // sem prova de que era com ela, fica calada

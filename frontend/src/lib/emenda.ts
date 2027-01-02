@@ -14,6 +14,18 @@ export function ehEmenda(dito: string, comecou: number, ultimaAceita: number): b
 /** Começa como uma ordem ("desliga a TV", "por favor, liga o ar"): vale conferir se o nome se perdeu. */
 export const pareceOrdem = (dito: string): boolean => ORDEM.test(dito.trim().split(/\s+/).slice(0, 3).join(' '));
 
+// palavras comuns que terminam como um nome, mas não são pedaço dele
+const COMUNS = new Set(['minha', 'tinha', 'vinha', 'galinha', 'cozinha', 'sozinha', 'vizinha', 'pouquinha']);
+/** "Bruninha modo rosa" que o navegador escreveu "linha moto rosa": a primeira palavra é o fim do
+ * nome. Devolve o pedido sem ela, para conferir no som; null se não parece. */
+export const semRestoDoNome = (dito: string, nome: string): string | null => {
+  const [primeira = '', ...resto] = dito.trim().split(/\s+/);
+  const p = igual(primeira);
+  const n = igual(nome).replace(/ /g, '');
+  if (n.length < 6 || p.length < 4 || p.length > n.length || COMUNS.has(p)) return null;
+  return n.endsWith(p.slice(-4)) && resto.length > 0 && resto.length <= 6 ? resto.join(' ') : null;
+};
+
 const FALTA_O_QUE = /^(?:por favor,?\s+)?(?:(?:des)?lig(?:a|ar|ue)|acend(?:e|er|a)|apag(?:a|ar|ue)|abr(?:e|ir|a)|fech(?:a|ar|e)|coloc(?:a|ar)|coloque|bot(?:a|ar|e)|p[oõ]e|mud(?:a|ar|e)|troc(?:a|ar)|troque|deix(?:a|ar|e)|ajust(?:a|ar|e))$/iu;
 const FICOU_NO_MEIO = /\s(?:o|a|os|as|do|da|dos|das|de|no|na|em|para|pra|e)$/iu;
 /** Quanto esperar o resto de uma ordem que parou no meio. */
