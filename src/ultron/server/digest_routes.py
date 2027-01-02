@@ -37,7 +37,7 @@ def _generate_digest_sync() -> str:
 def _current(path) -> bool:  # noqa: ANN001
     """The audio exists and was not spoken under an earlier name."""
     tag = path.parent.name
-    return path.exists() and (not tag.startswith("n-") or tag == brand.audio_tag())
+    return path.is_file() and (not tag.startswith("n-") or tag == brand.audio_tag())
 
 
 def create_digest_router(*, db_path: str = "") -> APIRouter:
