@@ -67,6 +67,16 @@ class TestScheduledTask:
 
 
 class TestCreateAndList:
+    @pytest.mark.parametrize("value", ["0", "-1", "1e-9", "nan", "inf", "1e20", "bad"])
+    def test_invalid_interval_is_not_saved(self, scheduler, value):
+        with pytest.raises(ValueError, match="interval"):
+            scheduler.create_task("test", "interval", value)
+        assert scheduler.list_tasks() == []
+
+    def test_fractional_interval(self, scheduler):
+        task = scheduler.create_task("test", "interval", "0.5")
+        assert task.next_run is not None
+
     def test_create_task(self, scheduler):
         task = scheduler.create_task(
             prompt="hello world",
@@ -260,6 +270,21 @@ class TestComputeNextRun:
 
 
 class TestExecuteTask:
+    def test_pause_invalid_stored_interval_before_execution(self, store):
+        system = MagicMock()
+        scheduler = TaskScheduler(store, system=system)
+        task = ScheduledTask(
+            id="legacy", prompt="test", schedule_type="interval", schedule_value="0"
+        )
+        store.save_task(task.to_dict())
+        scheduler._execute_task(task)
+        system.ask.assert_not_called()
+        assert store.get_task(task.id)["status"] == "paused"
+        assert store.get_run_logs(task.id) == []
+        with pytest.raises(ValueError, match="interval"):
+            scheduler.resume_task(task.id)
+        assert store.get_task(task.id)["status"] == "paused"
+
     def test_execute_with_system(self, store):
         mock_system = MagicMock()
         mock_system.ask.return_value = "result text"
