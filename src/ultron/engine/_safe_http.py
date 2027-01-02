@@ -204,7 +204,11 @@ def client_kwargs(provider: str, configured: str = "", *, is_async: bool = False
 
     hooks = {"request": [abefore], "response": [aafter]} if is_async else {
         "request": [before], "response": [after]}
-    return {"event_hooks": hooks, "follow_redirects": False, "verify": True}
+    from ultron.engine._http import shared_ssl_context
+
+    # Same certificates as verify=True, read once: each new client used to read them again.
+    verify = True if is_async else shared_ssl_context()
+    return {"event_hooks": hooks, "follow_redirects": False, "verify": verify}
 
 
 __all__ = [
